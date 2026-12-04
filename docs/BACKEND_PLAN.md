@@ -84,6 +84,9 @@ Tabelle: tenant, sito, utente, ruolo, prodotto, ubicazione, giacenza, **moviment
 - **Passo 4 – ledger**: `postMovement` unico percorso transazionale (lock di riga, no giacenza negativa, idempotenza, riserve), verifica `ledgerMismatches`. Test di concorrenza: nessuna vendita oltre la giacenza. 13 test.
 - **Seed**: `SEED_PASSWORD=… npm run seed` carica il dataset demo passando da `postMovement` (ledger completo, verificato).
 - **Passo 5 – flusso 1, ricezione**: ASN con righe, ricezione parziale/totale, tolleranza +10%, idempotenza per riga, test di concorrenza. Migrazione `002_inbound.sql`.
-- **Prossimo**: ordini in uscita con allocazione (riserve), poi picking, packing e spedizione.
+- **Flusso 2, uscita**: ordini, allocazione tutto-o-niente (scadenza più vicina prima, giacenza bloccata esclusa), picking, spedizione che scarica dal ledger, annullo che libera le riserve. Migrazione `003_outbound.sql`. Test: due ordini in gara per la stessa merce, solo uno vince.
+- **Flusso 3, movimenti**: trasferimenti atomici tra ubicazioni e blocco/sblocco giacenza (quarantena, QC), con audit.
+- **CI**: `.github/workflows/api.yml` (Postgres 16, typecheck e test).
+- **Prossimo**: rettifiche e inventari ciclici, resi, poi il passo 6 (collegare il frontend alle API).
 
 Eseguire: `cd apps/api && npm test` (serve Postgres, `TEST_DATABASE_URL`).

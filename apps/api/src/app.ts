@@ -7,6 +7,8 @@ import { authPlugin } from "./plugins/auth.js";
 import { authRoutes } from "./routes/auth.js";
 import { stockRoutes } from "./routes/stock.js";
 import { inboundRoutes } from "./routes/inbound.js";
+import { orderRoutes } from "./routes/orders.js";
+import { moveRoutes } from "./routes/moves.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
@@ -42,6 +44,8 @@ export function buildApp(db: Db, opts: { logger?: boolean } = {}): FastifyInstan
     authRoutes(scope, db);
     stockRoutes(scope, db);
     inboundRoutes(scope, db);
+    orderRoutes(scope, db);
+    moveRoutes(scope, db);
   });
   return app;
 }

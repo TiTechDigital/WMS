@@ -1,0 +1,141 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { withTx, type Db, type Tx } from "../db.js";
+import { audit } from "../audit.js";
+import { postMovement, release, reserve } from "../services/ledger.js";
+import { requireAuth, requirePermission, requireSite } from "../plugins/auth.js";
+import { conflict, HttpError, notFound } from "../errors.js";
+
+const Id = z.string().uuid();
+const Site = z.object({ siteId: Id });
+const Ord = Site.extend({ id: Id });
+const NewOrder = z.object({
+  number: z.string().trim().min(1).max(40),
+  customer: z.string().trim().max(120).default(""),
+  lines: z.array(z.object({ productId: Id, quantity: z.number().int().min(1).max(1_000_000) })).min(1).max(500),
+});
+
+async function lockOrder(tx: Tx, u: { tenantId: string }, siteId: string, id: string) {
+  const o = (await tx.query("SELECT id, number, status FROM orders WHERE id = $1 AND tenant_id = $2 AND site_id = $3 FOR UPDATE", [id, u.tenantId, siteId])).rows[0];
+  if (!o) throw notFound("Order");
+  return o as { id: string; number: string; status: string };
+}
+const need = (o: { status: string }, ...ok: string[]) => {
+  if (!ok.includes(o.status)) throw conflict("wrong_status", `The order is ${o.status}; this action needs it to be ${ok.join(" or ")}.`);
+};
+
+export function orderRoutes(app: FastifyInstance, db: Db) {
+  app.get("/sites/:siteId/orders", async (req) => {
+    const u = requireAuth(req);
+    const { siteId } = Site.parse(req.params);
+    requireSite(u, siteId);
+    const { rows } = await db.query(
+      `SELECT o.id, o.number, o.customer, o.status, o.created_at AS "createdAt",
+              json_agg(json_build_object('id', l.id, 'sku', p.sku, 'quantity', l.quantity) ORDER BY p.sku) AS lines
+         FROM orders o JOIN order_lines l ON l.order_id = o.id JOIN products p ON p.id = l.product_id
+        WHERE o.tenant_id = $1 AND o.site_id = $2 GROUP BY o.id ORDER BY o.created_at DESC LIMIT 200`, [u.tenantId, siteId]);
+    return { orders: rows };
+  });
+
+  app.post("/sites/:siteId/orders", async (req, reply) => {
+    const u = requirePermission(req, "order.release");
+    const { siteId } = Site.parse(req.params);
+    requireSite(u, siteId);
+    const b = NewOrder.parse(req.body);
+    const id = await withTx(db, async (tx) => {
+      let o;
+      try { o = await tx.query("INSERT INTO orders(tenant_id, site_id, number, customer, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id", [u.tenantId, siteId, b.number, b.customer, u.id]); }
+      catch (e) { if ((e as { code?: string }).code === "23505") throw conflict("duplicate_number", "An order with that number already exists."); throw e; }
+      for (const l of b.lines) {
+        if (!(await tx.query("SELECT 1 FROM products WHERE id = $1 AND tenant_id = $2", [l.productId, u.tenantId])).rowCount) throw notFound("Product");
+        await tx.query("INSERT INTO order_lines(tenant_id, order_id, product_id, quantity) VALUES ($1,$2,$3,$4)", [u.tenantId, o.rows[0].id, l.productId, l.quantity]);
+      }
+      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.created", entity: b.number });
+      return o.rows[0].id as string;
+    });
+    return reply.code(201).send({ id });
+  });
+
+  /** Reserve stock for every line, earliest expiry first. All lines or none: a short order stays new. */
+  app.post("/sites/:siteId/orders/:id/allocate", async (req) => {
+    const u = requirePermission(req, "order.release");
+    const { siteId, id } = Ord.parse(req.params);
+    requireSite(u, siteId);
+    return withTx(db, async (tx) => {
+      const o = await lockOrder(tx, u, siteId, id);
+      need(o, "new");
+      const lines = (await tx.query("SELECT id, product_id, quantity FROM order_lines WHERE order_id = $1 ORDER BY id", [id])).rows;
+      let reservations = 0;
+      for (const l of lines) {
+        let left = l.quantity as number;
+        const stock = (await tx.query(
+          `SELECT id, total - reserved AS free FROM inventory
+            WHERE tenant_id = $1 AND site_id = $2 AND product_id = $3 AND hold IS NULL AND total - reserved > 0
+            ORDER BY expires_at NULLS LAST, id FOR UPDATE`, [u.tenantId, siteId, l.product_id])).rows;
+        for (const s of stock) {
+          if (left === 0) break;
+          const take = Math.min(left, s.free);
+          await reserve(tx, { tenantId: u.tenantId, inventoryId: s.id, quantity: take });
+          await tx.query("INSERT INTO reservations(tenant_id, order_line_id, inventory_id, quantity) VALUES ($1,$2,$3,$4)", [u.tenantId, l.id, s.id, take]);
+          left -= take; reservations++;
+        }
+        if (left > 0) throw new HttpError(409, "insufficient_stock", `Short by ${left} units on one line; nothing was reserved.`);
+      }
+      await tx.query("UPDATE orders SET status = 'allocated' WHERE id = $1", [id]);
+      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.allocated", entity: o.number, details: { reservations } });
+      return { status: "allocated", reservations };
+    });
+  });
+
+  app.post("/sites/:siteId/orders/:id/pick", async (req) => {
+    const u = requirePermission(req, "pick.execute");
+    const { siteId, id } = Ord.parse(req.params);
+    requireSite(u, siteId);
+    return withTx(db, async (tx) => {
+      const o = await lockOrder(tx, u, siteId, id);
+      need(o, "allocated");
+      await tx.query("UPDATE reservations SET picked = true WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [id]);
+      await tx.query("UPDATE orders SET status = 'picked' WHERE id = $1", [id]);
+      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.picked", entity: o.number });
+      return { status: "picked" };
+    });
+  });
+
+  /** Ship: the reserved units leave stock through the ledger. */
+  app.post("/sites/:siteId/orders/:id/ship", async (req) => {
+    const u = requirePermission(req, "ship.label");
+    const { siteId, id } = Ord.parse(req.params);
+    requireSite(u, siteId);
+    return withTx(db, async (tx) => {
+      const o = await lockOrder(tx, u, siteId, id);
+      need(o, "picked");
+      const rs = (await tx.query(
+        `SELECT r.id, r.quantity, r.inventory_id, i.product_id, i.location_id, i.lot FROM reservations r
+           JOIN order_lines l ON l.id = r.order_line_id JOIN inventory i ON i.id = r.inventory_id WHERE l.order_id = $1 ORDER BY r.inventory_id`, [id])).rows;
+      for (const r of rs) {
+        await release(tx, { tenantId: u.tenantId, inventoryId: r.inventory_id, quantity: r.quantity });
+        await postMovement(tx, { tenantId: u.tenantId, siteId, productId: r.product_id, locationId: r.location_id, lot: r.lot, delta: -r.quantity, reason: "Shipment", ref: o.number, actorUserId: u.id });
+      }
+      await tx.query("DELETE FROM reservations WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [id]);
+      await tx.query("UPDATE orders SET status = 'shipped', shipped_at = now() WHERE id = $1", [id]);
+      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.shipped", entity: o.number });
+      return { status: "shipped" };
+    });
+  });
+
+  app.post("/sites/:siteId/orders/:id/cancel", async (req) => {
+    const u = requirePermission(req, "order.release");
+    const { siteId, id } = Ord.parse(req.params);
+    requireSite(u, siteId);
+    return withTx(db, async (tx) => {
+      const o = await lockOrder(tx, u, siteId, id);
+      need(o, "new", "allocated", "picked");
+      const rs = (await tx.query("SELECT r.quantity, r.inventory_id FROM reservations r JOIN order_lines l ON l.id = r.order_line_id WHERE l.order_id = $1 ORDER BY r.inventory_id", [id])).rows;
+      for (const r of rs) await release(tx, { tenantId: u.tenantId, inventoryId: r.inventory_id, quantity: r.quantity });
+      await tx.query("DELETE FROM reservations WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [id]);
+      await tx.query("UPDATE orders SET status = 'cancelled' WHERE id = $1", [id]);
+      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.cancelled", entity: o.number });
+      return { status: "cancelled" };
+    });
+  });
+}
