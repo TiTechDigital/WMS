@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { DEFAULT_RULES } from "../src/lib/domain/rules";
 import { api, email, expectToast, freeStock, go, PASSWORD, signIn, uniq } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
@@ -166,13 +167,14 @@ test("shipping: buy a label for a picked order and void it", async ({ page }) =>
   await page.getByRole("button", { name: `Rate & label ${number}` }).click();
   await page.getByRole("button", { name: /^Buy .* label/ }).first().click();
   await expectToast(page, /Labels SHP-\d+ saved/);
-  const shp = (await sup.get<{ shipments: { number: string; orderNumber: string; status: string }[] }>(`/sites/${sup.siteId}/shipments`)).shipments.find((s) => s.orderNumber === number)!;
-  expect(shp.status).toBe("labelled");
+  type Shp = { number: string; orderNumber: string; status: string };
+  const find = async () => (await sup.get<{ shipments: Shp[] }>(`/sites/${sup.siteId}/shipments`)).shipments.find((s) => s.orderNumber === number);
+  await expect.poll(async () => (await find())?.status).toBe("labelled");
+  const shp = (await find())!;
   await page.getByRole("tab", { name: /Shipments/ }).click();
   await page.getByRole("button", { name: `Void ${shp.number}` }).click();
   await expectToast(page, `${shp.number} voided`);
-  const after = (await sup.get<{ shipments: { number: string; status: string }[] }>(`/sites/${sup.siteId}/shipments`)).shipments.find((s) => s.number === shp.number)!;
-  expect(after.status).toBe("voided");
+  await expect.poll(async () => (await find())?.status).toBe("voided");
 });
 
 test("dock: book a door, refuse a double booking, check in", async ({ page }) => {
@@ -362,4 +364,31 @@ test("documents: an upload is stored on the server, downloads intact, and a supe
   await page.getByRole("button", { name: `Delete ${name}` }).first().dispatchEvent("click");
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect.poll(async () => (await list()).length).toBe(0);
+});
+
+test("recall: a supervisor quarantines a whole lot from the traceability page", async ({ page }) => {
+  const sup = await api("Supervisor");
+  const stock = await freeStock(sup, 40, 2);
+  const lot = (await sup.get<{ inventory: { id: string; lot: string }[] }>(`/sites/${sup.siteId}/inventory`)).inventory.find((r) => r.id === stock.id)!.lot;
+  await signIn(page, "Supervisor");
+  await go(page, /^Lot Traceability/);
+  await page.getByLabel("Lot number").fill(lot);
+  await page.getByRole("button", { name: "Trace lot" }).click();
+  await page.getByLabel(/^Recall reason/).fill("e2e contamination");
+  await page.getByRole("button", { name: /^Recall this lot/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Quarantine lot" }).click();
+  await expect.poll(async () => (await sup.get<{ inventory: { id: string; hold: string | null }[] }>(`/sites/${sup.siteId}/inventory`)).inventory.find((r) => r.id === stock.id)?.hold).toBe("quarantine");
+  const rows = (await sup.get<{ inventory: { lot: string; total: number; hold: string | null }[] }>(`/sites/${sup.siteId}/inventory`)).inventory.filter((r) => r.lot === lot && r.total > 0);
+  expect(rows.every((r) => r.hold !== null)).toBe(true);
+});
+
+test("rules: a manager changes allocation rules and they are saved on the server", async ({ page }) => {
+  const mgr = await api("Manager");
+  const before = DEFAULT_RULES.allocation.allowPartial; // nothing saved yet on a fresh database
+  expect((await mgr.get<{ rules: unknown }>("/rules")).rules).toBeNull();
+  await signIn(page, "Manager");
+  await go(page, /^Warehouse Rules/);
+  await page.getByRole("switch", { name: /Allow partial allocation/ }).click();
+  await page.getByRole("button", { name: "Save rules" }).click();
+  await expect.poll(async () => (await mgr.get<{ rules: { allocation: { allowPartial: boolean } } | null }>("/rules")).rules?.allocation.allowPartial).toBe(!before);
 });

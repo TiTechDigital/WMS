@@ -174,9 +174,9 @@ function useStoreValue() {
   const seed = React.useMemo(() => getSeed(), []);
   const [warehouseId, setWarehouseId] = React.useState<WarehouseId>("WH-ATL");
   const [products, setProducts] = React.useState<Product[]>(seed.products);
-  const [suppliers, setSuppliers] = React.useState<Supplier[]>(seed.suppliers);
-  const [customers, setCustomers] = React.useState<Customer[]>(seed.customers);
-  const [employees, setEmployees] = React.useState<Employee[]>(seed.employees);
+  const [suppliers, setSuppliers] = React.useState<Supplier[]>(API_MODE ? [] : seed.suppliers);
+  const [customers, setCustomers] = React.useState<Customer[]>(API_MODE ? [] : seed.customers);
+  const [employees, setEmployees] = React.useState<Employee[]>(API_MODE ? [] : seed.employees);
   const [locations, setLocations] = React.useState<Location[]>(seed.locations);
   const [inventory, setInventory] = React.useState<InventoryRecord[]>(seed.inventory);
   const [inbound, setInbound] = React.useState<InboundShipment[]>(seed.inbound);
@@ -273,6 +273,12 @@ function useStoreValue() {
   /* ───────── Catalog ───────── */
   const upsertProduct = React.useCallback(
     (p: Product) => {
+      if (API_MODE) {
+        const core = { name: p.name, barcode: p.barcode || null, uom: p.uom, unitsPerCase: p.unitsPerCase, weightKg: p.weightKg, unitCost: p.unitCost, unitPrice: p.unitPrice, minStock: p.minStock, maxStock: p.maxStock, status: p.status };
+        const known = products.some((x) => x.id === p.id);
+        void runServer(known ? "Product saved" : "Product created", () => known ? api.saveProduct(p.id, core) : api.createProduct({ ...core, sku: p.sku, barcode: /^\d{8,14}$/.test(p.barcode) ? p.barcode : undefined }));
+        return;
+      }
       setProducts((prev) => {
         const exists = prev.some((x) => x.id === p.id);
         return exists ? prev.map((x) => (x.id === p.id ? p : x)) : [p, ...prev];
@@ -285,6 +291,7 @@ function useStoreValue() {
 
   const upsertSupplier = React.useCallback(
     (s: Supplier) => {
+      if (API_MODE) { void runServer("Supplier saved", () => api.saveMaster("supplier", s.id, s)); return; }
       setSuppliers((prev) => (prev.some((x) => x.id === s.id) ? prev.map((x) => (x.id === s.id ? s : x)) : [s, ...prev]));
       log({ module: "System", action: "Supplier saved", entity: s.code, details: s.name, severity: "info" });
     },
@@ -292,6 +299,7 @@ function useStoreValue() {
   );
   const upsertCustomer = React.useCallback(
     (c: Customer) => {
+      if (API_MODE) { void runServer("Customer saved", () => api.saveMaster("customer", c.id, c)); return; }
       setCustomers((prev) => (prev.some((x) => x.id === c.id) ? prev.map((x) => (x.id === c.id ? c : x)) : [c, ...prev]));
       log({ module: "System", action: "Customer saved", entity: c.code, details: c.name, severity: "info" });
     },
@@ -301,6 +309,12 @@ function useStoreValue() {
   /* ───────── Locations ───────── */
   const setLocationStatus = React.useCallback(
     (id: string, status: LocationStatus) => {
+      if (API_MODE) {
+        const loc = locations.find((l) => l.id === id);
+        const sid = loc && apiSession.siteIds.get(loc.warehouseId);
+        if (sid) void runServer(`Location set to ${status}`, () => api.locationStatus(sid, id, status));
+        return;
+      }
       setLocations((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
       const loc = locations.find((l) => l.id === id);
       log({ module: "Locations", action: `Location ${status === "active" ? "activated" : status}`, entity: loc?.code ?? id, details: `Status set to ${status}`, severity: status === "active" ? "info" : "warning" });
@@ -823,12 +837,12 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[]; documents: StoredDocument[]; invoices: Invoice[]; rateCard?: RateCard; customers: Customer[] }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[]; documents: StoredDocument[]; invoices: Invoice[]; rateCard?: RateCard; customers: Customer[]; suppliers: Supplier[]; employees: Employee[]; rules: Record<string, unknown> | null }) => {
     prevInventory.current = d.inventory;
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
     // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
     setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
-    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setSerials(d.serials); setKits(d.kits); setKitBuilds(d.kitBuilds); setDocuments(d.documents); setInvoices(d.invoices); if (d.rateCard) setRateCardState(d.rateCard); setCustomers(d.customers); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
+    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setSerials(d.serials); setKits(d.kits); setKitBuilds(d.kitBuilds); setDocuments(d.documents); setInvoices(d.invoices); if (d.rateCard) setRateCardState(d.rateCard); setCustomers(d.customers); setSuppliers(d.suppliers); setEmployees(d.employees); if (d.rules) setRulesState(d.rules as unknown as WmsRules); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
   }, []);
 
   const setInventoryHold = React.useCallback(
@@ -855,6 +869,11 @@ function useStoreValue() {
     const now = new Date(nowIso());
     const ids = inventory.filter((r) => r.warehouseId === warehouseId && r.total > 0 && isExpired(r, now) && r.hold !== "expired").map((r) => r.id);
     if (!ids.length) return 0;
+    if (API_MODE) {
+      const sid = apiSession.siteIds.get(warehouseId);
+      if (sid) void runServer(`${ids.length} expired record${ids.length === 1 ? "" : "s"} quarantined`, () => api.quarantineExpired(sid));
+      return ids.length;
+    }
     const set = new Set(ids);
     setInventory((prev) => prev.map((x) => (set.has(x.id) ? { ...x, hold: "expired", updatedAt: nowIso() } : x)));
     log({ module: "Inventory", action: "Expired stock quarantined", entity: warehouseId, details: `${ids.length} record${ids.length === 1 ? "" : "s"}`, severity: "warning" });
@@ -1127,6 +1146,13 @@ function useStoreValue() {
   const importProducts = React.useCallback(
     (rows: { sku: string; values: Partial<Product> }[]): { created: number; updated: number } => {
       let created = 0, updated = 0;
+      if (API_MODE) {
+        const known = new Set(products.map((p) => p.sku.toUpperCase()));
+        const pick = (v: Partial<Product>) => Object.fromEntries(Object.entries({ name: v.name, barcode: v.barcode && /^\d{8,14}$/.test(v.barcode) ? v.barcode : undefined, uom: v.uom, unitsPerCase: v.unitsPerCase, weightKg: v.weightKg, unitCost: v.unitCost, unitPrice: v.unitPrice, minStock: v.minStock, maxStock: v.maxStock }).filter(([, x]) => x !== undefined && x !== ""));
+        for (const r of rows) { if (known.has(r.sku.toUpperCase())) updated++; else created++; }
+        void runServer(`Import applied: ${created} created, ${updated} updated`, () => api.importProducts(rows.map((r) => ({ sku: r.sku, ...pick(r.values) }))));
+        return { created, updated };
+      }
       const now = nowIso();
       const byUpper = new Map(products.map((p) => [p.sku.toUpperCase(), p]));
       const next: Product[] = [];
@@ -1227,6 +1253,11 @@ function useStoreValue() {
       const key = lot.trim().toUpperCase();
       const ids = inventory.filter((r) => r.warehouseId === warehouseId && r.lot.toUpperCase() === key && r.total > 0 && r.hold !== "quarantine").map((r) => r.id);
       if (!ids.length) return 0;
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(warehouseId);
+        if (sid) void runServer(`${ids.length} record${ids.length === 1 ? "" : "s"} of lot ${key} quarantined`, () => api.recall(sid, lot, reason));
+        return ids.length;
+      }
       const set = new Set(ids);
       setInventory((prev) => prev.map((x) => (set.has(x.id) ? { ...x, hold: "quarantine", updatedAt: nowIso() } : x)));
       log({ module: "Inventory", action: "Lot recalled", entity: key, details: `${ids.length} record${ids.length === 1 ? "" : "s"} quarantined${reason ? ` · ${reason}` : ""}`, severity: "critical" });
@@ -1292,6 +1323,7 @@ function useStoreValue() {
     (next: WmsRules): string[] => {
       const errs = validateRules(next);
       if (errs.length) return errs;
+      if (API_MODE) { void runServer("Warehouse rules saved", () => api.saveRules(next)); return []; }
       setRulesState(next);
       log({ module: "System", action: "Warehouse rules updated", entity: "Rules", details: "Allocation, replenishment, wave, putaway or alert settings changed", severity: "info" });
       return [];
@@ -1302,6 +1334,11 @@ function useStoreValue() {
   /* ───────── People ───────── */
   const setEmployeeStatus = React.useCallback(
     (id: string, status: Employee["status"]) => {
+      if (API_MODE) {
+        const cur = employees.find((e) => e.id === id);
+        if (cur) void runServer("Status changed", () => api.saveMaster("employee", id, { ...cur, status }));
+        return;
+      }
       setEmployees((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
       const e = employees.find((x) => x.id === id);
       log({ module: "Users", action: "Operator status changed", entity: e?.badge ?? id, details: `${e?.name} → ${status.replace("_", " ")}`, severity: "info" });
@@ -1310,6 +1347,7 @@ function useStoreValue() {
   );
   const upsertEmployee = React.useCallback(
     (e: Employee) => {
+      if (API_MODE) { void runServer("Operator saved", () => api.saveMaster("employee", e.id, e)); return; }
       setEmployees((prev) => (prev.some((x) => x.id === e.id) ? prev.map((x) => (x.id === e.id ? e : x)) : [e, ...prev]));
       log({ module: "Users", action: "Operator saved", entity: e.badge, details: `${e.name} · ${e.role}`, severity: "info" });
     },

@@ -22,6 +22,7 @@ import { dockQualityRoutes } from "./routes/dock-quality.js";
 import { serialKitRoutes } from "./routes/serials-kits.js";
 import { billingRoutes } from "./routes/billing.js";
 import { documentRoutes } from "./routes/documents.js";
+import { catalogRoutes } from "./routes/catalog.js";
 import { requireAuth } from "./plugins/auth.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
@@ -101,6 +102,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     serialKitRoutes(scope, db);
     billingRoutes(scope, db);
     documentRoutes(scope, db);
+    catalogRoutes(scope, db);
 
     /** Server-sent events: one open stream per browser tab; sends "change" whenever this company's data changes. */
     scope.get("/events", (req, reply) => {

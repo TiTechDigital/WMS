@@ -218,3 +218,9 @@ export function toDocument(r: Row, warehouseId: WarehouseId): StoredDocument {
     url: `/api/documents/${str(r.id)}/file`, uploadedBy: str(r.uploadedBy), createdAt: new Date(str(r.createdAt)).toISOString(),
   };
 }
+
+/** Customers kept on the server first; any other name that appears on an order is added so it can still be invoiced. */
+export function mergeCustomers(saved: Row[], fromOrders: Customer[]): Customer[] {
+  const names = new Set(saved.map((c) => str(c.name)));
+  return [...(saved as unknown as Customer[]), ...fromOrders.filter((c) => !names.has(c.name))];
+}

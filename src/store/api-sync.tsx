@@ -3,10 +3,10 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { api, apiSession, API_MODE } from "@/lib/api-session";
-import { toAdjustment, toAppointment, toCycleCount, toInbound, toInspection, toInventory, toLocation, toOrder, toProduct, customersFromOrders, toDocument, toInvoice, toKit, toKitBuild, toRateCard, toReturn, toSerial, toShipment, toTransfer, withShipments } from "@/lib/api-mappers";
+import { toAdjustment, toAppointment, toCycleCount, toInbound, toInspection, toInventory, toLocation, toOrder, toProduct, customersFromOrders, mergeCustomers, toDocument, toInvoice, toKit, toKitBuild, toRateCard, toReturn, toSerial, toShipment, toTransfer, withShipments } from "@/lib/api-mappers";
 import { useAuth } from "@/store/auth";
 import { useWms } from "@/store/wms-store";
-import type { LedgerEntry, WarehouseId } from "@/types";
+import type { Employee, LedgerEntry, Supplier, WarehouseId } from "@/types";
 
 /** In API mode, loads server state into the store after sign-in and whenever an action asks for a refresh. Renders nothing. */
 export function ApiSync() {
@@ -23,6 +23,7 @@ export function ApiSync() {
     const fresh = { siteIds: new Map<string, string>(), orderIds: new Map<string, string>(), inboundIds: new Map<string, string>(), inboundLineIds: new Map<string, string>(), inboundReceived: new Map<string, number>(), transferIds: new Map<string, string>(), adjustmentIds: new Map<string, string>(), returnIds: new Map<string, string>(), countIds: new Map<string, string>(), shipmentIds: new Map<string, string>(), appointmentIds: new Map<string, string>(), inspectionIds: new Map<string, string>(), invoiceIds: new Map<string, string>(), documentIds: new Map<string, string>(), locationIds: new Map<string, { id: string; code: string; type: string }[]>() };
     const [{ sites }, { products: rawProducts }, kitList] = await Promise.all([api.sites(), api.products(), api.kits()]);
     // Invoices are for managers only: other roles get an empty list rather than a failed load.
+    const [rulesRes, sup, cus, emp] = await Promise.all([api.rules().catch(() => ({ rules: null })), api.master("supplier"), api.master("customer"), api.master("employee")]);
     const [cardRes, invRes] = await Promise.all([api.rateCard().catch(() => null), api.invoices().catch(() => ({ invoices: [] as Record<string, unknown>[] }))]);
     const products = rawProducts.map((r) => toProduct(r, now));
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -59,7 +60,7 @@ export function ApiSync() {
     const invoices = invRes.invoices.map((r) => { fresh.invoiceIds.set(String(r.number), String(r.id)); return toInvoice(r); });
     if (seq !== loadSeq.current) return; // a newer reload started meanwhile; its answer is fresher than this one
     for (const k of Object.keys(fresh) as (keyof typeof fresh)[]) { const t = apiSession[k] as Map<unknown, unknown>; t.clear(); for (const [a, b] of fresh[k] as Map<unknown, unknown>) t.set(a, b); }
-    hydrate({ products, locations, inventory, ledger, orders: withShipments(orders, shipments), inbound, transfers, adjustments, returns, counts, shipments, appointments, inspections, serials, kits: kitList.kits.map(toKit), kitBuilds, documents, invoices, rateCard: cardRes ? toRateCard(cardRes.rateCard) : undefined, customers: customersFromOrders(orders) });
+    hydrate({ products, locations, inventory, ledger, orders: withShipments(orders, shipments), inbound, transfers, adjustments, returns, counts, shipments, appointments, inspections, serials, kits: kitList.kits.map(toKit), kitBuilds, documents, invoices, rateCard: cardRes ? toRateCard(cardRes.rateCard) : undefined, customers: mergeCustomers(cus.records, customersFromOrders(orders)), suppliers: sup.records as unknown as Supplier[], employees: emp.records as unknown as Employee[], rules: rulesRes.rules });
     if (sites.length && !sites.some((s) => s.code === wh.current)) setWarehouseId(sites[0].code as WarehouseId);
   }, [hydrate, setWarehouseId]);
 
