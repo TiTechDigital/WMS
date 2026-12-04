@@ -167,7 +167,9 @@ export function generateWarehouseStock(products: Product[]) {
 
       slots.forEach((loc, i) => {
         const qty = splits[i];
-        const occPct = qty === 0 ? 0 : rng.float(0.58, 0.98);
+        // Some forward pick faces have run low while their reserve stock is untouched: the normal trigger for replenishment.
+        const runningLow = i === 0 && slots.length > 1 && pickType === "pick-bin" && qty > 0 && rng.chance(0.3);
+        const occPct = qty === 0 ? 0 : runningLow ? rng.float(0.1, 0.22) : rng.float(0.58, 0.98);
         loc.capacity = qty === 0 ? Math.max(DEFAULT_CAPACITY[loc.type], Math.round(max * 0.35)) : Math.max(qty + 1, Math.ceil(qty / occPct));
         loc.occupied = qty;
         loc.productIds.push(p.id);

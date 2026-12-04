@@ -18,6 +18,9 @@ import {
   Settings,
   ClipboardCheck,
   Layers,
+  CalendarRange,
+  Gauge,
+  SlidersVertical,
   Undo2,
   type LucideIcon,
 } from "lucide-react";
@@ -52,6 +55,7 @@ export const NAVIGATION: NavSection[] = [
       { title: "Inbound Operations", href: "/inbound", icon: PackageOpen, description: "ASNs, receiving and putaway", badgeKey: "inboundToday" },
       { title: "Outbound Operations", href: "/outbound", icon: Truck, description: "Fulfilment pipeline and shipping" },
       { title: "Picking & Packing", href: "/picking", icon: ScanLine, description: "Operator task execution", badgeKey: "activePicks" },
+      { title: "Planning", href: "/planning", icon: CalendarRange, description: "Waves, replenishment, slotting, backorders" },
       { title: "Stock Transfers", href: "/transfers", icon: ArrowLeftRight, description: "Moves, replenishment and rebalancing" },
       { title: "Pallets & Stock Status", href: "/lpns", icon: Layers, description: "License plates, holds and expiry" },
       { title: "Cycle Counts", href: "/cycle-counts", icon: ClipboardCheck, description: "Blind counts, variance review and accuracy" },
@@ -65,6 +69,7 @@ export const NAVIGATION: NavSection[] = [
       { title: "Orders", href: "/orders", icon: ClipboardList, description: "Centralised sales order management", badgeKey: "pendingOrders" },
       { title: "Suppliers", href: "/suppliers", icon: Factory, description: "Vendors and inbound performance" },
       { title: "Customers", href: "/customers", icon: Building2, description: "Accounts, SLAs and ship-to data" },
+      { title: "Labor Management", href: "/labor", icon: Gauge, description: "Productivity and task assignment" },
       { title: "Employees & Operators", href: "/employees", icon: Users, description: "Workforce, shifts and productivity" },
     ],
   },
@@ -73,6 +78,7 @@ export const NAVIGATION: NavSection[] = [
     items: [
       { title: "Reports", href: "/reports", icon: FileBarChart, description: "Scheduled and on-demand reports" },
       { title: "Activity Logs", href: "/activity", icon: History, description: "Audit trail of every transaction" },
+      { title: "Warehouse Rules", href: "/rules", icon: SlidersVertical, description: "Allocation, replenishment, wave and alert rules" },
       { title: "Settings", href: "/settings", icon: Settings, description: "Site, users and integrations" },
     ],
   },

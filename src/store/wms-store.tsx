@@ -46,6 +46,7 @@ import { allocateOrder, applyReservations, consumeReservations } from "@/lib/dom
 import { canMoveLpn, lpnsForReceipt, mergeLpns as mergeLpnList, nextLpnNumber, reconcileLpns, splitLpn as splitLpnLine } from "@/lib/domain/lpn";
 import { isExpired } from "@/lib/domain/expiry";
 import { DEFAULT_RULES, validateRules } from "@/lib/domain/rules";
+import { backorderChild, sequenceByPath } from "@/lib/domain/planning";
 
 export { CURRENT_USER };
 
@@ -88,6 +89,7 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   splitLpn: "lpn.manage",
   mergeLpns: "lpn.manage",
   setRules: "rules.edit",
+  createBackorderOrder: "plan.release",
 };
 
 /**
@@ -373,7 +375,7 @@ function useStoreValue() {
             status: "queued",
             createdAt: nowIso(),
             dueAt: o.requestedShipAt,
-            lines: lines.map((l) => ({ sku: l.sku, productName: l.productName, locationCode: l.locationCode, quantity: l.quantity, picked: 0, uom: products.find((p) => p.id === l.productId)?.uom ?? "EA" })),
+            lines: sequenceByPath(lines).map((l) => ({ sku: l.sku, productName: l.productName, locationCode: l.locationCode, quantity: l.quantity, picked: 0, uom: products.find((p) => p.id === l.productId)?.uom ?? "EA" })),
           },
           ...prev,
         ]);
@@ -697,6 +699,21 @@ function useStoreValue() {
     [lpns, log]
   );
 
+
+  /** Split the short quantity of a partially allocated order into its own order, so the rest can ship now. */
+  const createBackorderOrder = React.useCallback(
+    (id: string): string | null => {
+      const o = orders.find((x) => x.id === id);
+      const child = o ? backorderChild(o, nowIso()) : null;
+      if (!o || !child) return null;
+      if (orders.some((x) => x.id === child.id)) return null;
+      setOrders((prev) => [child, ...prev.map((x) => (x.id === id ? { ...x, backorder: undefined } : x))]);
+      log({ module: "Outbound", action: "Backorder order created", entity: child.id, details: `Split from ${id}: ${child.lines.map((l) => `${l.sku} × ${l.quantity}`).join(", ")}`, severity: "info" });
+      return child.id;
+    },
+    [orders, log]
+  );
+
   const setRules = React.useCallback(
     (next: WmsRules): string[] => {
       const errs = validateRules(next);
@@ -798,6 +815,7 @@ function useStoreValue() {
       splitLpn,
       mergeLpns,
       setRules,
+      createBackorderOrder,
       setEmployeeStatus,
       upsertEmployee,
       markNotificationRead,
