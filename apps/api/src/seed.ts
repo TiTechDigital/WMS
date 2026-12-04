@@ -3,6 +3,7 @@ import { WAREHOUSES } from "@/lib/constants";
 import { createPool, withTx, type Db } from "./db.js";
 import { hashPassword } from "./auth/password.js";
 import { postMovement } from "./services/ledger.js";
+import { seedKits } from "@/lib/domain/kitting";
 import type { AppRole } from "@/lib/domain/permissions";
 
 const ROLES: AppRole[] = ["Viewer", "Operator", "Supervisor", "Manager", "Admin"];
@@ -36,6 +37,10 @@ export async function seedDemo(db: Db, opts: { slug?: string; password: string }
       if (r.total <= 0 || !products.has(r.productId) || !locations.has(r.locationId)) continue;
       await postMovement(tx, { tenantId, siteId: sites.get(r.warehouseId)!, productId: products.get(r.productId)!, locationId: locations.get(r.locationId)!, lot: r.lot, expiresAt: r.expiresAt ? new Date(r.expiresAt) : null, delta: r.total, reason: "Opening balance", ref: "SEED" });
       received++;
+    }
+    for (const k of seedKits(seed.products, seed.inventory)) {
+      const kid = (await tx.query("INSERT INTO kits(tenant_id, sku, name) VALUES ($1,$2,$3) RETURNING id", [tenantId, k.sku, k.name])).rows[0].id;
+      for (const c of k.components) await tx.query("INSERT INTO kit_components(kit_id, tenant_id, product_id, quantity) VALUES ($1,$2,$3,$4) ON CONFLICT (kit_id, product_id) DO UPDATE SET quantity = kit_components.quantity + EXCLUDED.quantity", [kid, tenantId, products.get(c.productId), c.quantity]);
     }
     return { tenantId, products: products.size, locations: locations.size, stockRows: received };
   });

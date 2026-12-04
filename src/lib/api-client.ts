@@ -71,6 +71,12 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     inspections: (siteId: string) => call<{ inspections: Record<string, unknown>[] }>("GET", `${site(siteId)}/inspections`),
     openInspection: (siteId: string, b: { number: string; inventoryId: string; kind: string; notes?: string }) => call<{ id: string }>("POST", `${site(siteId)}/inspections`, b),
     recordInspection: (siteId: string, id: string, b: { defects: number; critical: boolean; notes?: string }) => call("POST", `${site(siteId)}/inspections/${id}/record`, b),
+    serials: (siteId: string) => call<{ serials: Record<string, unknown>[] }>("GET", `${site(siteId)}/serials`),
+    registerSerials: (siteId: string, b: { productId: string; locationId: string; lot: string; text: string }) => call<{ registered: number }>("POST", `${site(siteId)}/serials`, b),
+    serialStatus: (siteId: string, serial: string, status: string, ref?: string) => call("POST", `${site(siteId)}/serials/${encodeURIComponent(serial)}/status`, { status, ref }),
+    kits: () => call<{ kits: Record<string, unknown>[] }>("GET", "/kits"),
+    kitBuilds: (siteId: string) => call<{ builds: Record<string, unknown>[] }>("GET", `${site(siteId)}/kit-builds`),
+    buildKit: (siteId: string, kitId: string, b: { number: string; quantity: number }) => call("POST", `${site(siteId)}/kits/${kitId}/build`, b),
     adjustments: (siteId: string) => call<{ adjustments: Record<string, unknown>[] }>("GET", `${site(siteId)}/adjustments`),
     decideAdjustment: (siteId: string, id: string, approve: boolean) => call("POST", `${site(siteId)}/adjustments/${id}/${approve ? "approve" : "reject"}`),
   };

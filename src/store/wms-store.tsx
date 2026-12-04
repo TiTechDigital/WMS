@@ -20,6 +20,7 @@ import type {
   Invoice,
   RateCard,
   Inspection,
+  Kit,
   KitBuild,
   Shipment,
   ShipmentCarton,
@@ -195,7 +196,7 @@ function useStoreValue() {
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
   const [rateCard, setRateCardState] = React.useState<RateCard>(DEFAULT_RATE_CARD);
   const [inspections, setInspections] = React.useState<Inspection[]>([]);
-  const kits = React.useMemo(() => seedKits(seed.products, seed.inventory), [seed]);
+  const [kits, setKits] = React.useState<Kit[]>(() => (API_MODE ? [] : seedKits(seed.products, seed.inventory)));
   const [kitBuilds, setKitBuilds] = React.useState<KitBuild[]>([]);
   const [lpns, setLpns] = React.useState<Lpn[]>(seed.lpns);
   const [rules, setRulesState] = React.useState<WmsRules>(DEFAULT_RULES);
@@ -822,12 +823,12 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[] }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[] }) => {
     prevInventory.current = d.inventory;
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
     // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
     setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
-    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
+    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setSerials(d.serials); setKits(d.kits); setKitBuilds(d.kitBuilds); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
   }, []);
 
   const setInventoryHold = React.useCallback(
@@ -1059,6 +1060,12 @@ function useStoreValue() {
       if (!kit) return "Unknown kit.";
       const draws = planBuild(kit, qty, inventory, warehouseId);
       if (!draws) return "Not enough available components.";
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(warehouseId);
+        if (!sid) return "Not connected to the server.";
+        void runServer("Kits assembled", () => api.buildKit(sid, kitId, { number: `KB-${Date.now().toString(36).toUpperCase()}`, quantity: qty }));
+        return null;
+      }
       for (const d of draws) applyStockDelta(warehouseId, d.productId, -d.take, d.locationCode, d.lot);
       setKitBuilds((prev) => [{ id: `KB-${String(1000 + prev.length + 1)}`, warehouseId, kitId, quantity: qty, createdAt: nowIso(), by: CURRENT_USER.name }, ...prev]);
       log({ module: "Inventory", action: "Kits assembled", entity: kit.sku, details: `${qty} × ${kit.name} · ${draws.length} component draws`, severity: "success" });
@@ -1212,6 +1219,13 @@ function useStoreValue() {
       if (dup.length) return dup.map((d) => `${d}: already registered.`);
       const room = serialCapacity(serials, warehouseId, productId, onHand);
       if (list.length > room) return [`Only ${room} more serial${room === 1 ? "" : "s"} can be registered: ${onHand} units on hand.`];
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(warehouseId);
+        const loc = apiSession.locationIds.get(warehouseId)?.find((l) => l.code === locationCode);
+        if (!sid || !loc) return ["Not connected to the server."];
+        void runServer(`${list.length} serial number${list.length === 1 ? "" : "s"} registered`, () => api.registerSerials(sid, { productId, locationId: loc.id, lot, text }));
+        return [];
+      }
       const at = nowIso();
       setSerials((prev) => [...list.map((serial): SerialUnit => ({ serial, warehouseId, productId, sku: product.sku, lot: lot || undefined, locationCode, status: "in_stock", history: [{ at, status: "in_stock", by: CURRENT_USER.name }] })), ...prev]);
       log({ module: "Inventory", action: "Serial numbers registered", entity: product.sku, details: `${list.length} serial${list.length === 1 ? "" : "s"} at ${locationCode}`, severity: "info" });
@@ -1229,6 +1243,12 @@ function useStoreValue() {
         if (!o) return "Enter the order this unit ships on.";
         if (!["packing", "ready_to_ship", "shipped"].includes(o.status)) return `${o.id} is not ready to ship.`;
         if (!o.lines.some((l) => l.productId === u.productId)) return `${o.id} has no line for ${u.sku}.`;
+      }
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(u.warehouseId);
+        if (!sid) return "Not connected to the server.";
+        void runServer(`Serial ${status.replace("_", " ")}`, () => api.serialStatus(sid, serial, status, ref));
+        return null;
       }
       setSerials((prev) => prev.map((x) => (x.serial === serial ? { ...x, status, orderId: status === "shipped" ? ref : status === "returned" || status === "in_stock" ? undefined : x.orderId, history: [...x.history, { at: nowIso(), status, by: CURRENT_USER.name, ref }] } : x)));
       log({ module: "Inventory", action: `Serial ${status.replace("_", " ")}`, entity: serial, details: `${u.sku}${ref ? ` · ${ref}` : ""}`, severity: status === "scrapped" ? "warning" : "info" });

@@ -1,4 +1,4 @@
-import { CATEGORIES, type HoldStatus, type InventoryRecord, type Location, type LocationStatus, type LocationType, type Product, type WarehouseId } from "@/types";
+import { CATEGORIES, type HoldStatus, type InventoryRecord, type Kit, type KitBuild, type SerialUnit, type Location, type LocationStatus, type LocationType, type Product, type WarehouseId } from "@/types";
 import { stockStatus } from "@/data/warehouse";
 
 type Row = Record<string, unknown>;
@@ -169,4 +169,21 @@ export function toInspection(r: Row, warehouseId: WarehouseId): Inspection {
     status: (["pending", "passed", "failed"].includes(status) ? status : "pending") as Inspection["status"],
     disposition: (["release", "quarantine", "reject"].includes(disp) ? disp : undefined) as Inspection["disposition"], createdAt: new Date(str(r.createdAt)).toISOString(), inspector: str(r.inspector) || undefined,
   };
+}
+
+export function toSerial(r: Row, warehouseId: WarehouseId): SerialUnit {
+  const st = str(r.status);
+  const history = Array.isArray(r.history) ? (r.history as Row[]) : [];
+  return {
+    serial: str(r.serial), warehouseId, productId: str(r.productId), sku: str(r.sku), lot: str(r.lot) || undefined, locationCode: str(r.locationCode),
+    status: (["in_stock", "shipped", "returned", "scrapped"].includes(st) ? st : "in_stock") as SerialUnit["status"], orderId: str(r.orderNumber) || undefined,
+    history: history.map((h) => ({ at: new Date(str(h.at)).toISOString(), status: str(h.status) as SerialUnit["status"], by: str(h.by), ref: str(h.ref) || undefined })),
+  };
+}
+export function toKit(r: Row): Kit {
+  const comps = Array.isArray(r.components) ? (r.components as Row[]) : [];
+  return { id: str(r.id), sku: str(r.sku), name: str(r.name), components: comps.map((c) => ({ productId: str(c.productId), sku: str(c.sku), quantity: num(c.quantity) })) };
+}
+export function toKitBuild(r: Row, warehouseId: WarehouseId): KitBuild {
+  return { id: str(r.number), warehouseId, kitId: str(r.kitId), quantity: num(r.quantity), createdAt: new Date(str(r.createdAt)).toISOString(), by: str(r.by) };
 }

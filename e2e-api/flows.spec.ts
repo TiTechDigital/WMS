@@ -113,12 +113,12 @@ test("return: authorise, receive and restock from the screen", async ({ page }) 
   const dlg = page.getByRole("dialog");
   await dlg.getByRole("button", { name: /Authorize/ }).first().click();
   await expectToast(page, `${number} authorized`);
+  await expect.poll(async () => (await sup.get<{ returns: { number: string; status: string }[] }>(`/sites/${sup.siteId}/rma`)).returns.find((x) => x.number === number)?.status).toBe("authorized");
   await dlg.getByRole("combobox").first().click();
   await page.getByRole("option", { name: /Restock/i }).first().click();
   await dlg.getByRole("button", { name: /Receive and close/ }).click();
   await expectToast(page, `${number} received`);
-  const r = (await sup.get<{ returns: { number: string; status: string }[] }>(`/sites/${sup.siteId}/rma`)).returns.find((x) => x.number === number)!;
-  expect(r.status).toBe("closed");
+  await expect.poll(async () => (await sup.get<{ returns: { number: string; status: string }[] }>(`/sites/${sup.siteId}/rma`)).returns.find((x) => x.number === number)?.status).toBe("closed");
   const after = (await sup.get<{ inventory: { productId: string; total: number }[] }>(`/sites/${sup.siteId}/inventory`)).inventory.filter((x) => x.productId === stock.productId).reduce((t, x) => t + x.total, 0);
   const before = 0; void before;
   expect(after).toBeGreaterThanOrEqual(2);
@@ -195,7 +195,7 @@ test("dock: book a door, refuse a double booking, check in", async ({ page }) =>
   await expect(page.getByRole("alert").filter({ hasText: /already booked/ })).toBeVisible();
   await page.getByRole("button", { name: `Check in ${mine.number}` }).click();
   await expectToast(page, `${mine.number}: checked in`);
-  expect((await list()).find((a) => a.number === mine.number)?.status).toBe("checked_in");
+  await expect.poll(async () => (await list()).find((a) => a.number === mine.number)?.status).toBe("checked_in");
 });
 
 test("quality: a critical defect fails the lot and the stock goes on hold on the server", async ({ page }) => {
@@ -248,4 +248,56 @@ test("stock hold from the screen is saved on the server", async ({ page }) => {
   await expectToast(page, /Stock set to quarantine/);
   const after = (await sup.get<{ inventory: { hold: string | null }[] }>(`/sites/${sup.siteId}/inventory`)).inventory.filter((r) => r.hold === "quarantine").length;
   expect(after).toBe(before + 1);
+});
+
+test("serials: register units from the screen, ship one on a picked order, and the server keeps the history", async ({ page }) => {
+  const sup = await api("Supervisor");
+  const stock = await freeStock(sup, 40, 1);
+  const s1 = uniq("SNE2E"), s2 = uniq("SNE2E");
+  await signIn(page, "Operator");
+  await go(page, /^Serial Numbers/);
+  const form = page.getByRole("form", { name: "Register serial numbers" });
+  await form.getByLabel("Product").selectOption(stock.productId);
+  await form.getByLabel("Location").selectOption(stock.locationCode);
+  await form.getByLabel(/^Serial numbers/).fill(`${s1}\n${s2}`);
+  await form.getByRole("button", { name: "Register serials" }).click();
+  await expectToast(page, /2 serial numbers registered/);
+  const list = async () => (await sup.get<{ serials: { serial: string; status: string; orderNumber: string | null; history: { status: string }[] }[] }>(`/sites/${sup.siteId}/serials`)).serials;
+  expect((await list()).filter((u) => [s1, s2].includes(u.serial))).toHaveLength(2);
+  // Registering the same number again is refused by the server.
+  await form.getByLabel("Product").selectOption(stock.productId);
+  await form.getByLabel("Location").selectOption(stock.locationCode);
+  await form.getByLabel(/^Serial numbers/).fill(s1);
+  await form.getByRole("button", { name: "Register serials" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /already registered/ })).toBeVisible();
+  // Ship one on a picked order.
+  const number = uniq("SO-SN");
+  const id = (await sup.post(`/sites/${sup.siteId}/orders`, { number, customer: "Serial Co", lines: [{ productId: stock.productId, quantity: 1 }] })).body.id as string;
+  await sup.post(`/sites/${sup.siteId}/orders/${id}/allocate`);
+  await sup.post(`/sites/${sup.siteId}/orders/${id}/pick`);
+  await expect(page.getByText(s1).first()).toBeVisible();
+  // The page learns of the new order through the live feed; retry until it has.
+  await expect(async () => {
+    await page.getByLabel(`Order for ${s1}`).fill(number);
+    await page.getByRole("button", { name: `Ship ${s1}` }).dispatchEvent("click"); // toasts left on screen can cover the button
+    await expect.poll(async () => (await list()).find((x) => x.serial === s1)?.status, { timeout: 2000 }).toBe("shipped");
+  }).toPass({ timeout: 15_000 });
+  const u = (await list()).find((x) => x.serial === s1)!;
+  expect(u.status).toBe("shipped");
+  expect(u.orderNumber).toBe(number);
+  expect(u.history.map((h) => h.status)).toEqual(["in_stock", "shipped"]);
+});
+
+test("kitting: a build consumes the components through the ledger", async ({ page }) => {
+  const op = await api("Operator");
+  const before = (await op.get<{ builds: unknown[] }>(`/sites/${op.siteId}/kit-builds`)).builds.length;
+  await signIn(page, "Operator");
+  await go(page, /^Kitting/);
+  await page.getByRole("button", { name: /^Build kits/ }).first().click();
+  await expectToast(page, /Kits assembled/);
+  const after = (await op.get<{ builds: { number: string; quantity: number }[] }>(`/sites/${op.siteId}/kit-builds`)).builds;
+  expect(after).toHaveLength(before + 1);
+  const ledger = (await op.get<{ entries: { reason: string; delta: number }[] }>(`/sites/${op.siteId}/ledger?limit=200`)).entries.filter((e) => e.reason === "Kit build");
+  expect(ledger.length).toBeGreaterThan(0);
+  expect(ledger.every((e) => e.delta < 0)).toBe(true);
 });
