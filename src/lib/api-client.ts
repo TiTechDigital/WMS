@@ -100,6 +100,7 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     confirmPickLine: (siteId: string, id: string, lineId: string, quantity: number) => call<{ completed: boolean }>("POST", `${site(siteId)}/pick-tasks/${id}/confirm`, { lineId, quantity }),
     setOrderPriority: (siteId: string, id: string, priority: string) => call("POST", `${site(siteId)}/orders/${id}/priority`, { priority }),
     modifyOrderLines: (siteId: string, id: string, lines: { lineId: string; quantity: number }[]) => call("POST", `${site(siteId)}/orders/${id}/lines`, { lines }),
+    sync: () => call<{ responses: Record<string, unknown> }>("GET", "/sync"),
     serials: (siteId: string) => call<{ serials: Record<string, unknown>[] }>("GET", `${site(siteId)}/serials`),
     registerSerials: (siteId: string, b: { productId: string; locationId: string; lot: string; text: string }) => call<{ registered: number }>("POST", `${site(siteId)}/serials`, b),
     serialStatus: (siteId: string, serial: string, status: string, ref?: string) => call("POST", `${site(siteId)}/serials/${encodeURIComponent(serial)}/status`, { status, ref }),

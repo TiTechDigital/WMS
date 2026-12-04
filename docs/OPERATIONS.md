@@ -11,7 +11,7 @@
 | `TRUST_PROXY` | `1` se il backend sta dietro a un proxy o al frontend: l'indirizzo del client viene da `X-Forwarded-For`. **Senza, tutti gli utenti condividono un solo indirizzo e il limite di accessi scatta per tutti** | `1` dietro proxy |
 | `SESSION_TTL_HOURS` | Durata della sessione | 12 |
 | `RATE_LIMIT_LOGIN_MAX` | Tentativi di accesso per indirizzo ogni 10 minuti | 20 |
-| `RATE_LIMIT_MAX` | Richieste per indirizzo al minuto (ogni ricaricamento della schermata ne usa circa 17 per magazzino) | 3000 |
+| `RATE_LIMIT_MAX` | Richieste per indirizzo al minuto (ogni ricaricamento della schermata ne conta una sola, grazie a `/sync`) | 600 |
 
 Frontend: `NEXT_PUBLIC_API_MODE=1` e `API_URL=<indirizzo del backend>` (letti in fase di build).
 

@@ -21,17 +21,41 @@ export function ApiSync() {
     const now = new Date().toISOString();
     // Fill fresh maps while loading and swap them in one synchronous step, so a click mid-reload never sees empty ids.
     const fresh = { siteIds: new Map<string, string>(), orderIds: new Map<string, string>(), inboundIds: new Map<string, string>(), inboundLineIds: new Map<string, string>(), inboundReceived: new Map<string, number>(), transferIds: new Map<string, string>(), adjustmentIds: new Map<string, string>(), returnIds: new Map<string, string>(), countIds: new Map<string, string>(), shipmentIds: new Map<string, string>(), appointmentIds: new Map<string, string>(), inspectionIds: new Map<string, string>(), invoiceIds: new Map<string, string>(), documentIds: new Map<string, string>(), lpnIds: new Map<string, string>(), taskIds: new Map<string, string>(), orderLineIds: new Map<string, string>(), taskLines: new Map<string, string>(), locationIds: new Map<string, { id: string; code: string; type: string }[]>() };
-    const [{ sites }, { products: rawProducts }, kitList] = await Promise.all([api.sites(), api.products(), api.kits()]);
-    // Invoices are for managers only: other roles get an empty list rather than a failed load.
-    const [rulesRes, sup, cus, emp] = await Promise.all([api.rules().catch(() => ({ rules: null })), api.master("supplier"), api.master("customer"), api.master("employee")]);
-    const [cardRes, invRes] = await Promise.all([api.rateCard().catch(() => null), api.invoices().catch(() => ({ invoices: [] as Record<string, unknown>[] }))]);
+    // One request carries every list the screens need; a list the signed-in role may not read comes back as null.
+    const { responses } = await api.sync();
+    const pick = <T,>(path: string, fallback: T): T => (responses[path] ?? fallback) as T;
+    const { sites } = pick<{ sites: { id: string; code: string }[] }>("/sites", { sites: [] });
+    const { products: rawProducts } = pick<{ products: Record<string, unknown>[] }>("/products", { products: [] });
+    const kitList = pick<{ kits: Record<string, unknown>[] }>("/kits", { kits: [] });
+    const rulesRes = pick<{ rules: Record<string, unknown> | null }>("/rules", { rules: null });
+    const sup = pick<{ records: Record<string, unknown>[] }>("/master/supplier", { records: [] });
+    const cus = pick<{ records: Record<string, unknown>[] }>("/master/customer", { records: [] });
+    const emp = pick<{ records: Record<string, unknown>[] }>("/master/employee", { records: [] });
+    const cardRes = pick<{ rateCard: Record<string, number> } | null>("/billing/rate-card", null);
+    const invRes = pick<{ invoices: Record<string, unknown>[] }>("/invoices", { invoices: [] });
     const products = rawProducts.map((r) => toProduct(r, now));
     const byId = new Map(products.map((p) => [p.id, p]));
     const inventory = [], locations = [], ledger: LedgerEntry[] = [], orders = [], inbound = [], transfers = [], adjustments = [], returns = [], counts = [], shipments = [], appointments = [], inspections = [], serials = [], kitBuilds = [], documents = [], lpns = [], pickTasks = [];
-    const perSite = await Promise.all(sites.map((s) => Promise.all([api.inventory(s.id), api.siteLocations(s.id), api.ledger(s.id, 200), api.orders(s.id), api.inbound(s.id), api.transferOrders(s.id), api.adjustments(s.id), api.rmas(s.id), api.counts(s.id), api.shipments(s.id), api.appointments(s.id), api.inspections(s.id), api.serials(s.id), api.kitBuilds(s.id), api.documents(s.id), api.lpns(s.id), api.pickTasks(s.id)])));
-    for (const [idx, s] of sites.entries()) {
+    for (const s of sites) {
       fresh.siteIds.set(s.code, s.id);
-      const [inv, loc, led, ord, inb, trf, adj, rma, cnt, shp, apt, qc, srl, kb, docs, lp, pt] = perSite[idx];
+      const at = <T,>(p: string, fallback: T): T => pick<T>(`/sites/${s.id}/${p}`, fallback);
+      const inv = at<{ inventory: Record<string, unknown>[] }>("inventory", { inventory: [] });
+      const loc = at<{ locations: Record<string, unknown>[] }>("locations", { locations: [] });
+      const led = at<{ entries: Record<string, unknown>[] }>("ledger?limit=200", { entries: [] });
+      const ord = at<{ orders: Record<string, unknown>[] }>("orders", { orders: [] });
+      const inb = at<{ inbound: Record<string, unknown>[] }>("inbound", { inbound: [] });
+      const trf = at<{ transfers: Record<string, unknown>[] }>("transfer-orders", { transfers: [] });
+      const adj = at<{ adjustments: Record<string, unknown>[] }>("adjustments", { adjustments: [] });
+      const rma = at<{ returns: Record<string, unknown>[] }>("rma", { returns: [] });
+      const cnt = at<{ counts: Record<string, unknown>[] }>("counts", { counts: [] });
+      const shp = at<{ shipments: Record<string, unknown>[] }>("shipments", { shipments: [] });
+      const apt = at<{ appointments: Record<string, unknown>[] }>("dock-appointments", { appointments: [] });
+      const qc = at<{ inspections: Record<string, unknown>[] }>("inspections", { inspections: [] });
+      const srl = at<{ serials: Record<string, unknown>[] }>("serials", { serials: [] });
+      const kb = at<{ builds: Record<string, unknown>[] }>("kit-builds", { builds: [] });
+      const docs = at<{ documents: Record<string, unknown>[] }>("documents", { documents: [] });
+      const lp = at<{ lpns: Record<string, unknown>[] }>("lpns", { lpns: [] });
+      const pt = at<{ tasks: Record<string, unknown>[] }>("pick-tasks", { tasks: [] });
       const wid = s.code as WarehouseId;
       const onHand = new Map<string, number>();
       for (const r of inv.inventory) onHand.set(String(r.locationId), (onHand.get(String(r.locationId)) ?? 0) + Number(r.total));

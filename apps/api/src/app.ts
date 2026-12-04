@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import { ZodError } from "zod";
@@ -53,8 +54,10 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   // Throttling: a tight limit on sign-in attempts per address (spraying across accounts), a loose one on everything else.
   const loginLimit = createLimiter(opts.loginsPerIp ?? config.loginsPerIp, config.loginWindowMs);
   const generalLimit = createLimiter(opts.requestsPerMinute ?? config.requestsPerMinute, 60_000);
+  // /sync reads many endpoints in-process; those internal reads carry a per-process secret no client can know, and are not counted again.
+  const syncSecret = randomBytes(24).toString("hex");
   app.addHook("onRequest", async (req, reply) => {
-    if (req.url === "/health" || req.url === "/events") return;
+    if (req.url === "/health" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret) return;
     const wait = (req.method === "POST" && req.url === "/auth/login" ? loginLimit : generalLimit).hit(req.ip);
     if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests. Try again in ${wait} seconds.`); }
   });
@@ -107,6 +110,26 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     catalogRoutes(scope, db);
     lpnRoutes(scope, db);
     pickTaskRoutes(scope, db);
+
+    /**
+     * One round trip instead of dozens: runs every screen-loading GET for the signed-in user through the normal handlers (so permissions apply
+     * exactly as for separate calls) and returns the answers by path. An endpoint the user may not read comes back as null.
+     */
+    scope.get("/sync", async (req) => {
+      requireAuth(req);
+      const headers = { cookie: req.headers.cookie ?? "", "x-internal-sync": syncSecret };
+      const one = async (url: string) => {
+        const r = await app.inject({ method: "GET", url, headers });
+        return r.statusCode === 200 ? (r.json() as unknown) : null;
+      };
+      const responses: Record<string, unknown> = {};
+      const global = ["/sites", "/products", "/kits", "/rules", "/billing/rate-card", "/invoices", "/master/supplier", "/master/customer", "/master/employee"];
+      await Promise.all(global.map(async (p) => { responses[p] = await one(p); }));
+      const sites = ((responses["/sites"] as { sites?: { id: string }[] } | null)?.sites ?? []);
+      const perSite = ["inventory", "locations", "ledger?limit=200", "orders", "inbound", "transfer-orders", "adjustments", "rma", "counts", "shipments", "dock-appointments", "inspections", "serials", "kit-builds", "documents", "lpns", "pick-tasks"];
+      await Promise.all(sites.flatMap((s) => perSite.map(async (p) => { responses[`/sites/${s.id}/${p}`] = await one(`/sites/${s.id}/${p}`); })));
+      return { responses };
+    });
 
     /** Server-sent events: one open stream per browser tab; sends "change" whenever this company's data changes. */
     scope.get("/events", (req, reply) => {

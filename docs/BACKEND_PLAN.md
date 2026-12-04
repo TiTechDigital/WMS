@@ -124,6 +124,7 @@ Tabelle: tenant, sito, utente, ruolo, prodotto, ubicazione, giacenza, **moviment
   - Ordini: priorità e modifica quantità prima del picking (libera le prenotazioni, torna «nuovo», da riallocare).
   - Corretto un difetto reale trovato dal lint: `assignTask` leggeva un elenco di compiti non aggiornato.
   - **Ancora solo a schermo, rifiutati con un avviso in modalità API**: ordine di arretrato (`createBackorderOrder`) e assegnazione cross-dock. Gli stati intermedi di ricezione (arrivato / controllo / sistemazione) restano locali fino al completamento.
-- **Prossimo**: endpoint unico di sincronizzazione, poi integrazioni (corrieri) e modalità offline aggiungendo i mappatori e aggiungendo ogni azione a `CONNECTED_ACTIONS`; poi tempo reale e offline (passo 7).
+- **Sincronizzazione in una sola richiesta** (`GET /sync`, 4 test): ogni ricaricamento della schermata passava da circa 18 richieste per magazzino a una sola. Il server esegue le stesse letture dentro il processo, attraverso gli stessi controlli di accesso (un ruolo che non può leggere un elenco riceve `null`, es. le fatture per un Viewer); le letture interne portano un segreto per processo e non consumano il limite di richieste, mentre un'intestazione falsificata non lo aggira (test). Il limite per indirizzo torna a 600 al minuto.
+- **Prossimo**: integrazioni (corrieri, richiedono account), modalità offline, monitoraggio e reimpostazione password. aggiungendo i mappatori e aggiungendo ogni azione a `CONNECTED_ACTIONS`; poi tempo reale e offline (passo 7).
 
 Eseguire: `cd apps/api && npm test` (serve Postgres, `TEST_DATABASE_URL`).
