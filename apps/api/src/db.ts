@@ -8,7 +8,7 @@ pg.types.setTypeParser(1700, (v) => Number(v)); // numeric (money, kg)
 export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
 
-export const createPool = (url = config.databaseUrl): Db => new pg.Pool({ connectionString: url, max: 10 });
+export const createPool = (url = config.databaseUrl): Db => new pg.Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 20_000 });
 
 /** Run `fn` in one transaction; roll back if it throws. */
 export async function withTx<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
