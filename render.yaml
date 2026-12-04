@@ -1,0 +1,16 @@
+# Render blueprint for the free test backend. The database is Neon (free Postgres); see docs/HOSTING_GRATIS.md.
+services:
+  - type: web
+    name: halden-wms-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev --prefix apps/api
+    startCommand: cd apps/api && npx tsx src/server.ts
+    healthCheckPath: /health
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: NODE_VERSION, value: "22" }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: DATABASE_URL, sync: false }          # Neon connection string (direct, not pooled)
+      - { key: ALLOWED_ORIGINS, sync: false }       # the Vercel address of the web app, e.g. https://halden-wms.vercel.app
+      - { key: SEED_DEMO_PASSWORD, sync: false }    # 12+ characters; creates the demo company on an empty database
