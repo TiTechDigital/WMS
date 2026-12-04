@@ -21,18 +21,19 @@ import { HOLD_STATUS } from "@/lib/status";
 import { formatDate, formatNumber } from "@/lib/format";
 import { REFERENCE_NOW } from "@/lib/constants";
 import { daysToExpiry, isExpired } from "@/lib/domain/expiry";
+import { API_MODE } from "@/lib/api-mode";
 import { looseUnits } from "@/lib/domain/lpn";
 import type { HoldStatus, Lpn } from "@/types";
 
 export function LpnsView() {
-  const { warehouse, lpns, inventory } = useWms();
+  const { warehouse, lpns, inventory, actions } = useWms();
   const [tab, setTab] = React.useState("lpns");
   const units = lpns.reduce((s, l) => s + l.quantity, 0);
   const held = inventory.filter((r) => r.total > 0 && r.hold && r.hold !== "available");
   const expired = inventory.filter((r) => r.total > 0 && isExpired(r, REFERENCE_NOW));
   return (
     <div className="space-y-4">
-      <PageHeader title="Pallets & Stock Status" description={`License plates, holds and expiry · ${warehouse.name}`} />
+      <PageHeader title="Pallets & Stock Status" description={`License plates, holds and expiry · ${warehouse.name}`} actions={API_MODE ? <Button variant="outline" onClick={() => (actions as { generateLpns: () => void }).generateLpns()}>Label loose stock</Button> : undefined} />
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border shadow-card md:grid-cols-4">
         {[["License plates", formatNumber(lpns.length)], ["Units on LPNs", formatNumber(units)], ["Records on hold", held.length], ["Expired, not yet held", expired.filter((r) => r.hold !== "expired").length]].map(([k, v]) => (
           <div key={k} className="bg-surface px-4 py-3">

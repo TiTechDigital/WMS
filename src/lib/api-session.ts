@@ -22,6 +22,7 @@ export const apiSession = {
   inspectionIds: new Map<string, string>(),
   invoiceIds: new Map<string, string>(),
   documentIds: new Map<string, string>(),
+  lpnIds: new Map<string, string>(),
   /** Where received stock goes per site: a location the product already sits in, else the first staging/dock/any location. */
   locationIds: new Map<string, { id: string; code: string; type: string }[]>(),
   /** Reload server state into the store; registered by ApiSync. */
@@ -30,7 +31,7 @@ export const apiSession = {
 export { API_MODE };
 
 /** Actions already wired to the server. In API mode every other mutating action is refused rather than silently changing local-only data. */
-export const CONNECTED_ACTIONS = new Set<string>(["setInventoryHold", "advanceOrder", "setOrderStatus", "createOrder", "createInbound", "advanceInbound", "updateInboundLine", "createTransfer", "setTransferStatus", "createAdjustment", "reviewAdjustment", "createReturn", "reviewReturn", "receiveReturn", "createCycleCount", "startCycleCount", "recordCount", "submitCycleCount", "approveCycleCount", "requestRecount", "cancelCycleCount", "createShipment", "voidShipment", "scheduleAppointment", "setAppointmentStatus", "createInspection", "recordInspection", "registerSerials", "setSerialStatus", "buildKit", "generateInvoice", "setInvoiceStatus", "setRateCard", "addDocument", "deleteDocument", "upsertProduct", "importProducts", "setLocationStatus", "recallLot", "quarantineExpired", "setRules", "upsertSupplier", "upsertCustomer", "upsertEmployee", "setEmployeeStatus"]);
+export const CONNECTED_ACTIONS = new Set<string>(["setInventoryHold", "advanceOrder", "setOrderStatus", "createOrder", "createInbound", "advanceInbound", "updateInboundLine", "createTransfer", "setTransferStatus", "createAdjustment", "reviewAdjustment", "createReturn", "reviewReturn", "receiveReturn", "createCycleCount", "startCycleCount", "recordCount", "submitCycleCount", "approveCycleCount", "requestRecount", "cancelCycleCount", "createShipment", "voidShipment", "scheduleAppointment", "setAppointmentStatus", "createInspection", "recordInspection", "registerSerials", "setSerialStatus", "buildKit", "generateInvoice", "setInvoiceStatus", "setRateCard", "addDocument", "deleteDocument", "upsertProduct", "importProducts", "setLocationStatus", "recallLot", "quarantineExpired", "setRules", "upsertSupplier", "upsertCustomer", "upsertEmployee", "setEmployeeStatus", "moveLpn", "splitLpn", "mergeLpns", "generateLpns"]);
 
 /** Run a server call from a store action: refresh on success, toast the server's reason on failure. */
 export async function runServer(label: string, call: () => Promise<unknown>): Promise<boolean> {

@@ -1,4 +1,4 @@
-import { CATEGORIES, type HoldStatus, type Customer, type StoredDocument, type Invoice, type InventoryRecord, type RateCard, type Kit, type KitBuild, type SerialUnit, type Location, type LocationStatus, type LocationType, type Product, type WarehouseId } from "@/types";
+import { CATEGORIES, type HoldStatus, type Customer, type Lpn, type StoredDocument, type Invoice, type InventoryRecord, type RateCard, type Kit, type KitBuild, type SerialUnit, type Location, type LocationStatus, type LocationType, type Product, type WarehouseId } from "@/types";
 import { stockStatus } from "@/data/warehouse";
 
 type Row = Record<string, unknown>;
@@ -223,4 +223,12 @@ export function toDocument(r: Row, warehouseId: WarehouseId): StoredDocument {
 export function mergeCustomers(saved: Row[], fromOrders: Customer[]): Customer[] {
   const names = new Set(saved.map((c) => str(c.name)));
   return [...(saved as unknown as Customer[]), ...fromOrders.filter((c) => !names.has(c.name))];
+}
+
+export function toLpn(r: Row, warehouseId: WarehouseId): Lpn {
+  const t = str(r.type);
+  return {
+    id: str(r.number), warehouseId, type: (["pallet", "case", "tote"].includes(t) ? t : "pallet") as Lpn["type"], locationCode: str(r.locationCode), productId: str(r.productId), sku: str(r.sku),
+    productName: str(r.productName), lot: str(r.lot), expiresAt: r.expiresAt ? new Date(str(r.expiresAt)).toISOString() : undefined, quantity: num(r.quantity), createdAt: new Date(str(r.createdAt)).toISOString(),
+  };
 }

@@ -109,6 +109,7 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   setInventoryHold: "stock.hold",
   quarantineExpired: "stock.hold",
   moveLpn: "lpn.manage",
+  generateLpns: "lpn.manage",
   splitLpn: "lpn.manage",
   mergeLpns: "lpn.manage",
   setRules: "rules.edit",
@@ -837,12 +838,12 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[]; documents: StoredDocument[]; invoices: Invoice[]; rateCard?: RateCard; customers: Customer[]; suppliers: Supplier[]; employees: Employee[]; rules: Record<string, unknown> | null }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[]; documents: StoredDocument[]; lpns: Lpn[]; invoices: Invoice[]; rateCard?: RateCard; customers: Customer[]; suppliers: Supplier[]; employees: Employee[]; rules: Record<string, unknown> | null }) => {
     prevInventory.current = d.inventory;
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
     // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
     setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
-    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setSerials(d.serials); setKits(d.kits); setKitBuilds(d.kitBuilds); setDocuments(d.documents); setInvoices(d.invoices); if (d.rateCard) setRateCardState(d.rateCard); setCustomers(d.customers); setSuppliers(d.suppliers); setEmployees(d.employees); if (d.rules) setRulesState(d.rules as unknown as WmsRules); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
+    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setSerials(d.serials); setKits(d.kits); setKitBuilds(d.kitBuilds); setDocuments(d.documents); setInvoices(d.invoices); if (d.rateCard) setRateCardState(d.rateCard); setCustomers(d.customers); setSuppliers(d.suppliers); setEmployees(d.employees); if (d.rules) setRulesState(d.rules as unknown as WmsRules); setReturns(d.returns); setLpns(d.lpns); setActivity([]); setNotifications([]);
   }, []);
 
   const setInventoryHold = React.useCallback(
@@ -885,6 +886,14 @@ function useStoreValue() {
       const l = lpns.find((x) => x.id === id);
       if (!l) return "LPN not found.";
       const dest = locations.find((x) => x.warehouseId === l.warehouseId && x.code === toCode);
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(l.warehouseId), lid = apiSession.lpnIds.get(id);
+        const to = apiSession.locationIds.get(l.warehouseId)?.find((x) => x.code === toCode);
+        if (!sid || !lid) return "Not connected to the server.";
+        if (!to) return "Location not found.";
+        void runServer(`${id} moved to ${toCode}`, () => api.moveLpn(sid, lid, to.id));
+        return null;
+      }
       const err = canMoveLpn(l, dest, inventory);
       if (err) return err;
       applyStockDelta(l.warehouseId, l.productId, -l.quantity, l.locationCode);
@@ -901,6 +910,13 @@ function useStoreValue() {
     (id: string, quantity: number): string | null => {
       const l = lpns.find((x) => x.id === id);
       if (!l) return "LPN not found.";
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(l.warehouseId), lid = apiSession.lpnIds.get(id);
+        if (!sid || !lid) return "Not connected to the server.";
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity >= l.quantity) return `Enter a whole number below the ${l.quantity} units on this LPN.`;
+        void runServer(`${id} split`, () => api.splitLpn(sid, lid, quantity));
+        return null;
+      }
       const r = splitLpnLine(l, quantity, `LPN-${String(nextLpnNumber(lpns)).padStart(8, "0")}`);
       if (!r.ok) return r.error;
       setLpns((prev) => prev.flatMap((x) => (x.id === id ? [r.kept, r.created] : [x])));
@@ -910,8 +926,24 @@ function useStoreValue() {
     [lpns, log]
   );
 
+  /** Label loose stock in pallet locations with LPNs (server only). */
+  const generateLpns = React.useCallback(() => {
+    const sid = apiSession.siteIds.get(warehouseId);
+    if (sid) void runServer("Pallet labels created", () => api.generateLpns(sid));
+  }, [warehouseId]);
+
   const mergeLpns = React.useCallback(
     (ids: string[]): string | null => {
+      if (API_MODE) {
+        const chosen = lpns.filter((x) => ids.includes(x.id));
+        const sid = chosen[0] && apiSession.siteIds.get(chosen[0].warehouseId);
+        const uuids = chosen.map((x) => apiSession.lpnIds.get(x.id)).filter((x): x is string => !!x);
+        const local = mergeLpnList(chosen);
+        if (!local.ok) return local.error;
+        if (!sid || uuids.length !== chosen.length) return "Not connected to the server.";
+        void runServer(`${chosen.length} LPNs merged`, () => api.mergeLpns(sid, uuids));
+        return null;
+      }
       const r = mergeLpnList(lpns.filter((x) => ids.includes(x.id)));
       if (!r.ok) return r.error;
       setLpns((prev) => prev.filter((x) => !r.removed.includes(x.id)).map((x) => (x.id === r.merged.id ? r.merged : x)));
@@ -1437,6 +1469,7 @@ function useStoreValue() {
       moveLpn,
       splitLpn,
       mergeLpns,
+      generateLpns,
       setRules,
       createBackorderOrder,
       createShipment,

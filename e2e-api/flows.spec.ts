@@ -392,3 +392,25 @@ test("rules: a manager changes allocation rules and they are saved on the server
   await page.getByRole("button", { name: "Save rules" }).click();
   await expect.poll(async () => (await mgr.get<{ rules: { allocation: { allowPartial: boolean } } | null }>("/rules")).rules?.allocation.allowPartial).toBe(!before);
 });
+
+test("pallets: label loose stock from the screen, then split a pallet label", async ({ page }) => {
+  const op = await api("Operator");
+  const lpns = async () => (await op.get<{ lpns: { number: string; quantity: number }[] }>(`/sites/${op.siteId}/lpns`)).lpns;
+  await signIn(page, "Operator");
+  await go(page, /^Pallets/);
+  await page.getByRole("button", { name: "Label loose stock" }).click();
+  await expect.poll(async () => (await lpns()).length).toBeGreaterThan(0);
+  const before = await lpns();
+  const totalBefore = before.reduce((s, l) => s + l.quantity, 0);
+  const button = page.getByRole("button", { name: /^Actions for LPN-/ }).first();
+  await expect(button).toBeVisible({ timeout: 15_000 });
+  const number = (await button.getAttribute("aria-label"))!.replace("Actions for ", "");
+  await button.click();
+  await page.getByRole("menuitem", { name: /^Split/ }).click();
+  await page.getByLabel(/^Units for the new LPN/).fill("1");
+  await page.getByRole("button", { name: "Split LPN" }).click();
+  await expect.poll(async () => (await lpns()).length).toBe(before.length + 1);
+  const after = await lpns();
+  expect(after.reduce((s, l) => s + l.quantity, 0)).toBe(totalBefore);
+  expect(after.find((l) => l.number === number)!.quantity).toBe(before.find((l) => l.number === number)!.quantity - 1);
+});
