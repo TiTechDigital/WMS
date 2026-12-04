@@ -12,7 +12,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { DescriptionList, SectionTitle } from "@/components/shared/description-list";
 import { useWms } from "@/store/wms-store";
 import { ORDER_STATUS, PRIORITY } from "@/lib/status";
-import { formatCurrency, formatDateTime, formatNumber, formatRelative } from "@/lib/format";
+import { formatCurrency, formatDate, formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { ORDER_STAGES, type Priority } from "@/types";
 import { ORDER_NEXT_ACTION, orderTotals } from "./order-shared";
 import { cn } from "@/lib/utils";
@@ -91,6 +91,28 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                   </div>
                 </div>
                 {o.notes && <div className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-xs">{o.notes}</div>}
+                {!!(o.reservations?.length || o.backorder?.length) && (
+                  <div>
+                    <SectionTitle>Allocation</SectionTitle>
+                    {o.reservations?.length ? (
+                      <ul className="divide-y rounded-md border text-[13px]" aria-label="Reserved stock">
+                        {o.reservations.map((r) => (
+                          <li key={r.inventoryId + r.lot} className="flex items-center justify-between gap-3 px-3 py-2">
+                            <span className="font-mono text-xs">{r.sku}</span>
+                            <span className="font-mono text-xs text-muted-foreground">{r.locationCode} · lot {r.lot}{r.expiresAt ? ` · exp ${formatDate(r.expiresAt)}` : ""}</span>
+                            <span className="tabular font-medium">{r.quantity}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {o.backorder?.length ? (
+                      <p role="note" className="mt-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning-text">
+                        Backorder: {o.backorder.map((b) => `${b.sku} × ${b.quantity}`).join(", ")}. These units ship when stock arrives.
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+
                 <div>
                   <SectionTitle action={task ? <span className="font-mono text-2xs text-muted-foreground">{task.id} · {task.assigneeName ?? "Unassigned"}</span> : undefined}>Lines ({o.lines.length})</SectionTitle>
                   <div className="overflow-hidden rounded-md border">

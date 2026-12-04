@@ -13,7 +13,16 @@ export type Permission =
   | "location.block"
   | "transfer.create"
   | "inbound.receive"
-  | "pick.execute";
+  | "pick.execute"
+  | "stock.hold"
+  | "lpn.manage"
+  | "rules.edit"
+  | "plan.release"
+  | "ship.label"
+  | "dock.manage"
+  | "qc.inspect"
+  | "kit.build"
+  | "billing.manage";
 
 /** Minimum role required for each permission. Ranks follow the order of `ROLES`. */
 const MIN_ROLE: Record<Permission, AppRole> = {
@@ -29,6 +38,15 @@ const MIN_ROLE: Record<Permission, AppRole> = {
   "adjustment.approve": "Manager",
   "count.approve": "Manager",
   "settings.edit": "Admin",
+  "stock.hold": "Supervisor",
+  "lpn.manage": "Operator",
+  "rules.edit": "Manager",
+  "plan.release": "Supervisor",
+  "ship.label": "Operator",
+  "dock.manage": "Supervisor",
+  "qc.inspect": "Operator",
+  "kit.build": "Operator",
+  "billing.manage": "Manager",
 };
 
 export const roleRank = (r: AppRole) => ROLES.indexOf(r);

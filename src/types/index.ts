@@ -90,6 +90,8 @@ export interface Location {
 
 export type StockStatus = "in_stock" | "low_stock" | "out_of_stock" | "overstock";
 
+export type HoldStatus = "available" | "quarantine" | "qc_hold" | "damaged" | "expired";
+
 export interface InventoryRecord {
   id: ID;
   warehouseId: WarehouseId;
@@ -101,6 +103,8 @@ export interface InventoryRecord {
   locationCode: string;
   lot: string;
   expiresAt?: ISODate;
+  /** Anything other than "available" (or unset) keeps the stock out of allocation. */
+  hold?: HoldStatus;
   available: number;
   reserved: number;
   total: number;
@@ -207,6 +211,8 @@ export interface OrderLine {
   picked: number;
   packed: number;
   unitPrice: number;
+  /** Set when the line was allocated by the engine. */
+  lot?: string;
 }
 
 export interface Order {
@@ -228,6 +234,10 @@ export interface Order {
   weightKg: number;
   cartons: number;
   notes?: string;
+  /** Stock reserved by the allocation engine. Released on cancel, consumed on ship. */
+  reservations?: Reservation[];
+  /** Quantity that could not be allocated and is waiting for stock. */
+  backorder?: { productId: ID; sku: string; quantity: number }[];
 }
 
 /* ───────────────────────────── Tasks ───────────────────────────── */
@@ -310,6 +320,47 @@ export interface StockAdjustment {
   createdAt: ISODate;
   status: "pending" | "approved" | "rejected";
   valueImpact: number;
+}
+
+
+/* ───────────────────────────── Allocation ───────────────────────────── */
+
+export interface Reservation {
+  inventoryId: ID;
+  productId: ID;
+  sku: string;
+  locationCode: string;
+  lot: string;
+  expiresAt?: ISODate;
+  quantity: number;
+}
+
+/* ───────────────────────────── License plates ───────────────────────────── */
+
+export type LpnType = "pallet" | "case" | "tote";
+
+export interface Lpn {
+  id: ID; // LPN-00000000
+  warehouseId: WarehouseId;
+  type: LpnType;
+  locationCode: string;
+  productId: ID;
+  sku: string;
+  productName: string;
+  lot: string;
+  expiresAt?: ISODate;
+  quantity: number;
+  createdAt: ISODate;
+}
+
+/* ───────────────────────────── Rules ───────────────────────────── */
+
+export interface WmsRules {
+  allocation: { strategy: "FEFO" | "FIFO"; allowPartial: boolean; minShelfLifeDays: number; preferPickFace: boolean };
+  replenishment: { triggerPct: number; targetPct: number; fromTypes: ("pallet" | "bulk")[] };
+  wave: { groupBy: "carrier" | "zone" | "priority"; maxOrders: number; cutoffBufferMin: number };
+  putaway: { preferConsolidation: boolean; minFreeUnits: number };
+  alerts: { expiryDays: number; lowStockPct: number; cutoffRiskMin: number };
 }
 
 /* ───────────────────────────── Cycle counts ───────────────────────────── */

@@ -1,6 +1,7 @@
 import type { BadgeTone } from "@/components/ui/badge";
 import type {
   CycleCountStatus,
+  HoldStatus,
   InboundStatus,
   LocationStatus,
   OrderStatus,
@@ -123,4 +124,12 @@ export const RETURN_STATUS: Record<ReturnStatus, Meta> = {
   received: { label: "Received", tone: "primary" },
   closed: { label: "Closed", tone: "success" },
   rejected: { label: "Rejected", tone: "danger" },
+};
+
+export const HOLD_STATUS: Record<HoldStatus, Meta> = {
+  available: { label: "Available", tone: "success" },
+  qc_hold: { label: "QC hold", tone: "warning" },
+  quarantine: { label: "Quarantine", tone: "warning" },
+  damaged: { label: "Damaged", tone: "danger" },
+  expired: { label: "Expired", tone: "danger" },
 };

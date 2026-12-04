@@ -17,6 +17,9 @@ import type {
   AppNotification,
   Customer,
   CycleCount,
+  HoldStatus,
+  Lpn,
+  WmsRules,
   Employee,
   InboundShipment,
   InventoryRecord,
@@ -39,6 +42,10 @@ import { can, requiredRole, type Permission } from "@/lib/domain/permissions";
 import { toast } from "sonner";
 import { countSummary, isCountComplete, lineValueImpact, lineVariance } from "@/lib/domain/cycle-count";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
+import { allocateOrder, applyReservations, consumeReservations } from "@/lib/domain/allocation";
+import { canMoveLpn, lpnsForReceipt, mergeLpns as mergeLpnList, nextLpnNumber, reconcileLpns, splitLpn as splitLpnLine } from "@/lib/domain/lpn";
+import { isExpired } from "@/lib/domain/expiry";
+import { DEFAULT_RULES, validateRules } from "@/lib/domain/rules";
 
 export { CURRENT_USER };
 
@@ -75,6 +82,12 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   createReturn: "returns.process",
   reviewReturn: "returns.process",
   receiveReturn: "returns.process",
+  setInventoryHold: "stock.hold",
+  quarantineExpired: "stock.hold",
+  moveLpn: "lpn.manage",
+  splitLpn: "lpn.manage",
+  mergeLpns: "lpn.manage",
+  setRules: "rules.edit",
 };
 
 /**
@@ -123,10 +136,20 @@ function useStoreValue() {
   const [adjustments, setAdjustments] = React.useState<StockAdjustment[]>(seed.adjustments);
   const [cycleCounts, setCycleCounts] = React.useState<CycleCount[]>(seed.cycleCounts);
   const [returns, setReturns] = React.useState<ReturnOrder[]>(seed.returns);
+  const [lpns, setLpns] = React.useState<Lpn[]>(seed.lpns);
+  const [rules, setRulesState] = React.useState<WmsRules>(DEFAULT_RULES);
   const [activity, setActivity] = React.useState<ActivityEvent[]>(seed.activity);
   const [notifications, setNotifications] = React.useState<AppNotification[]>(seed.notifications);
 
   const warehouse = WAREHOUSES.find((w) => w.id === warehouseId)!;
+
+  // LPN totals can never exceed stock on hand: when stock drops, trim the newest LPNs.
+  React.useEffect(() => {
+    setLpns((prev) => {
+      const next = reconcileLpns(prev, inventory);
+      return next === prev ? prev : next;
+    });
+  }, [inventory]);
 
   const log = React.useCallback(
     (e: Omit<ActivityEvent, "id" | "timestamp" | "warehouseId" | "actor" | "actorRole" | "source"> & Partial<Pick<ActivityEvent, "actor" | "actorRole" | "source">>) => {
@@ -140,7 +163,7 @@ function useStoreValue() {
 
   /** Adjust on-hand at a location and recompute product-level stock status for the site. */
   const applyStockDelta = React.useCallback(
-    (wh: WarehouseId, productId: string, delta: number, locationCode?: string) => {
+    (wh: WarehouseId, productId: string, delta: number, locationCode?: string, lot?: string) => {
       setInventory((prev) => {
         const product = products.find((p) => p.id === productId);
         let next = prev.map((r) => r);
@@ -157,7 +180,7 @@ function useStoreValue() {
             category: product.category,
             locationId: loc?.id ?? "",
             locationCode: locationCode ?? `${wh.slice(3)}-R-STG-01`,
-            lot: `L2645-${Math.floor(1000 + Math.random() * 8999)}`,
+            lot: lot ?? `L2645-${Math.floor(1000 + Math.random() * 8999)}`,
             available: 0,
             reserved: 0,
             total: 0,
@@ -239,16 +262,27 @@ function useStoreValue() {
       if (nextStatus === "quality_check") patch.lines = s.lines.map((l) => ({ ...l, received: l.received || l.expected }));
       if (nextStatus === "completed") {
         patch.completedAt = nowIso();
+        let lpnSeq = nextLpnNumber(lpns);
+        const created: Lpn[] = [];
         s.lines.forEach((l) => {
           const target = inventory.find((r) => r.warehouseId === s.warehouseId && r.productId === l.productId);
-          applyStockDelta(s.warehouseId, l.productId, Math.max(0, l.received - l.damaged), target?.locationCode);
+          const good = Math.max(0, l.received - l.damaged);
+          const lot = target?.lot ?? `L26${String(1 + (lpnSeq % 9)).padStart(2, "0")}-${1000 + (lpnSeq % 8999)}`;
+          applyStockDelta(s.warehouseId, l.productId, good, target?.locationCode, lot);
+          const loc = locations.find((x) => x.warehouseId === s.warehouseId && x.code === target?.locationCode);
+          if (good > 0 && target && loc && ["pallet", "bulk", "cold"].includes(loc.type)) {
+            const made = lpnsForReceipt({ warehouseId: s.warehouseId, locationCode: target.locationCode, productId: l.productId, sku: l.sku, productName: l.productName, lot, expiresAt: target.expiresAt, createdAt: nowIso() }, good, products.find((p) => p.id === l.productId), lpnSeq);
+            lpnSeq += made.length;
+            created.push(...made);
+          }
         });
+        if (created.length) setLpns((prev) => [...prev, ...created]);
       }
       setInbound((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
       log({ module: "Inbound", action: `ASN moved to ${nextStatus.replace("_", " ")}`, entity: id, details: `${s.poNumber} · ${s.supplierName}`, severity: nextStatus === "completed" ? "success" : "info" });
       return nextStatus;
     },
-    [inbound, inventory, applyStockDelta, log]
+    [inbound, inventory, lpns, locations, products, applyStockDelta, log]
   );
 
   const updateInboundLine = React.useCallback((id: string, sku: string, received: number, damaged: number) => {
@@ -272,6 +306,12 @@ function useStoreValue() {
   /* ───────── Orders / Outbound ───────── */
   const setOrderStatus = React.useCallback(
     (id: string, status: OrderStatus) => {
+      const current = orders.find((x) => x.id === id);
+      if (current?.reservations?.length) {
+        if (status === "shipped") setInventory((prev) => consumeReservations(prev, current.reservations!));
+        else if (status === "cancelled" || status === "on_hold") setInventory((prev) => applyReservations(prev, current.reservations!, -1));
+        if (status === "shipped" || status === "cancelled" || status === "on_hold") setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, reservations: undefined } : o)));
+      }
       setOrders((prev) =>
         prev.map((o) => {
           if (o.id !== id) return o;
@@ -291,7 +331,7 @@ function useStoreValue() {
         setPickTasks((prev) => prev.map((t) => (t.orderId === id ? { ...t, status: "completed", lines: t.lines.map((l) => ({ ...l, picked: l.quantity })) } : t)));
       log({ module: "Outbound", action: `Order ${status.replace(/_/g, " ")}`, entity: id, details: `Status changed to ${status.replace(/_/g, " ")}`, severity: status === "shipped" ? "success" : status === "cancelled" ? "warning" : "info" });
     },
-    [log]
+    [log, orders]
   );
 
   const advanceOrder = React.useCallback(
@@ -302,6 +342,24 @@ function useStoreValue() {
       if (o.status === "on_hold") return setOrderStatus(id, "new"), "new" as OrderStatus;
       if (i < 0 || i >= ORDER_STAGES.length - 1) return;
       const next = ORDER_STAGES[i + 1];
+      let lines = o.lines;
+      if (next === "allocated") {
+        const alloc = allocateOrder(o, inventory, locations, rules.allocation, new Date(nowIso()));
+        if (alloc.nothing || alloc.blocked) {
+          setOrders((prev) => prev.map((x) => (x.id === id ? { ...x, status: "on_hold", backorder: alloc.lines.filter((l) => l.short > 0).map((l) => ({ productId: l.productId, sku: l.sku, quantity: l.short })), notes: alloc.blocked ? "Held: partial shipments are off and stock is short." : "Held: no sellable stock available." } : x)));
+          log({ module: "Outbound", action: "Order held: insufficient stock", entity: id, details: alloc.lines.filter((l) => l.short > 0).map((l) => `${l.sku} short ${l.short}`).join(", "), severity: "warning" });
+          return "on_hold" as OrderStatus;
+        }
+        const byProduct = new Map(o.lines.map((l) => [l.productId, l]));
+        lines = alloc.reservations.map((r) => {
+          const src = byProduct.get(r.productId)!;
+          return { ...src, quantity: r.quantity, picked: 0, packed: 0, locationCode: r.locationCode, lot: r.lot };
+        });
+        setInventory((prev) => applyReservations(prev, alloc.reservations, 1));
+        const back = alloc.lines.filter((l) => l.short > 0).map((l) => ({ productId: l.productId, sku: l.sku, quantity: l.short }));
+        setOrders((prev) => prev.map((x) => (x.id === id ? { ...x, lines, reservations: alloc.reservations, backorder: back.length ? back : undefined } : x)));
+        if (back.length) log({ module: "Outbound", action: "Partial allocation, backorder created", entity: id, details: back.map((b) => `${b.sku} short ${b.quantity}`).join(", "), severity: "warning" });
+      }
       if (next === "allocated" && !pickTasks.some((t) => t.orderId === id)) {
         setPickTasks((prev) => [
           {
@@ -309,13 +367,13 @@ function useStoreValue() {
             warehouseId: o.warehouseId,
             orderId: o.id,
             customerName: o.customerName,
-            type: o.lines.length > 4 ? "batch" : "single",
-            zone: o.lines[0]?.locationCode.split("-")[1] ?? "A",
+            type: lines.length > 4 ? "batch" : "single",
+            zone: lines[0]?.locationCode.split("-")[1] ?? "A",
             priority: o.priority,
             status: "queued",
             createdAt: nowIso(),
             dueAt: o.requestedShipAt,
-            lines: o.lines.map((l) => ({ sku: l.sku, productName: l.productName, locationCode: l.locationCode, quantity: l.quantity, picked: 0, uom: products.find((p) => p.id === l.productId)?.uom ?? "EA" })),
+            lines: lines.map((l) => ({ sku: l.sku, productName: l.productName, locationCode: l.locationCode, quantity: l.quantity, picked: 0, uom: products.find((p) => p.id === l.productId)?.uom ?? "EA" })),
           },
           ...prev,
         ]);
@@ -323,7 +381,7 @@ function useStoreValue() {
       setOrderStatus(id, next);
       return next;
     },
-    [orders, pickTasks, products, setOrderStatus]
+    [orders, pickTasks, products, inventory, locations, rules, log, setOrderStatus]
   );
 
   const setOrderPriority = React.useCallback(
@@ -575,6 +633,81 @@ function useStoreValue() {
     [returns, inventory, applyStockDelta, log]
   );
 
+
+  /* ───────── Stock status, expiry and LPNs ───────── */
+  const setInventoryHold = React.useCallback(
+    (id: string, hold: HoldStatus, reason?: string) => {
+      const r = inventory.find((x) => x.id === id);
+      if (!r) return;
+      setInventory((prev) => prev.map((x) => (x.id === id ? { ...x, hold: hold === "available" ? undefined : hold, updatedAt: nowIso() } : x)));
+      log({ module: "Inventory", action: hold === "available" ? "Stock released from hold" : `Stock set to ${hold.replace("_", " ")}`, entity: r.sku, details: `${r.locationCode} · lot ${r.lot}${reason ? ` · ${reason}` : ""}`, severity: hold === "available" ? "success" : "warning" });
+    },
+    [inventory, log]
+  );
+
+  /** Put every expired, unheld record at this site on "expired" hold so it can never be allocated. */
+  const quarantineExpired = React.useCallback(() => {
+    const now = new Date(nowIso());
+    const ids = inventory.filter((r) => r.warehouseId === warehouseId && r.total > 0 && isExpired(r, now) && r.hold !== "expired").map((r) => r.id);
+    if (!ids.length) return 0;
+    const set = new Set(ids);
+    setInventory((prev) => prev.map((x) => (set.has(x.id) ? { ...x, hold: "expired", updatedAt: nowIso() } : x)));
+    log({ module: "Inventory", action: "Expired stock quarantined", entity: warehouseId, details: `${ids.length} record${ids.length === 1 ? "" : "s"}`, severity: "warning" });
+    return ids.length;
+  }, [inventory, warehouseId, log]);
+
+  const moveLpn = React.useCallback(
+    (id: string, toCode: string): string | null => {
+      const l = lpns.find((x) => x.id === id);
+      if (!l) return "LPN not found.";
+      const dest = locations.find((x) => x.warehouseId === l.warehouseId && x.code === toCode);
+      const err = canMoveLpn(l, dest, inventory);
+      if (err) return err;
+      applyStockDelta(l.warehouseId, l.productId, -l.quantity, l.locationCode);
+      applyStockDelta(l.warehouseId, l.productId, l.quantity, toCode, l.lot);
+      setInventory((prev) => prev.map((r) => (r.warehouseId === l.warehouseId && r.locationCode === toCode && r.productId === l.productId && !r.expiresAt && l.expiresAt ? { ...r, expiresAt: l.expiresAt } : r)));
+      setLpns((prev) => prev.map((x) => (x.id === id ? { ...x, locationCode: toCode } : x)));
+      log({ module: "Inventory", action: "LPN moved", entity: id, details: `${l.sku} × ${l.quantity}: ${l.locationCode} → ${toCode}`, severity: "info", source: "RF Scanner" });
+      return null;
+    },
+    [lpns, locations, inventory, applyStockDelta, log]
+  );
+
+  const splitLpn = React.useCallback(
+    (id: string, quantity: number): string | null => {
+      const l = lpns.find((x) => x.id === id);
+      if (!l) return "LPN not found.";
+      const r = splitLpnLine(l, quantity, `LPN-${String(nextLpnNumber(lpns)).padStart(8, "0")}`);
+      if (!r.ok) return r.error;
+      setLpns((prev) => prev.flatMap((x) => (x.id === id ? [r.kept, r.created] : [x])));
+      log({ module: "Inventory", action: "LPN split", entity: id, details: `${quantity} units → ${r.created.id}`, severity: "info" });
+      return null;
+    },
+    [lpns, log]
+  );
+
+  const mergeLpns = React.useCallback(
+    (ids: string[]): string | null => {
+      const r = mergeLpnList(lpns.filter((x) => ids.includes(x.id)));
+      if (!r.ok) return r.error;
+      setLpns((prev) => prev.filter((x) => !r.removed.includes(x.id)).map((x) => (x.id === r.merged.id ? r.merged : x)));
+      log({ module: "Inventory", action: "LPNs merged", entity: r.merged.id, details: `${ids.length} LPNs → ${r.merged.quantity} units`, severity: "info" });
+      return null;
+    },
+    [lpns, log]
+  );
+
+  const setRules = React.useCallback(
+    (next: WmsRules): string[] => {
+      const errs = validateRules(next);
+      if (errs.length) return errs;
+      setRulesState(next);
+      log({ module: "System", action: "Warehouse rules updated", entity: "Rules", details: "Allocation, replenishment, wave, putaway or alert settings changed", severity: "info" });
+      return [];
+    },
+    [log]
+  );
+
   /* ───────── People ───────── */
   const setEmployeeStatus = React.useCallback(
     (id: string, status: Employee["status"]) => {
@@ -608,6 +741,7 @@ function useStoreValue() {
       pickTasks: w(pickTasks),
       transfers: w(transfers),
       adjustments: w(adjustments),
+      lpns: w(lpns),
       cycleCounts: w(cycleCounts),
       returns: w(returns),
       activity: w(activity),
@@ -615,17 +749,18 @@ function useStoreValue() {
       zones: seed.zones.filter((z) => z.warehouseId === warehouseId),
       metrics: seed.metrics[warehouseId],
     };
-  }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, cycleCounts, returns, activity, employees, seed]);
+  }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, lpns, cycleCounts, returns, activity, employees, seed]);
 
   return {
     warehouse,
     warehouseId,
     setWarehouseId,
-    all: { products, suppliers, customers, employees, locations, inventory, inbound, orders, pickTasks, transfers, adjustments, cycleCounts, returns, activity, metrics: seed.metrics },
+    all: { products, suppliers, customers, employees, locations, inventory, inbound, orders, pickTasks, transfers, adjustments, cycleCounts, returns, lpns, activity, metrics: seed.metrics },
     products,
     suppliers,
     customers,
     notifications,
+    rules,
     ...scoped,
     actions: withPermissions({
       log,
@@ -657,6 +792,12 @@ function useStoreValue() {
       createReturn,
       reviewReturn,
       receiveReturn,
+      setInventoryHold,
+      quarantineExpired,
+      moveLpn,
+      splitLpn,
+      mergeLpns,
+      setRules,
       setEmployeeStatus,
       upsertEmployee,
       markNotificationRead,
