@@ -3,7 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { api, apiSession, API_MODE } from "@/lib/api-session";
-import { toAdjustment, toInbound, toInventory, toLocation, toOrder, toProduct, toReturn, toTransfer, shortRef } from "@/lib/api-mappers";
+import { toAdjustment, toInbound, toInventory, toLocation, toOrder, toProduct, toReturn, toTransfer } from "@/lib/api-mappers";
 import { useAuth } from "@/store/auth";
 import { useWms } from "@/store/wms-store";
 import type { LedgerEntry, WarehouseId } from "@/types";
