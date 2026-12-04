@@ -32,6 +32,9 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
       await call("POST", "/auth/login", { tenant, email, password });
       return call<ApiUser>("GET", "/auth/me");
     },
+    forgotPassword: (tenant: string, email: string) => call<{ ok: boolean }>("POST", "/auth/forgot", { tenant, email }),
+    resetPassword: (token: string, password: string) => call<{ ok: boolean }>("POST", "/auth/reset", { token, password }),
+    testEmail: () => call<{ ok: boolean }>("POST", "/admin/test-email"),
     logout: () => call<{ ok: boolean }>("POST", "/auth/logout"),
     me: () => call<ApiUser>("GET", "/auth/me"),
     sites: () => call<{ sites: { id: string; code: string; name: string }[] }>("GET", "/sites"),

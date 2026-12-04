@@ -6,6 +6,10 @@ import { audit } from "../audit.js";
 import { DUMMY_HASH, verifyPassword } from "../auth/password.js";
 import { createSession, deleteSession } from "../auth/sessions.js";
 import { HttpError } from "../errors.js";
+import { createHash, randomBytes } from "node:crypto";
+import { sendMail, passwordResetMail } from "../services/mail.js";
+import { hashPassword, MIN_PASSWORD_LENGTH } from "../auth/password.js";
+import { withTx } from "../db.js";
 import { requireAuth } from "../plugins/auth.js";
 
 const Login = z.object({ tenant: z.string().min(1).max(60), email: z.string().email().max(200), password: z.string().min(1).max(200) });
@@ -46,6 +50,60 @@ export function authRoutes(app: FastifyInstance, db: Db) {
     if (req.auth) await audit(db, { tenantId: req.auth.tenantId, userId: req.auth.id, action: "logout" });
     reply.clearCookie(config.cookieName, { path: "/" });
     return { ok: true };
+  });
+
+
+  /* Forgotten password. The answer is always the same, so the form cannot be used to find out which emails have an account. */
+  const Forgot = z.object({ tenant: z.string().min(1).max(60), email: z.string().email().max(200) });
+  app.post("/auth/forgot", async (req) => {
+    const body = Forgot.parse(req.body);
+    const { rows } = await db.query(
+      `SELECT u.id, u.tenant_id, u.name, u.email FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE t.slug = $1 AND u.email = $2 AND u.active`,
+      [body.tenant.toLowerCase(), body.email.toLowerCase()]
+    );
+    const u = rows[0];
+    if (u) {
+      // At most one email a minute per account, so the form cannot be used to flood an inbox.
+      const recent = await db.query("SELECT 1 FROM password_resets WHERE user_id = $1 AND created_at > now() - interval '1 minute'", [u.id]);
+      if (!recent.rowCount) {
+        const token = randomBytes(32).toString("hex");
+        await withTx(db, async (tx) => {
+          await tx.query("DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL", [u.id]);
+          await tx.query("INSERT INTO password_resets(user_id, token_hash, expires_at) VALUES ($1,$2, now() + make_interval(mins => $3))", [u.id, createHash("sha256").update(token).digest("hex"), config.resetTtlMinutes]);
+        });
+        const link = `${config.appUrl}/reset-password?token=${token}`;
+        const result = await sendMail({ to: u.email, ...passwordResetMail({ name: u.name, link, minutes: config.resetTtlMinutes }) }, req.log);
+        await audit(db, { tenantId: u.tenant_id, userId: u.id, action: result.sent ? "password.reset_requested" : "password.reset_mail_failed", entity: u.email });
+      }
+    }
+    return { ok: true };
+  });
+
+  const Reset = z.object({ token: z.string().min(32).max(200), password: z.string().min(MIN_PASSWORD_LENGTH).max(200) });
+  app.post("/auth/reset", async (req) => {
+    const body = Reset.parse(req.body);
+    const hash = createHash("sha256").update(body.token).digest("hex");
+    const newHash = await hashPassword(body.password);
+    await withTx(db, async (tx) => {
+      // Claim the token first: only one request can ever use it.
+      const claimed = await tx.query(
+        `UPDATE password_resets SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`, [hash]);
+      const uid = claimed.rows[0]?.user_id as string | undefined;
+      if (!uid) throw new HttpError(400, "invalid_token", "This link is invalid or has expired. Ask for a new one.");
+      const user = (await tx.query("UPDATE users SET password_hash = $2, failed_logins = 0, locked_until = NULL WHERE id = $1 RETURNING tenant_id, email", [uid, newHash])).rows[0];
+      await tx.query("DELETE FROM sessions WHERE user_id = $1", [uid]);
+      await audit(tx, { tenantId: user.tenant_id, userId: uid, action: "password.reset", entity: user.email });
+    });
+    return { ok: true };
+  });
+
+  /** Admin only: sends a message to the signed-in user, to check that email works end to end. */
+  app.post("/admin/test-email", async (req) => {
+    const u = requireAuth(req);
+    if (u.role !== "Admin") throw new HttpError(403, "forbidden", "This needs the Admin role.");
+    const r = await sendMail({ to: u.email, subject: "Stokka test email", text: "Email is working. You can ignore this message." }, req.log);
+    if (!r.sent) throw new HttpError(502, "mail_failed", `The email could not be sent: ${r.reason ?? "unknown reason"}`);
+    return { ok: true, id: r.id };
   });
 
   app.get("/auth/me", async (req) => {

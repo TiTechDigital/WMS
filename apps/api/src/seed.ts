@@ -46,6 +46,21 @@ export async function seedDemo(db: Db, opts: { slug?: string; password: string }
   });
 }
 
+/** Make sure a real person can sign in as Admin (so password reset emails reach a real inbox). Does nothing if the company is missing or the address already has an account. */
+export async function ensureAdmin(db: Db, opts: { slug?: string; email: string; password: string; name?: string }): Promise<boolean> {
+  const slug = opts.slug ?? "demo";
+  const email = opts.email.trim().toLowerCase();
+  const t = (await db.query("SELECT id FROM tenants WHERE slug = $1", [slug])).rows[0];
+  if (!t) return false;
+  if ((await db.query("SELECT 1 FROM users WHERE tenant_id = $1 AND email = $2", [t.id, email])).rowCount) return false;
+  const hash = await hashPassword(opts.password);
+  await withTx(db, async (tx) => {
+    const id = (await tx.query("INSERT INTO users(tenant_id, email, name, role, password_hash) VALUES ($1,$2,$3,'Admin',$4) RETURNING id", [t.id, email, opts.name ?? "Admin", hash])).rows[0].id;
+    await tx.query("INSERT INTO user_sites(user_id, site_id) SELECT $1, id FROM sites WHERE tenant_id = $2", [id, t.id]);
+  });
+  return true;
+}
+
 if (process.argv[1]?.endsWith("seed.ts")) {
   const password = process.env.SEED_PASSWORD;
   if (!password || password.length < 12) { console.error("Set SEED_PASSWORD (12+ characters)."); process.exit(1); }

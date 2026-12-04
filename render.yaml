@@ -14,3 +14,11 @@ services:
       - { key: DATABASE_URL, sync: false }          # Neon connection string (direct, not pooled)
       - { key: ALLOWED_ORIGINS, sync: false }       # the Vercel address of the web app, e.g. https://stokka.vercel.app
       - { key: SEED_DEMO_PASSWORD, sync: false }    # 12+ characters; creates the demo company on an empty database
+      # Email (Resend). The key is a secret: set it in Render, never in this file.
+      - { key: RESEND_API_KEY, sync: false }
+      - { key: MAIL_FROM, value: "Stokka <onboarding@resend.dev>" }   # change to an address on your verified domain when you have one
+      - { key: MAIL_REDIRECT_TO, sync: false }                        # while the sending domain is not verified: the email of your Resend account
+      - { key: APP_URL, sync: false }                                 # e.g. https://wms.titechdigital.it (used in links inside emails)
+      # Optional demo helpers (both run once and are safe to leave on)
+      - { key: SEED_ADMIN_EMAIL, sync: false }                        # also creates an Admin account with this email (same password as SEED_DEMO_PASSWORD)
+      - { key: SEED_BIG, sync: false }                                # 1 = load a year of data: ~1,200 products, ~12,000 stock movements, 4,000 orders

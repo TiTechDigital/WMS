@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { useAuth } from "@/store/auth";
@@ -88,6 +89,7 @@ export function LoginView() {
             </Field>
             {formError && <p role="alert" className="text-[13px] text-destructive">{formError}</p>}
             <Button type="submit" className="w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
+            <p className="text-center text-[13px]"><Link href="/forgot-password" className="text-primary underline-offset-2 hover:underline">Forgot your password?</Link></p>
           </form>
         ) : (
         <form onSubmit={submit} noValidate className="mt-5 space-y-3.5">

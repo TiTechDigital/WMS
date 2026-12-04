@@ -27,3 +27,20 @@ if (demoPassword) {
     }
   } catch (e) { console.error(`[startup] demo seed failed: ${(e as Error).message}`); }
 }
+// Optional: a real Admin account on the demo company, so password reset and other emails reach a real inbox.
+const adminEmail = process.env.SEED_ADMIN_EMAIL;
+if (adminEmail && demoPassword) {
+  try {
+    const { ensureAdmin } = await import("./seed.js");
+    if (await ensureAdmin(db, { email: adminEmail, password: demoPassword })) log(`Admin account created for ${adminEmail}`);
+  } catch (e) { console.error(`[startup] could not create the admin account: ${(e as Error).message}`); }
+}
+// Optional: a year of believable activity (large catalog, stock, deliveries, thousands of orders). Runs once; safe to leave switched on.
+if (process.env.SEED_BIG === "1") {
+  try {
+    const { seedBig } = await import("./seed-big.js");
+    log("loading the large demo data set");
+    const r = await seedBig(db, { products: Number(process.env.SEED_BIG_PRODUCTS) || undefined, orders: Number(process.env.SEED_BIG_ORDERS) || undefined });
+    log(r.skipped ? "large demo data set already loaded" : `large demo data set loaded: ${JSON.stringify(r)}`);
+  } catch (e) { console.error(`[startup] large demo data set failed: ${(e as Error).message}`); }
+}

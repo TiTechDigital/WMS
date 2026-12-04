@@ -9,6 +9,14 @@ export const config = {
   loginsPerIp: Number(process.env.RATE_LIMIT_LOGIN_MAX ?? 20),
   loginWindowMs: 10 * 60 * 1000,
   requestsPerMinute: Number(process.env.RATE_LIMIT_MAX ?? 600),
+  /** Email through Resend. Without a key nothing is sent (the reset link is only logged in development). */
+  resendApiKey: process.env.RESEND_API_KEY ?? "",
+  mailFrom: process.env.MAIL_FROM ?? "Stokka <onboarding@resend.dev>",
+  /** While no sending domain is verified, set this to the Resend account email: every message is delivered there. */
+  mailRedirectTo: process.env.MAIL_REDIRECT_TO ?? "",
+  /** Address of the web app, used in links inside emails. Defaults to the first allowed origin. */
+  appUrl: (process.env.APP_URL ?? (process.env.ALLOWED_ORIGINS ?? "http://localhost:3000").split(",")[0]).replace(/\/$/, ""),
+  resetTtlMinutes: 60,
   maxFailedLogins: 5,
   lockMinutes: 15,
 };
