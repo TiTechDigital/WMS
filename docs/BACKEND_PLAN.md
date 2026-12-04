@@ -75,3 +75,13 @@ Tabelle: tenant, sito, utente, ruolo, prodotto, ubicazione, giacenza, **moviment
 2. Multi-cliente sì o no da subito.
 3. Il sito pilota e un esempio di dati reali (prodotti, ubicazioni).
 4. Quali integrazioni sono davvero necessarie per il pilota (corriere, ERP, stampanti).
+
+## Stato avanzamento (backend)
+
+- **Passo 0 – decisioni**: multi-tenant dall'inizio; Fastify + Postgres 16 con **SQL puro (`pg`) e migrazioni SQL** al posto di Drizzle (meno magia, controllo totale su transazioni e lock); Zod per la validazione.
+- **Passo 1–2 – struttura e schema**: `apps/api`, migrazione `001_core.sql` (tenant, siti, utenti, sessioni, prodotti, ubicazioni, giacenze, ledger e audit append-only con trigger, vincoli CHECK).
+- **Passo 3 – autenticazione**: login con scrypt, sessioni in cookie httpOnly (nel DB solo l'hash del token), blocco dopo 5 tentativi, controllo Origin, permessi lato server riusando `can()` del frontend. 10 test.
+- **Passo 4 – ledger**: `postMovement` unico percorso transazionale (lock di riga, no giacenza negativa, idempotenza, riserve), verifica `ledgerMismatches`. Test di concorrenza: nessuna vendita oltre la giacenza. 13 test.
+- **Prossimo**: seed dal frontend (`getSeed()` via `postMovement`), poi i flussi uno per volta (passo 5).
+
+Eseguire: `cd apps/api && npm test` (serve Postgres, `TEST_DATABASE_URL`).
