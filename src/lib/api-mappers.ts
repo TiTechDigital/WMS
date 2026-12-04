@@ -126,3 +126,26 @@ export function toCycleCount(r: Row, warehouseId: WarehouseId): CycleCount {
     lines: lines.map((l) => ({ inventoryId: str(l.inventoryId), productId: str(l.productId), sku: str(l.sku), productName: str(l.name), locationCode: str(l.locationCode), expected: num(l.expected), counted: l.counted === null || l.counted === undefined ? undefined : num(l.counted), unitCost: num(l.unitCost) })),
   };
 }
+
+import type { Shipment } from "@/types";
+
+export function toShipment(r: Row, warehouseId: WarehouseId): Shipment {
+  const cartons = (Array.isArray(r.cartons) ? r.cartons : []) as Row[];
+  return {
+    id: str(r.number), orderId: str(r.orderNumber), warehouseId, carrier: str(r.carrier), service: str(r.service), cost: num(r.cost), transitDays: num(r.transitDays),
+    createdAt: new Date(str(r.createdAt)).toISOString(), createdBy: str(r.createdBy), status: str(r.status) === "voided" ? "voided" : "labelled",
+    cartons: cartons.map((c) => ({
+      seq: num(c.seq), cartonCode: str(c.cartonCode), weightKg: num(c.weightKg), tracking: str(c.tracking),
+      items: ((Array.isArray(c.items) ? c.items : []) as Row[]).map((i) => ({ productId: str(i.productId), sku: str(i.sku), productName: str(i.productName), quantity: num(i.quantity) })),
+    })),
+  };
+}
+
+/** Carrier, service, tracking and parcel count live on the order in the screens; take them from its live labels. */
+export function withShipments(orders: Order[], shipments: Shipment[]): Order[] {
+  const live = new Map(shipments.filter((s) => s.status === "labelled").map((s) => [s.orderId, s]));
+  return orders.map((o) => {
+    const s = live.get(o.id);
+    return s ? { ...o, carrier: s.carrier, service: s.service, trackingNumber: s.cartons[0]?.tracking, cartons: s.cartons.length, weightKg: Math.round(s.cartons.reduce((t, c) => t + c.weightKg, 0) * 100) / 100 } : o;
+  });
+}

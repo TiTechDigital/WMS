@@ -64,3 +64,14 @@ it("maps a count sheet; an uncounted line stays undefined (blind count)", () => 
   expect(c.lines[0]).toMatchObject({ expected: 10, counted: 8 });
   expect(c.lines[1].counted).toBeUndefined();
 });
+
+import { toShipment, withShipments } from "@/lib/api-mappers";
+it("maps shipments and copies live labels onto their orders", () => {
+  const s = toShipment({ number: "SHP-1", orderNumber: "SO-1", carrier: "UPS", service: "Ground", cost: 12.5, transitDays: 3, status: "labelled", createdAt: NOW, cartons: [{ seq: 1, cartonCode: "BX", weightKg: 2.4, tracking: "1Z1", items: [{ productId: "p", quantity: 2 }] }, { seq: 2, weightKg: 1.1, tracking: "1Z2", items: [] }] }, "WH-ATL");
+  expect(s).toMatchObject({ id: "SHP-1", orderId: "SO-1", status: "labelled", cost: 12.5 });
+  const o = toOrder({ number: "SO-1", status: "allocated", lines: [] }, "WH-ATL", NOW), other = toOrder({ number: "SO-2", status: "new", lines: [] }, "WH-ATL", NOW);
+  const [a, b] = withShipments([o, other], [s]);
+  expect(a).toMatchObject({ carrier: "UPS", service: "Ground", trackingNumber: "1Z1", cartons: 2, weightKg: 3.5 });
+  expect(b.trackingNumber).toBeUndefined();
+  expect(withShipments([o], [{ ...s, status: "voided" }])[0].trackingNumber).toBeUndefined();
+});

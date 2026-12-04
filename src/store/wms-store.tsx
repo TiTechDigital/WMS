@@ -822,12 +822,12 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[] }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[] }) => {
     prevInventory.current = d.inventory;
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
     // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
     setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
-    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
+    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
   }, []);
 
   const setInventoryHold = React.useCallback(
@@ -921,12 +921,19 @@ function useStoreValue() {
     (orderId: string, rate: { carrier: string; service: string; cost: number; days: number }, cartons: { cartonCode: string; weightKg: number; items: ShipmentCarton["items"] }[]): Shipment | null => {
       const o = orders.find((x) => x.id === orderId);
       if (!o || !cartons.length || shipments.some((s) => s.orderId === orderId && s.status === "labelled")) return null;
-      const base = shipments.length + 1;
+      let base = shipments.length + 1;
+      if (API_MODE) while (shipments.some((s) => s.id === `SHP-${String(10000 + base)}`)) base++;
       const sh: Shipment = {
         id: `SHP-${String(10000 + base)}`, orderId, warehouseId: o.warehouseId, carrier: rate.carrier, service: rate.service, cost: rate.cost, transitDays: rate.days,
         cartons: cartons.map((c, i) => ({ seq: i + 1, cartonCode: c.cartonCode, weightKg: c.weightKg, items: c.items, tracking: trackingNumber(rate.carrier, base * 100 + i + 1) })),
         createdAt: nowIso(), createdBy: CURRENT_USER.name, status: "labelled",
       };
+      if (API_MODE) {
+        // The screens need the labels at once; the server keeps the record and a refusal puts things back as the server has them.
+        const sid = apiSession.siteIds.get(o.warehouseId), oid = apiSession.orderIds.get(orderId);
+        if (!sid || !oid) return null;
+        void runServer(`Labels ${sh.id} saved`, () => api.createShipment(sid, { number: sh.id, orderId: oid, carrier: rate.carrier, service: rate.service, cost: rate.cost, transitDays: rate.days, cartons: sh.cartons.map((c) => ({ cartonCode: c.cartonCode, weightKg: c.weightKg, tracking: c.tracking, items: c.items.map((i) => ({ productId: i.productId, quantity: i.quantity })) })) }));
+      }
       setShipments((prev) => [sh, ...prev]);
       setOrders((prev) => prev.map((x) => (x.id === orderId ? { ...x, carrier: rate.carrier, service: rate.service, trackingNumber: sh.cartons[0].tracking, cartons: sh.cartons.length, weightKg: Math.round(sh.cartons.reduce((t, c) => t + c.weightKg, 0) * 100) / 100 } : x)));
       log({ module: "Outbound", action: "Shipping labels created", entity: sh.id, details: `${orderId} · ${rate.carrier} ${rate.service} · ${sh.cartons.length} carton(s) · $${rate.cost.toFixed(2)}`, severity: "info" });
@@ -939,6 +946,12 @@ function useStoreValue() {
       const sh = shipments.find((s) => s.id === id);
       const o = sh && orders.find((x) => x.id === sh.orderId);
       if (!sh || sh.status !== "labelled" || !o || o.status === "shipped" || o.status === "delivered") return false;
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(sh.warehouseId), hid = apiSession.shipmentIds.get(id);
+        if (!sid || !hid) return false;
+        void runServer(`Labels ${id} voided`, () => api.voidShipment(sid, hid));
+        return true;
+      }
       setShipments((prev) => prev.map((s) => (s.id === id ? { ...s, status: "voided" } : s)));
       setOrders((prev) => prev.map((x) => (x.id === sh.orderId ? { ...x, trackingNumber: undefined } : x)));
       log({ module: "Outbound", action: "Shipping labels voided", entity: id, details: `${sh.orderId} · ${sh.carrier} ${sh.service}`, severity: "warning" });

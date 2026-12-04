@@ -17,6 +17,7 @@ import { returnRoutes } from "./routes/returns.js";
 import { transferOrderRoutes } from "./routes/transfer-orders.js";
 import { rmaRoutes } from "./routes/rma.js";
 import { countRoutes } from "./routes/counts.js";
+import { shipmentRoutes } from "./routes/shipments.js";
 import { requireAuth } from "./plugins/auth.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
@@ -91,6 +92,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     transferOrderRoutes(scope, db);
     rmaRoutes(scope, db);
     countRoutes(scope, db);
+    shipmentRoutes(scope, db);
 
     /** Server-sent events: one open stream per browser tab; sends "change" whenever this company's data changes. */
     scope.get("/events", (req, reply) => {

@@ -62,6 +62,9 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     createCount: (siteId: string, b: { number: string; name: string; scope: string; scheduledFor?: string; inventoryIds: string[] }) => call<{ id: string }>("POST", `${site(siteId)}/counts`, b),
     countAction: (siteId: string, id: string, action: "start" | "submit" | "approve" | "recount" | "cancel") => call<{ status: string }>("POST", `${site(siteId)}/counts/${id}/${action}`),
     recordCount: (siteId: string, id: string, inventoryId: string, counted: number | null) => call("POST", `${site(siteId)}/counts/${id}/record`, { inventoryId, counted }),
+    shipments: (siteId: string) => call<{ shipments: Record<string, unknown>[] }>("GET", `${site(siteId)}/shipments`),
+    createShipment: (siteId: string, b: { number: string; orderId: string; carrier: string; service: string; cost: number; transitDays: number; cartons: { cartonCode: string; weightKg: number; tracking: string; items: { productId: string; quantity: number }[] }[] }) => call<{ id: string }>("POST", `${site(siteId)}/shipments`, b),
+    voidShipment: (siteId: string, id: string) => call("POST", `${site(siteId)}/shipments/${id}/void`),
     adjustments: (siteId: string) => call<{ adjustments: Record<string, unknown>[] }>("GET", `${site(siteId)}/adjustments`),
     decideAdjustment: (siteId: string, id: string, approve: boolean) => call("POST", `${site(siteId)}/adjustments/${id}/${approve ? "approve" : "reject"}`),
   };
