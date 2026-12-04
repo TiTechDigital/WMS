@@ -96,6 +96,9 @@ Tabelle: tenant, sito, utente, ruolo, prodotto, ubicazione, giacenza, **moviment
   - Collegata in scrittura: blocco/sblocco giacenza. Verificato con browser reale: accesso, giacenze dal server, quarantena, riga in `audit_log`.
   - Le azioni non ancora collegate sono **rifiutate con un avviso** invece di cambiare dati solo locali; i moduli non ancora serviti (ordini, ricezioni, ecc.) risultano vuoti.
   - Senza la variabile, tutto funziona come prima sui dati demo.
-- **Prossimo**: collegare per modulo (ordini, ricezioni, trasferimenti, rettifiche, resi) aggiungendo i mappatori e aggiungendo ogni azione a `CONNECTED_ACTIONS`; poi tempo reale e offline (passo 7).
+- **Passo 6, ordini e ricezioni collegati**: in modalità API gli ordini arrivano dal server e il pulsante di avanzamento esegue allocazione, picking e spedizione sul server (annullo incluso); creare un ordine o un ASN passa dal server; la conferma di un ASN registra a stock solo la differenza non ancora ricevuta, quindi ripetere il click è sicuro. Verificato dal browser contro il backend: ordine allocato, prelevato e spedito (ledger −5, stock sceso), ASN ricevuto parzialmente (18 su 20, una sola riga nel ledger anche con click ripetuti).
+  - L'orologio dell'app in modalità API è quello reale (nella demo resta fissato).
+  - Limiti: il server ha meno stati dei flussi a schermo (un ordine prelevato appare «pronto alla spedizione»; arrivato / controllo qualità / sistemazione restano solo a schermo fino al completamento); indirizzi, corriere, priorità e canale non sono ancora nel modello del server; picking per task e packing a cartoni restano da collegare.
+- **Prossimo**: collegare per modulo (trasferimenti, rettifiche, resi, picking, spedizioni) aggiungendo i mappatori e aggiungendo ogni azione a `CONNECTED_ACTIONS`; poi tempo reale e offline (passo 7).
 
 Eseguire: `cd apps/api && npm test` (serve Postgres, `TEST_DATABASE_URL`).

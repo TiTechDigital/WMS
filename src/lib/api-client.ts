@@ -43,6 +43,9 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
       call("POST", `${site(siteId)}/stock/movements`, { idempotencyKey: newKey(), ...m }),
     receive: (siteId: string, inboundId: string, lines: { lineId: string; locationId: string; quantity: number; lot?: string }[], idempotencyKey = newKey()) =>
       call<{ status: string }>("POST", `${site(siteId)}/inbound/${inboundId}/receive`, { idempotencyKey, lines }),
+    inbound: (siteId: string) => call<{ inbound: Record<string, unknown>[] }>("GET", `${site(siteId)}/inbound`),
+    createInbound: (siteId: string, b: { number: string; poNumber?: string; supplier?: string; expectedAt?: string; lines: { productId: string; quantity: number }[] }) => call<{ id: string }>("POST", `${site(siteId)}/inbound`, b),
+    createOrder: (siteId: string, b: { number: string; customer?: string; lines: { productId: string; quantity: number }[] }) => call<{ id: string }>("POST", `${site(siteId)}/orders`, b),
     orders: (siteId: string) => call<{ orders: Record<string, unknown>[] }>("GET", `${site(siteId)}/orders`),
     orderAction: (siteId: string, id: string, action: "allocate" | "pick" | "ship" | "cancel") => call<{ status: string }>("POST", `${site(siteId)}/orders/${id}/${action}`),
     transfer: (siteId: string, t: { inventoryId: string; toLocationId: string; quantity: number }) => call("POST", `${site(siteId)}/transfers`, { idempotencyKey: newKey(), ...t }),

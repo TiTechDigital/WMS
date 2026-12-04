@@ -33,7 +33,7 @@ export function inboundRoutes(app: FastifyInstance, db: Db) {
     requireSite(u, siteId);
     const { rows } = await db.query(
       `SELECT o.id, o.number, o.po_number AS "poNumber", o.supplier, o.status, o.expected_at AS "expectedAt",
-              json_agg(json_build_object('id', l.id, 'sku', p.sku, 'expected', l.expected_qty, 'received', l.received_qty) ORDER BY p.sku) AS lines
+              json_agg(json_build_object('id', l.id, 'productId', l.product_id, 'sku', p.sku, 'name', p.name, 'expected', l.expected_qty, 'received', l.received_qty) ORDER BY p.sku) AS lines
          FROM inbound_orders o JOIN inbound_lines l ON l.inbound_id = o.id JOIN products p ON p.id = l.product_id
         WHERE o.tenant_id = $1 AND o.site_id = $2 GROUP BY o.id ORDER BY o.created_at DESC LIMIT 200`,
       [u.tenantId, siteId]

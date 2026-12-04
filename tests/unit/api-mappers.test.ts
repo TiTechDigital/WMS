@@ -18,3 +18,19 @@ describe("api mappers", () => {
     expect(toInventory({ id: "i", total: 1, reserved: 5, hold: "bogus" }, "WH-ATL", undefined, NOW)).toMatchObject({ available: 0, hold: undefined });
   });
 });
+
+import { toInbound, toOrder } from "@/lib/api-mappers";
+describe("order and inbound mappers", () => {
+  it("shows a picked order as ready to ship, with lines marked picked", () => {
+    const o = toOrder({ id: "u", number: "SO-1", customer: "Acme", status: "picked", lines: [{ productId: "p", sku: "S", name: "n", quantity: 3, unitPrice: 2 }] }, "WH-ATL", NOW);
+    expect(o).toMatchObject({ id: "SO-1", customerName: "Acme", status: "ready_to_ship" });
+    expect(o.lines[0]).toMatchObject({ quantity: 3, picked: 3, packed: 3, unitPrice: 2 });
+    expect(toOrder({ number: "SO-2", status: "allocated", lines: [{ quantity: 1 }] }, "WH-ATL", NOW).lines[0].picked).toBe(0);
+    expect(toOrder({ number: "SO-3", status: "weird" }, "WH-ATL", NOW).status).toBe("new");
+  });
+  it("maps ASN status and quantities", () => {
+    const i = toInbound({ number: "ASN-1", supplier: "S", status: "received", lines: [{ productId: "p", sku: "S", name: "n", expected: 10, received: 9 }] }, "WH-ATL", NOW);
+    expect(i).toMatchObject({ id: "ASN-1", status: "completed", supplierName: "S" });
+    expect(i.lines[0]).toMatchObject({ expected: 10, received: 9, damaged: 0 });
+  });
+});

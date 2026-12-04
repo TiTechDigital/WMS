@@ -6,10 +6,33 @@ export const api: Api = createApi();
 export const apiSession = {
   /** site code (e.g. "WH-ATL") → server site id, filled in by ApiSync after sign-in. */
   siteIds: new Map<string, string>(),
+  /** order / ASN number → server id, so screens keep showing numbers. */
+  orderIds: new Map<string, string>(),
+  inboundIds: new Map<string, string>(),
+  /** inbound line key `${asn}|${sku}` → server line id. */
+  inboundLineIds: new Map<string, string>(),
+  /** units the server has already booked in per ASN line, so a repeated confirmation only sends the difference. */
+  inboundReceived: new Map<string, number>(),
+  /** Where received stock goes per site: a location the product already sits in, else the first staging/dock/any location. */
+  locationIds: new Map<string, { id: string; code: string; type: string }[]>(),
   /** Reload server state into the store; registered by ApiSync. */
   refresh: async (): Promise<void> => {},
 };
 export { API_MODE };
 
 /** Actions already wired to the server. In API mode every other mutating action is refused rather than silently changing local-only data. */
-export const CONNECTED_ACTIONS = new Set<string>(["setInventoryHold"]);
+export const CONNECTED_ACTIONS = new Set<string>(["setInventoryHold", "advanceOrder", "setOrderStatus", "createOrder", "createInbound", "advanceInbound", "updateInboundLine"]);
+
+/** Run a server call from a store action: refresh on success, toast the server's reason on failure. */
+export async function runServer(label: string, call: () => Promise<unknown>): Promise<boolean> {
+  const { toast } = await import("sonner");
+  try {
+    await call();
+    await apiSession.refresh();
+    toast.success(label);
+    return true;
+  } catch (e) {
+    toast.error("The server refused the change", { description: (e as Error).message });
+    return false;
+  }
+}

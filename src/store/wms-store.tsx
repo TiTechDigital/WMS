@@ -58,7 +58,7 @@ import { seedAppointments, validateAppointment, type CrossDockMatch } from "@/li
 import { DEFAULT_RATE_CARD, billableOrders, buildInvoice, validateRateCard } from "@/lib/domain/billing";
 import { safeFileName, validateDocument } from "@/lib/domain/documents";
 import { diffInventory, toEntries } from "@/lib/domain/ledger";
-import { API_MODE, api, apiSession, CONNECTED_ACTIONS } from "@/lib/api-session";
+import { API_MODE, api, apiSession, CONNECTED_ACTIONS, runServer } from "@/lib/api-session";
 import { planBuild, seedKits } from "@/lib/domain/kitting";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
 import { allocateOrder, applyReservations, consumeReservations } from "@/lib/domain/allocation";
@@ -314,6 +314,19 @@ function useStoreValue() {
       const i = INBOUND_STAGES.indexOf(s.status);
       if (i < 0 || i >= INBOUND_STAGES.length - 1) return;
       const nextStatus = INBOUND_STAGES[i + 1];
+      if (API_MODE && nextStatus === "completed") {
+        const sid = apiSession.siteIds.get(s.warehouseId), iid = apiSession.inboundIds.get(id);
+        const places = apiSession.locationIds.get(s.warehouseId) ?? [];
+        const lines = s.lines.map((l) => {
+          const good = Math.max(0, l.received - l.damaged);
+          const there = inventory.find((r) => r.warehouseId === s.warehouseId && r.productId === l.productId);
+          const loc = places.find((x) => x.id === there?.locationId) ?? places.find((x) => x.type === "staging" || x.type === "dock") ?? places[0];
+          return { lineId: apiSession.inboundLineIds.get(`${id}|${l.sku}`), locationId: loc?.id, quantity: good - (apiSession.inboundReceived.get(`${id}|${l.sku}`) ?? 0), lot: l.lot ?? there?.lot ?? "" };
+        }).filter((l) => l.quantity > 0);
+        if (!sid || !iid || !lines.length || lines.some((l) => !l.lineId || !l.locationId)) { toast.error("Nothing new to receive", { description: "Enter received quantities that are higher than what is already booked in." }); return; }
+        void runServer(`${id} received`, () => api.receive(sid, iid, lines as { lineId: string; locationId: string; quantity: number; lot: string }[]));
+        return;
+      }
       const patch: Partial<InboundShipment> = { status: nextStatus };
       if (nextStatus === "arrived") {
         patch.arrivedAt = nowIso();
@@ -357,6 +370,12 @@ function useStoreValue() {
 
   const createInbound = React.useCallback(
     (s: InboundShipment) => {
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(s.warehouseId);
+        if (!sid) return;
+        void runServer(`ASN ${s.id} created`, () => api.createInbound(sid, { number: s.id, poNumber: s.poNumber, supplier: s.supplierName, expectedAt: s.expectedAt, lines: s.lines.map((l) => ({ productId: l.productId, quantity: l.expected })) }));
+        return;
+      }
       setInbound((prev) => [...prev, s].sort((a, b) => a.expectedAt.localeCompare(b.expectedAt)));
       log({ module: "Inbound", action: "ASN created", entity: s.id, details: `${s.poNumber} · ${s.supplierName}`, severity: "info" });
     },
@@ -367,6 +386,13 @@ function useStoreValue() {
   const setOrderStatus = React.useCallback(
     (id: string, status: OrderStatus) => {
       const current = orders.find((x) => x.id === id);
+      if (API_MODE) {
+        const sid = current && apiSession.siteIds.get(current.warehouseId), oid = apiSession.orderIds.get(id);
+        if (!sid || !oid) return;
+        if (status !== "cancelled") { toast.info("Use the next-step button", { description: "The server moves orders one step at a time: allocate, pick, ship." }); return; }
+        void runServer(`${id} cancelled`, () => api.orderAction(sid, oid, "cancel"));
+        return;
+      }
       if (current?.reservations?.length) {
         if (status === "shipped") setInventory((prev) => consumeReservations(prev, current.reservations!));
         else if (status === "cancelled" || status === "on_hold") setInventory((prev) => applyReservations(prev, current.reservations!, -1));
@@ -398,6 +424,13 @@ function useStoreValue() {
     (id: string) => {
       const o = orders.find((x) => x.id === id);
       if (!o) return;
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(o.warehouseId), oid = apiSession.orderIds.get(id);
+        const action = o.status === "new" ? "allocate" : o.status === "allocated" ? "pick" : o.status === "ready_to_ship" ? "ship" : null;
+        if (!sid || !oid || !action) return;
+        void runServer(`${id}: ${action === "allocate" ? "allocated" : action === "pick" ? "picked" : "shipped"}`, () => api.orderAction(sid, oid, action));
+        return;
+      }
       const i = (ORDER_STAGES as readonly string[]).indexOf(o.status);
       if (o.status === "on_hold") return setOrderStatus(id, "new"), "new" as OrderStatus;
       if (i < 0 || i >= ORDER_STAGES.length - 1) return;
@@ -455,6 +488,12 @@ function useStoreValue() {
 
   const createOrder = React.useCallback(
     (o: Order) => {
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(o.warehouseId);
+        if (!sid) return;
+        void runServer(`Order ${o.id} created`, () => api.createOrder(sid, { number: o.id, customer: o.customerName, lines: o.lines.filter((l) => l.quantity > 0).map((l) => ({ productId: l.productId, quantity: l.quantity })) }));
+        return;
+      }
       setOrders((prev) => [o, ...prev]);
       log({ module: "Outbound", action: "Order created", entity: o.id, details: `${o.customerName} · ${o.lines.length} lines`, severity: "info" });
     },
@@ -706,10 +745,12 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[] }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[] }) => {
     prevInventory.current = d.inventory;
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
-    setInbound([]); setOrders([]); setPickTasks([]); setTransfers([]); setAdjustments([]); setCycleCounts([]); setReturns([]); setLpns([]); setActivity([]); setNotifications([]);
+    // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
+    setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
+    setOrders(d.orders); setPickTasks([]); setTransfers([]); setAdjustments([]); setCycleCounts([]); setReturns([]); setLpns([]); setActivity([]); setNotifications([]);
   }, []);
 
   const setInventoryHold = React.useCallback(

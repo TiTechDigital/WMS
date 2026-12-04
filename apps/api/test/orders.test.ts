@@ -75,3 +75,13 @@ describe("orders", () => {
     expect((await ctx.app.inject({ method: "POST", url: `/sites/${other.siteId}/orders/${o.id}/cancel`, headers: { cookie: g } })).statusCode).toBe(404);
   });
 });
+
+describe("order list for the frontend", () => {
+  it("includes product ids, names and prices on lines", async () => {
+    await stock(5);
+    await mk(2);
+    const v = (await login(ctx.app, ctx.world.users.Viewer.email)).cookie;
+    const o = (await ctx.app.inject({ method: "GET", url: `/sites/${ctx.world.siteId}/orders`, headers: { cookie: v } })).json().orders[0];
+    expect(o.lines[0]).toMatchObject({ productId: ctx.world.productId, sku: "WIDGET-1", name: "Widget", quantity: 2 });
+  });
+});

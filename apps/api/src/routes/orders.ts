@@ -30,8 +30,8 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const { rows } = await db.query(
-      `SELECT o.id, o.number, o.customer, o.status, o.created_at AS "createdAt",
-              json_agg(json_build_object('id', l.id, 'sku', p.sku, 'quantity', l.quantity) ORDER BY p.sku) AS lines
+      `SELECT o.id, o.number, o.customer, o.status, o.created_at AS "createdAt", o.shipped_at AS "shippedAt",
+              json_agg(json_build_object('id', l.id, 'productId', l.product_id, 'sku', p.sku, 'name', p.name, 'quantity', l.quantity, 'unitPrice', p.unit_price) ORDER BY p.sku) AS lines
          FROM orders o JOIN order_lines l ON l.order_id = o.id JOIN products p ON p.id = l.product_id
         WHERE o.tenant_id = $1 AND o.site_id = $2 GROUP BY o.id ORDER BY o.created_at DESC LIMIT 200`, [u.tenantId, siteId]);
     return { orders: rows };

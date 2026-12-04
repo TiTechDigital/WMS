@@ -35,3 +35,34 @@ export function toInventory(r: Row, warehouseId: WarehouseId, product: Product |
     status: stockStatus(total, product?.minStock ?? 0, product?.maxStock ?? 0), updatedAt: now,
   };
 }
+
+import type { InboundShipment, Order, OrderStatus } from "@/types";
+
+/** The server has fewer order stages than the screens: a picked order is shown as ready to ship. */
+const ORDER_STATUS: Record<string, OrderStatus> = { new: "new", allocated: "allocated", picked: "ready_to_ship", shipped: "shipped", cancelled: "cancelled" };
+
+export function toOrder(r: Row, warehouseId: WarehouseId, now: string): Order {
+  const status = ORDER_STATUS[str(r.status)] ?? "new";
+  const picked = status === "ready_to_ship" || status === "shipped";
+  const lines = (Array.isArray(r.lines) ? r.lines : []) as Row[];
+  const created = r.createdAt ? new Date(str(r.createdAt)).toISOString() : now;
+  return {
+    id: str(r.number), warehouseId, customerId: "", customerName: str(r.customer), channel: "Manual", createdAt: created, requestedShipAt: created,
+    shippedAt: r.shippedAt ? new Date(str(r.shippedAt)).toISOString() : undefined, priority: "normal", status,
+    shippingAddress: { line1: "", city: "", state: "", postalCode: "", country: "" }, carrier: "", service: "",
+    lines: lines.map((l) => ({ productId: str(l.productId), sku: str(l.sku), productName: str(l.name), locationCode: "", quantity: num(l.quantity), picked: picked ? num(l.quantity) : 0, packed: picked ? num(l.quantity) : 0, unitPrice: num(l.unitPrice) })),
+    weightKg: 0, cartons: 0,
+  };
+}
+
+const INBOUND_STATUS: Record<string, InboundShipment["status"]> = { expected: "expected", receiving: "receiving", received: "completed", cancelled: "expected" };
+
+export function toInbound(r: Row, warehouseId: WarehouseId, now: string): InboundShipment {
+  const lines = (Array.isArray(r.lines) ? r.lines : []) as Row[];
+  const expectedAt = r.expectedAt ? new Date(str(r.expectedAt)).toISOString() : now;
+  return {
+    id: str(r.number), warehouseId, poNumber: str(r.poNumber), supplierId: "", supplierName: str(r.supplier), carrier: "", trackingNumber: "", expectedAt,
+    status: INBOUND_STATUS[str(r.status)] ?? "expected", priority: "normal", pallets: 0,
+    lines: lines.map((l) => ({ productId: str(l.productId), sku: str(l.sku), productName: str(l.name), expected: num(l.expected), received: num(l.received), damaged: 0 })),
+  };
+}
