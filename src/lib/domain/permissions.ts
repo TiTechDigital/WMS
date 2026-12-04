@@ -24,7 +24,8 @@ export type Permission =
   | "kit.build"
   | "billing.manage"
   | "doc.upload"
-  | "doc.delete";
+  | "doc.delete"
+  | "layout.edit";
 
 /** Minimum role required for each permission. Ranks follow the order of `ROLES`. */
 const MIN_ROLE: Record<Permission, AppRole> = {
@@ -40,6 +41,7 @@ const MIN_ROLE: Record<Permission, AppRole> = {
   "adjustment.approve": "Manager",
   "count.approve": "Manager",
   "settings.edit": "Admin",
+  "layout.edit": "Manager",
   "stock.hold": "Supervisor",
   "lpn.manage": "Operator",
   "rules.edit": "Manager",

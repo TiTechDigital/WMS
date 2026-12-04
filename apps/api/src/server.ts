@@ -44,3 +44,9 @@ if (process.env.SEED_BIG === "1") {
     log(r.skipped ? "large demo data set already loaded" : `large demo data set loaded: ${JSON.stringify(r)}`);
   } catch (e) { console.error(`[startup] large demo data set failed: ${(e as Error).message}`); }
 }
+// Companies created before floor plans existed get the plan their location names describe (once; nothing happens if they already have one).
+try {
+  const { buildDemoLayouts } = await import("./services/demo-layout.js");
+  const t = (await db.query("SELECT id FROM tenants WHERE slug = 'demo'")).rows[0];
+  if (t) { const n = await buildDemoLayouts(db, t.id); if (n) log(`floor plan drawn for ${n} site(s)`); }
+} catch (e) { console.error(`[startup] could not draw the demo floor plan: ${(e as Error).message}`); }

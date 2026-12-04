@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { getSeed } from "@/data";
 import { createRng } from "@/lib/random";
 import { createPool, withTx, type Db, type Tx } from "./db.js";
+import { appendPlan, buildDemoLayout } from "./services/demo-layout.js";
+import type { ZoneSpec } from "./services/plan.js";
 
 /**
  * A year of believable activity for an existing company: a large catalog, stock in several sites with lots and
@@ -82,8 +84,17 @@ export async function seedBig(db: Db, opts: BigOptions = {}): Promise<BigResult>
   }
 
   /* ── Stock rows: each product lives in one to three sites, in one or two lots ── */
-  const LOC_KINDS = [{ type: "pick-bin", prefix: "XP", count: 450, cap: 400 }, { type: "pallet", prefix: "XL", count: 250, cap: 1600 }, { type: "bulk", prefix: "XB", count: 80, cap: 4000 }, { type: "cold", prefix: "XC", count: 40, cap: 900 }] as const;
-  const locs = sites.map((s, si) => LOC_KINDS.flatMap((k) => Array.from({ length: k.count }, (_, n) => ({ id: randomUUID(), site: si, code: `${k.prefix}-${pad(n + 1, 4)}`, type: k.type, cap: k.cap, used: 0 }))));
+  // Four zones of racks per site. Every location is a slot (bay and level) of a rack, so the whole set can be drawn on the floor plan.
+  const BIG_ZONES = [
+    { code: "PA", name: "Pick Annex", type: "pick-bin", racks: 9, bays: 10, levels: 5, cap: 400 },
+    { code: "PH", name: "Pallet Hall", type: "pallet", racks: 5, bays: 10, levels: 5, cap: 1600 },
+    { code: "BY", name: "Bulk Yard", type: "bulk", racks: 8, bays: 10, levels: 1, cap: 4000 },
+    { code: "CR", name: "Cold Room", type: "cold", racks: 1, bays: 10, levels: 4, cap: 900 },
+  ] as const;
+  const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+  const locs = sites.map((_, si) => BIG_ZONES.flatMap((z) => range(z.racks).flatMap((r) => range(z.bays).flatMap((bay) => range(z.levels).map((level) => ({
+    id: randomUUID(), site: si, code: `${z.code}${r}-${pad(bay, 2)}-${pad(level, 2)}`, type: z.type as string, cap: z.cap, used: 0, rack: `${z.code}${r}`, bay, level,
+  }))))));
   const locsOf = (si: number, types: readonly string[]) => locs[si].filter((l) => types.includes(l.type));
 
   const rows: Row[] = [];
@@ -210,11 +221,18 @@ export async function seedBig(db: Db, opts: BigOptions = {}): Promise<BigResult>
     await bulk(tx, "products", [["id", "uuid"], ["tenant_id", "uuid"], ["sku", "text"], ["name", "text"], ["barcode", "text"], ["units_per_case", "int"], ["weight_kg", "numeric"], ["unit_cost", "numeric"], ["unit_price", "numeric"], ["min_stock", "int"], ["max_stock", "int"]],
       products.map((p) => [p.id, tenantId, p.sku, p.name, p.barcode, p.cases, p.weight, p.cost, p.price, p.min, p.max]));
 
+    // Draw the racks on each site's floor plan (below any plan already there), then create the locations inside them.
+    const rackId = new Map<string, string>();
+    for (let si = 0; si < sites.length; si++) {
+      await buildDemoLayout(tx, tenantId, sites[si]);
+      const specs: ZoneSpec[] = BIG_ZONES.map((z) => ({ code: z.code, name: z.name, type: z.type, racks: range(z.racks).map((r) => ({ prefix: `${z.code}${r}`, label: `${z.name} ${r}`, bays: z.bays, levels: z.levels, type: z.type, capacity: z.cap })) }));
+      for (const [prefix, id] of await appendPlan(tx, tenantId, sites[si].id, specs)) rackId.set(`${si}|${prefix}`, id);
+    }
     // A location's capacity grows to hold what was put in it.
     const used = new Map<string, number>();
     for (const r of rows) { const k = locs[r.site][r.loc].id; used.set(k, (used.get(k) ?? 0) + r.total); }
-    await bulk(tx, "locations", [["id", "uuid"], ["tenant_id", "uuid"], ["site_id", "uuid"], ["code", "text"], ["type", "text"], ["capacity", "int"]],
-      locs.flatMap((list, si) => list.map((l) => [l.id, tenantId, sites[si].id, l.code, l.type, Math.max(l.cap, Math.ceil((used.get(l.id) ?? 0) * 1.25))])));
+    await bulk(tx, "locations", [["id", "uuid"], ["tenant_id", "uuid"], ["site_id", "uuid"], ["code", "text"], ["type", "text"], ["capacity", "int"], ["layout_item_id", "uuid"], ["bay", "int"], ["level", "int"]],
+      locs.flatMap((list, si) => list.map((l) => [l.id, tenantId, sites[si].id, l.code, l.type, Math.max(l.cap, Math.ceil((used.get(l.id) ?? 0) * 1.25)), rackId.get(`${si}|${l.rack}`), l.bay, l.level])));
 
     await bulk(tx, "inventory", [["id", "uuid"], ["tenant_id", "uuid"], ["site_id", "uuid"], ["product_id", "uuid"], ["location_id", "uuid"], ["lot", "text"], ["expires_at", "timestamptz"], ["total", "int"], ["reserved", "int"], ["hold", "text"]],
       rows.map((r) => [r.id, tenantId, sites[r.site].id, products[r.prod].id, locs[r.site][r.loc].id, r.lot, r.expires, r.total, r.reserved, r.hold]));

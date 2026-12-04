@@ -25,6 +25,7 @@ import { billingRoutes } from "./routes/billing.js";
 import { documentRoutes } from "./routes/documents.js";
 import { catalogRoutes } from "./routes/catalog.js";
 import { lpnRoutes } from "./routes/lpns.js";
+import { layoutRoutes } from "./routes/layout.js";
 import { pickTaskRoutes } from "./routes/pick-tasks.js";
 import { requireAuth } from "./plugins/auth.js";
 
@@ -112,6 +113,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     documentRoutes(scope, db);
     catalogRoutes(scope, db);
     lpnRoutes(scope, db);
+    layoutRoutes(scope, db);
     pickTaskRoutes(scope, db);
 
     /**

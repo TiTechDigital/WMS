@@ -40,6 +40,12 @@ describe("big seed", () => {
     // Pick tasks exist for allocated, picked and shipped orders.
     expect(await q(`SELECT o.id FROM orders o LEFT JOIN pick_tasks t ON t.order_id = o.id WHERE o.status IN ('allocated','picked','shipped') AND t.id IS NULL`)).toEqual([]);
 
+    // Every location sits in a rack of the floor plan, inside its bays and levels, and no two racks overlap.
+    expect(await q(`SELECT code FROM locations WHERE layout_item_id IS NULL`)).toEqual([]);
+    expect(await q(`SELECT 1 FROM locations l JOIN layout_items i ON i.id = l.layout_item_id WHERE l.bay > (i.props->>'bays')::int OR l.level > (i.props->>'levels')::int`)).toEqual([]);
+    expect(await q(`SELECT 1 FROM layout_items a JOIN layout_items b ON a.site_id = b.site_id AND a.id < b.id WHERE a.kind = 'rack' AND b.kind = 'rack' AND a.x < b.x + b.w AND b.x < a.x + a.w AND a.y < b.y + b.h AND b.y < a.y + a.h`)).toEqual([]);
+    expect(await q(`SELECT 1 FROM layout_items i JOIN site_layouts s ON s.site_id = i.site_id WHERE i.x + i.w > s.width_m + 0.01 OR i.y + i.h > s.height_m + 0.01`)).toEqual([]);
+    expect(Number((await q(`SELECT count(*) AS n FROM layout_items WHERE kind = 'rack' AND props->>'prefix' LIKE 'PA%'`))[0].n)).toBe(27);
     // Every status is present, there is a long history, and capacity holds what was put in.
     const statuses = (await q(`SELECT DISTINCT status FROM orders`)).map((x) => x.status).sort();
     expect(statuses).toEqual(["allocated", "cancelled", "new", "picked", "shipped"]);

@@ -1,0 +1,167 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { seedDemo } from "../src/seed.js";
+import { arrange } from "../src/services/plan.js";
+import { login, PASSWORD, seedWorld, useApp } from "./helpers.js";
+
+const ctx = useApp();
+const as = async (r: "Viewer" | "Operator" | "Manager" | "Admin") => (await login(ctx.app, ctx.world.users[r].email)).cookie;
+const get = async (cookie: string, sid = ctx.world.siteId) => (await ctx.app.inject({ method: "GET", url: `/sites/${sid}/layout`, headers: { cookie } })).json();
+const put = (cookie: string, body: unknown, sid = ctx.world.siteId) => ctx.app.inject({ method: "PUT", url: `/sites/${sid}/layout`, headers: { cookie }, payload: body as object });
+const rack = (over: Record<string, unknown> = {}, props: Record<string, unknown> = {}) => ({ id: randomUUID(), kind: "rack", x: 2, y: 2, w: 10.8, h: 1.2, label: "Rack A", props: { prefix: "A01", bays: 4, levels: 3, type: "pallet", capacity: 480, ...props }, ...over });
+const save = (cookie: string, items: unknown[], rev = 0, extra: Record<string, unknown> = {}) => put(cookie, { revision: rev, widthM: 40, heightM: 30, gridM: 0.5, items, ...extra });
+
+describe("floor plan", () => {
+  it("starts empty, and anyone who can see the site can read it", async () => {
+    const r = await get(await as("Viewer"));
+    expect(r.items).toEqual([]);
+    expect(r.layout.revision).toBe(0);
+  });
+
+  it("is saved by a manager, not by an operator", async () => {
+    expect((await save(await as("Operator"), [rack()])).statusCode).toBe(403);
+    expect((await save(await as("Viewer"), [rack()])).statusCode).toBe(403);
+    const ok = await save(await as("Manager"), [rack()]);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().revision).toBe(1);
+    const back = await get(await as("Viewer"));
+    expect(back.items).toHaveLength(1);
+    expect(back.items[0].props).toMatchObject({ prefix: "A01", bays: 4, levels: 3 });
+    expect(back.layout).toMatchObject({ widthM: 40, heightM: 30, revision: 1 });
+  });
+
+  it("refuses a save based on an old version", async () => {
+    const mgr = await as("Manager");
+    await save(mgr, [rack()]);
+    const stale = await save(mgr, [rack({}, { prefix: "B01" })], 0);
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().error).toBe("layout_changed");
+    expect((await get(mgr)).items[0].props.prefix).toBe("A01");
+  });
+
+  it("checks what is drawn", async () => {
+    const mgr = await as("Manager");
+    expect((await save(mgr, [rack({ x: 35 })])).json().error).toBe("out_of_bounds");
+    expect((await save(mgr, [rack(), rack({}, {})])).json().error).toBe("duplicate_prefix");
+    expect((await save(mgr, [rack({}, { prefix: "lower" })])).json().error).toBe("invalid_item");
+    expect((await save(mgr, [rack({}, { bays: 0 })])).statusCode).toBe(422);
+    expect((await save(mgr, [rack({}, { bays: 80, levels: 12 })])).json().error).toBe("invalid_item");
+    expect((await save(mgr, [rack({}, { surprise: 1 })])).json().error).toBe("invalid_item");
+    const z = { kind: "zone", x: 1, y: 1, w: 5, h: 5, label: "Z", props: { code: "A", type: "pallet" } };
+    expect((await save(mgr, [{ ...z, id: randomUUID() }, { ...z, id: randomUUID() }])).json().error).toBe("duplicate_zone");
+    const dup = rack();
+    expect((await save(mgr, [dup, dup])).json().error).toBe("duplicate_item");
+    expect((await get(mgr)).layout.revision).toBe(0);
+  });
+
+  it("creates the locations of a rack, once", async () => {
+    const mgr = await as("Manager");
+    const r = rack();
+    await save(mgr, [r]);
+    const gen = () => ctx.app.inject({ method: "POST", url: `/sites/${ctx.world.siteId}/layout/racks/${r.id}/locations`, headers: { cookie: mgr } });
+    expect((await gen()).json()).toEqual({ created: 12, adopted: 0, alreadyThere: 0 });
+    expect((await gen()).json()).toEqual({ created: 0, adopted: 0, alreadyThere: 12 });
+    const locs = (await ctx.db.query("SELECT code, type, capacity, bay, level FROM locations WHERE layout_item_id = $1 ORDER BY bay, level", [r.id])).rows;
+    expect(locs).toHaveLength(12);
+    expect(locs[0]).toEqual({ code: "A01-01-01", type: "pallet", capacity: 480, bay: 1, level: 1 });
+    expect(locs[11].code).toBe("A01-04-03");
+    expect((await get(mgr)).placements).toHaveLength(12);
+  });
+
+  it("places a location that already exists under that name instead of duplicating it", async () => {
+    const mgr = await as("Manager");
+    await ctx.db.query("INSERT INTO locations(tenant_id, site_id, code, type) VALUES ($1,$2,'A01-02-01','pick-bin')", [ctx.world.tenantId, ctx.world.siteId]);
+    const r = rack();
+    await save(mgr, [r]);
+    const res = (await ctx.app.inject({ method: "POST", url: `/sites/${ctx.world.siteId}/layout/racks/${r.id}/locations`, headers: { cookie: mgr } })).json();
+    expect(res).toMatchObject({ created: 11, adopted: 1 });
+    expect(Number((await ctx.db.query("SELECT count(*) AS n FROM locations WHERE code = 'A01-02-01'")).rows[0].n)).toBe(1);
+  });
+
+  it("will not take a name that another rack already holds", async () => {
+    const mgr = await as("Manager");
+    const a = rack(), b = rack({ y: 8, label: "Rack B" }, { prefix: "A01" });
+    await save(mgr, [a]);
+    await ctx.app.inject({ method: "POST", url: `/sites/${ctx.world.siteId}/layout/racks/${a.id}/locations`, headers: { cookie: mgr } });
+    // Renaming the second rack to the same code is only caught when it tries to create its locations; the plan itself refuses duplicates.
+    expect((await save(mgr, [a, b], 1)).json().error).toBe("duplicate_prefix");
+  });
+
+  it("leaves locations in place, unplaced, when a rack shrinks or is deleted", async () => {
+    const mgr = await as("Manager");
+    const r = rack();
+    await save(mgr, [r]);
+    await ctx.app.inject({ method: "POST", url: `/sites/${ctx.world.siteId}/layout/racks/${r.id}/locations`, headers: { cookie: mgr } });
+    const shrunk = await save(mgr, [{ ...r, props: { ...r.props, bays: 2, levels: 3 } }], 1);
+    expect(shrunk.json()).toMatchObject({ revision: 2, unplaced: 6 });
+    expect((await get(mgr)).placements).toHaveLength(6);
+    expect(Number((await ctx.db.query("SELECT count(*) AS n FROM locations WHERE code LIKE 'A01-%'")).rows[0].n)).toBe(12);
+    const gone = await save(mgr, [], 2);
+    expect(gone.statusCode).toBe(200);
+    expect((await get(mgr)).placements).toEqual([]);
+    expect(Number((await ctx.db.query("SELECT count(*) AS n FROM locations WHERE code LIKE 'A01-%'")).rows[0].n)).toBe(12);
+  });
+
+  it("moves one location into a slot, and refuses a slot that is taken or does not exist", async () => {
+    const mgr = await as("Manager");
+    const r = rack();
+    await save(mgr, [r]);
+    const place = (locationId: string, bay?: number, level?: number, itemId: string | null = r.id) =>
+      ctx.app.inject({ method: "POST", url: `/sites/${ctx.world.siteId}/layout/placements`, headers: { cookie: mgr }, payload: { locationId, itemId, bay, level } });
+    expect((await place(ctx.world.locationId, 1, 1)).statusCode).toBe(200);
+    expect((await place(ctx.world.location2Id, 1, 1)).json().error).toBe("slot_taken");
+    expect((await place(ctx.world.location2Id, 9, 1)).json().error).toBe("out_of_rack");
+    expect((await place(ctx.world.location2Id, 4, 3)).statusCode).toBe(200);
+    expect((await get(mgr)).placements).toHaveLength(2);
+    expect((await place(ctx.world.locationId, undefined, undefined, null)).statusCode).toBe(200);
+    expect((await get(mgr)).placements).toHaveLength(1);
+  });
+
+  it("keeps companies apart", async () => {
+    const other = await seedWorld(ctx.db, "other");
+    const theirs = (await login(ctx.app, other.users.Manager.email, "other", PASSWORD)).cookie;
+    const mine = await as("Manager");
+    const r = rack();
+    await save(mine, [r]);
+    expect((await ctx.app.inject({ method: "GET", url: `/sites/${ctx.world.siteId}/layout`, headers: { cookie: theirs } })).statusCode).toBe(404);
+    expect((await save(theirs, [rack({ id: r.id })], 0, {}).then(() => put(theirs, { revision: 0, widthM: 40, heightM: 30, gridM: 0.5, items: [rack({ id: r.id })] }, other.siteId))).statusCode).toBe(409);
+    expect((await get(mine)).items[0].id).toBe(r.id);
+  });
+});
+
+describe("floor plan drawn from the demo company", () => {
+  it("places every demo location on a plan that fits", async () => {
+    await ctx.db.query("TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE");
+    await seedDemo(ctx.db, { password: "a long demo password" });
+    const unplaced = (await ctx.db.query("SELECT code FROM locations WHERE layout_item_id IS NULL")).rows;
+    expect(unplaced).toEqual([]);
+    const sites = (await ctx.db.query("SELECT id FROM sites")).rows;
+    expect(sites).toHaveLength(3);
+    for (const s of sites) {
+      const { rows: items } = await ctx.db.query("SELECT i.*, l.width_m, l.height_m FROM layout_items i JOIN site_layouts l ON l.site_id = i.site_id WHERE i.site_id = $1", [s.id]);
+      expect(items.filter((i) => i.kind === "rack").length).toBeGreaterThan(5);
+      expect(items.every((i) => i.x + i.w <= i.width_m + 0.01 && i.y + i.h <= i.height_m + 0.01)).toBe(true);
+      // Racks never overlap each other.
+      const racks = items.filter((i) => i.kind === "rack");
+      for (let a = 0; a < racks.length; a++) for (let b = a + 1; b < racks.length; b++) {
+        const A = racks[a], B = racks[b];
+        expect(A.x < B.x + B.w && B.x < A.x + A.w && A.y < B.y + B.h && B.y < A.y + A.h, `${A.label} overlaps ${B.label}`).toBe(false);
+      }
+      // Every placed location is inside its rack's bays and levels.
+      const bad = await ctx.db.query("SELECT 1 FROM locations l JOIN layout_items i ON i.id = l.layout_item_id WHERE l.site_id = $1 AND (l.bay > (i.props->>'bays')::int OR l.level > (i.props->>'levels')::int)", [s.id]);
+      expect(bad.rowCount).toBe(0);
+    }
+  });
+});
+
+describe("arrange", () => {
+  it("puts zones side by side, wraps them, and never overlaps", () => {
+    const zones = Array.from({ length: 6 }, (_, i) => ({ code: `Z${i}`, name: `Zone ${i}`, type: "pallet" as const, racks: Array.from({ length: 8 }, (_, k) => ({ prefix: `R${i}${k}`, label: `R${i}${k}`, bays: 10, levels: 3, type: "pallet" as const, capacity: 100 })) }));
+    const a = arrange(zones, { x: 3, y: 3 }, 70);
+    const zs = a.items.filter((i) => i.kind === "zone");
+    expect(zs).toHaveLength(6);
+    for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) expect(zs[i].x < zs[j].x + zs[j].w && zs[j].x < zs[i].x + zs[i].w && zs[i].y < zs[j].y + zs[j].h && zs[j].y < zs[i].y + zs[i].h).toBe(false);
+    expect(Math.max(...zs.map((z) => z.x + z.w))).toBeLessThanOrEqual(3 + 70 + 0.1);
+    expect(a.rackIds.size).toBe(48);
+  });
+});

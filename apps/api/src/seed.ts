@@ -3,6 +3,7 @@ import { WAREHOUSES } from "@/lib/constants";
 import { createPool, withTx, type Db } from "./db.js";
 import { hashPassword } from "./auth/password.js";
 import { postMovement } from "./services/ledger.js";
+import { buildDemoLayouts } from "./services/demo-layout.js";
 import { seedKits } from "@/lib/domain/kitting";
 import type { AppRole } from "@/lib/domain/permissions";
 
@@ -13,7 +14,7 @@ export async function seedDemo(db: Db, opts: { slug?: string; password: string }
   const slug = opts.slug ?? "demo";
   const seed = getSeed();
   const hash = await hashPassword(opts.password);
-  return withTx(db, async (tx) => {
+  const result = await withTx(db, async (tx) => {
     const tenantId = (await tx.query("INSERT INTO tenants(slug, name) VALUES ($1,$2) RETURNING id", [slug, "Stokka demo"])).rows[0].id as string;
     const sites = new Map<string, string>();
     for (const w of WAREHOUSES) sites.set(w.id, (await tx.query("INSERT INTO sites(tenant_id, code, name) VALUES ($1,$2,$3) RETURNING id", [tenantId, w.id, w.name])).rows[0].id);
@@ -44,6 +45,9 @@ export async function seedDemo(db: Db, opts: { slug?: string; password: string }
     }
     return { tenantId, products: products.size, locations: locations.size, stockRows: received };
   });
+  // The floor plan the location names describe, so the demo opens on a real-looking plan.
+  await buildDemoLayouts(db, result.tenantId);
+  return result;
 }
 
 /** Make sure a real person can sign in as Admin (so password reset emails reach a real inbox). Does nothing if the company is missing or the address already has an account. */
