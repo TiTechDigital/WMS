@@ -27,3 +27,9 @@ Tre servizi gratuiti, nessuna carta richiesta in genere (**controlla i limiti su
 
 ## Per passare a un uso vero
 Piani a pagamento (o un VPS), backup giornalieri verificati con `apps/api/scripts/restore-check.sh`, dominio proprio e le altre voci di `docs/OPERATIONS.md`. Non cambia il codice: cambiano solo le variabili d'ambiente.
+
+## Tenere sveglio il backend gratuito (UptimeRobot)
+Il servizio gratuito di Render si addormenta dopo circa 15 minuti. Un monitor che lo chiama ogni 5 minuti lo tiene sveglio.
+- Crea un monitor **HTTP(s)** su `https://<indirizzo del backend>/ping`, intervallo 5 minuti.
+- Usa `/ping` e **non** `/health`: `/ping` non tocca il database, quindi Neon può sospendersi quando nessuno usa l'app e non consuma le sue ore gratuite. `/health` serve per controllare che anche il database risponda (per esempio un secondo monitor più lento, ogni 30 minuti o a mano).
+- Il piano gratuito di Render ha un limite mensile di ore di istanza; un solo servizio acceso sempre sta appena dentro. Controlla il limite attuale sul sito.

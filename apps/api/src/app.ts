@@ -57,7 +57,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   // /sync reads many endpoints in-process; those internal reads carry a per-process secret no client can know, and are not counted again.
   const syncSecret = randomBytes(24).toString("hex");
   app.addHook("onRequest", async (req, reply) => {
-    if (req.url === "/health" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret) return;
+    if (req.url === "/health" || req.url === "/ping" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret) return;
     const wait = (req.method === "POST" && req.url === "/auth/login" ? loginLimit : generalLimit).hit(req.ip);
     if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests. Try again in ${wait} seconds.`); }
   });
@@ -83,6 +83,9 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     app.log.error(err);
     return reply.code(500).send({ error: "internal_error", message: "Something went wrong." });
   });
+
+  // Answers without touching the database, so an uptime monitor can keep a sleeping host awake without also waking (and billing) the database.
+  app.get("/ping", async () => ({ ok: true }));
 
   app.get("/health", async () => {
     await db.query("SELECT 1");

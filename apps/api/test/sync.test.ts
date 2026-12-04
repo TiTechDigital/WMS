@@ -36,3 +36,11 @@ describe("sync", () => {
     await app.close(); await db.end();
   });
 });
+
+describe("ping", () => {
+  it("answers without a session and without the database", async () => {
+    const r = await ctx.app.inject({ method: "GET", url: "/ping" });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ ok: true });
+  });
+});
