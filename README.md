@@ -11,6 +11,10 @@ npm install
 npm run dev        # http://localhost:3000  → redirects to /dashboard
 npm run build      # production build (all routes prerender statically)
 npm run typecheck
+npm run lint
+npm test           # unit tests (Vitest)
+npm run test:e2e   # end-to-end + accessibility tests (Playwright, runs against the production build)
+npm run verify     # all of the above, in order
 ```
 
 ## Stack
@@ -29,9 +33,13 @@ Next.js 15 (App Router) · TypeScript · Tailwind CSS · shadcn/ui-style compone
 | | `/inbound` | Expected → Arrived → Receiving → QC → Putaway → Completed pipeline; line-level receiving with discrepancies; new ASN; completed receipts post stock to inventory |
 | | `/outbound` | New → Allocated → Picking → Packing → Ready → Shipped pipeline; wave release; carrier cut-offs with manifest close |
 | | `/picking` | RF-style pick console (scan location, then item), short pick and skip; pack station with item verification and carton selection |
+| | `/cycle-counts` | Blind counts by zone; counted quantities are hidden from the counter; variances go to review; approval posts adjustments and corrects stock; recount and cancel |
+| | `/returns` | RMA flow: request against shipped orders (30-day window, no double-returns), authorize or reject, receive with a disposition per line (restock, quarantine, scrap); only restocked units return to inventory |
 | | `/transfers`, `/adjustments` | Create, dispatch and complete transfers (stock actually moves); adjustments with approval workflow |
 | Management | `/orders`, `/suppliers`, `/customers`, `/employees` | Order management with drawer and new-order entry; partner and workforce directories with detail drawers and add dialogs |
 | System | `/reports`, `/activity`, `/settings` | Reports that generate real CSVs from live data, plus scheduling; full audit log; organization, sites, roles, notifications, integrations and profile settings |
+
+Also: directed **putaway suggestions** in the inbound drawer (compatible location type, existing-SKU consolidation, same zone, tightest fit), **camera barcode scanning** in the pick console, **sign-in with roles**, and an installable **PWA** with an offline fallback.
 
 Global features: site switcher (Atlanta, Dallas, Reno; all data is scoped per site), command palette (`⌘K`, also accepts scanner input), notifications panel, user menu, keyboard shortcuts (`?`, `[`, `g d`, `g i`, …), collapsible sidebar, and a responsive layout down to phone width.
 
@@ -62,9 +70,33 @@ src/
 - **The domain types in `src/types`** map directly to future database tables and API DTOs.
 - **Barcode scanning**: the pick console and command palette already handle keyboard-wedge scanner input (scan then Enter), so hardware scanners work without extra integration.
 
+## Roles and permissions
+
+Sign in at `/login` and pick a role: Viewer, Operator, Supervisor, Manager or Admin. The rules live in `src/lib/domain/permissions.ts` (one table: permission → minimum role). They are applied twice:
+
+- **Screens** disable or explain controls the role cannot use.
+- **The store** refuses the action (`withPermissions` in `src/store/wms-store.tsx`), so a screen that forgets to disable a button still cannot change data.
+
+> This is a **demo session in the browser**. Anyone can open dev tools and change their role, so it demonstrates the model and keeps honest users in their lane; it is not security. The backend must authenticate users and repeat every check.
+
+## Testing
+
+| Layer | What it covers | Where |
+|---|---|---|
+| Unit (Vitest) | Pure domain logic (cycle counts, returns, putaway, permissions, scanner loop) and every stock-moving store action: receive, transfer, adjust, pick, count, return, site scoping, role enforcement | `tests/unit` |
+| End to end (Playwright) | Sign-in and redirects, every page renders with no console errors, **axe WCAG 2.2 AA scan of all 19 pages**, no horizontal overflow at 375px, full workflows (count with variance, return and restock, putaway, picking), role restrictions, camera scanning with a fake camera, offline banner, service-worker offline fallback | `e2e` |
+
+The e2e suite runs against `next start`, because the service worker is production-only. Tests were checked to fail when the behaviour they guard is broken, not just to pass.
+
+Running the axe scan found real defects that the earlier manual audit had missed (unnamed selects and progress bars, invalid `aria-controls` on tabs, label-in-name mismatches, a contrast failure). They are fixed, and the scan now guards against regressions.
+
+## Offline and install
+
+`public/sw.js` caches static assets and visited pages and serves `public/offline.html` for pages never visited. The app shows an offline banner when the connection drops. Because all state is in memory today, screens you already opened keep working offline, but **there is no offline write queue**: that belongs with the backend (queued mutations, idempotency keys, conflict handling).
+
 ## Accessibility and UI quality
 
-The UI targets **WCAG 2.2 AA** and is checked with an automated audit (contrast, labels, headings, landmarks, target size, 375px overflow, reduced motion, console errors) on all 17 pages, plus a scripted keyboard walk-through. What's in place:
+The UI targets **WCAG 2.2 AA** and is checked by the automated axe scan (contrast, labels, names, ARIA validity, landmarks, target size), a 375px overflow check and a console-error check on every page, plus a scripted keyboard walk-through. What's in place:
 
 - **Keyboard:** skip link, focus moves to the page heading after navigation, table rows open with Enter, and focus returns to the row when a drawer closes.
 - **Tables:** caption, column scope, `aria-sort`, search with an accessible name, and live announcements of result and selection counts.
@@ -76,4 +108,16 @@ The UI targets **WCAG 2.2 AA** and is checked with an automated audit (contrast,
 - **Dashboard:** leads with a "Needs attention" strip that links to the filtered queues.
 - **Dates:** day-first and unambiguous (`06 Nov 2026`); all times are UTC.
 
-Not yet verified: screen-reader testing on a real assistive technology (VoiceOver, NVDA) and Windows forced-colors mode.
+## Not done yet
+
+Frontend-side:
+
+- **Screen-reader testing** on real assistive technology (VoiceOver, NVDA) and Windows forced-colors mode. Automated checks cannot replace this.
+- **Hardware**: camera scanning relies on the browser's `BarcodeDetector` (Chrome and Android; not Safari or Firefox), where it falls back to a message and the keyboard-wedge path. No native RF-gun app and no label or printer integration (the "Print LPNs" button only logs).
+- **Missing WMS features**: LPN/pallet tracking, slotting optimisation, kitting, wave planning rules, 3PL billing, lot/expiry-driven allocation (FEFO). Putaway suggestions are rule-based, not optimised.
+- **i18n**: English only; all times are UTC.
+- **Server-side paging**: tables page on the client.
+
+Needs the backend:
+
+- Real authentication, server-side authorization, persistence, an append-only stock ledger with transactions, concurrent-allocation safety, integrations (ERP, carriers, EDI) and an offline write queue.

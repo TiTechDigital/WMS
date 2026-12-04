@@ -1,7 +1,7 @@
 /* Halden WMS service worker: keeps the app shell available on flaky warehouse Wi-Fi.
    Strategy: static assets are cache-first (they are content-hashed); page navigations are
    network-first with a cached copy, then an offline page, as fallback. */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC = `halden-static-${VERSION}`;
 const PAGES = `halden-pages-${VERSION}`;
 
@@ -40,7 +40,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) caches.open(PAGES).then((c) => c.put(req, res.clone()));
+          if (res.ok) {
+            // Clone before the page starts reading the body, or the copy fails with "body already used".
+            const copy = res.clone();
+            event.waitUntil(caches.open(PAGES).then((c) => c.put(req, copy)));
+          }
           return res;
         })
         .catch(async () => (await caches.match(req)) || (await caches.match("/offline.html")))
