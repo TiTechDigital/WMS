@@ -10,12 +10,20 @@ try { await db.query("SELECT 1"); log("database reachable"); } catch (e) { conso
 const applied = await migrate(db);
 log(`migrations done (${applied.length} applied now)`);
 // Free test hosting has no shell, so a brand-new empty database can fill itself with demo data once. Never runs if any company exists.
+// It runs after the server is listening: over a remote database it can take minutes, and the host gives up if no port opens meanwhile.
 const demoPassword = process.env.SEED_DEMO_PASSWORD;
-if (demoPassword) {
-  if (demoPassword.length < 12) { console.error("SEED_DEMO_PASSWORD must have 12+ characters."); process.exit(1); }
-  const { seedDemo } = await import("./seed.js");
-  if (!(await db.query("SELECT 1 FROM tenants LIMIT 1")).rowCount) { await seedDemo(db, { password: demoPassword }); console.log("Demo company created."); }
-}
+if (demoPassword && demoPassword.length < 12) { console.error("SEED_DEMO_PASSWORD must have 12+ characters."); process.exit(1); }
 log("starting web server");
 const app = buildApp(db, { logger: true });
 await app.listen({ port: config.port, host: "0.0.0.0" });
+log("web server listening");
+if (demoPassword) {
+  try {
+    if (!(await db.query("SELECT 1 FROM tenants LIMIT 1")).rowCount) {
+      log("creating the demo company (can take a few minutes on a remote database)");
+      const { seedDemo } = await import("./seed.js");
+      await seedDemo(db, { password: demoPassword });
+      log("Demo company created.");
+    }
+  } catch (e) { console.error(`[startup] demo seed failed: ${(e as Error).message}`); }
+}
