@@ -58,6 +58,10 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     createRma: (siteId: string, b: { number: string; orderNumber: string; customer: string; reason: string; lines: { productId: string; quantity: number; unitPrice: number }[] }) => call<{ id: string }>("POST", `${site(siteId)}/rma`, b),
     reviewRma: (siteId: string, id: string, decision: "authorized" | "rejected") => call("POST", `${site(siteId)}/rma/${id}/review`, { decision }),
     receiveRma: (siteId: string, id: string, lines: { productId: string; receivedQty: number; disposition: string; locationId?: string }[]) => call("POST", `${site(siteId)}/rma/${id}/receive`, { lines }),
+    counts: (siteId: string) => call<{ counts: Record<string, unknown>[] }>("GET", `${site(siteId)}/counts`),
+    createCount: (siteId: string, b: { number: string; name: string; scope: string; scheduledFor?: string; inventoryIds: string[] }) => call<{ id: string }>("POST", `${site(siteId)}/counts`, b),
+    countAction: (siteId: string, id: string, action: "start" | "submit" | "approve" | "recount" | "cancel") => call<{ status: string }>("POST", `${site(siteId)}/counts/${id}/${action}`),
+    recordCount: (siteId: string, id: string, inventoryId: string, counted: number | null) => call("POST", `${site(siteId)}/counts/${id}/record`, { inventoryId, counted }),
     adjustments: (siteId: string) => call<{ adjustments: Record<string, unknown>[] }>("GET", `${site(siteId)}/adjustments`),
     decideAdjustment: (siteId: string, id: string, approve: boolean) => call("POST", `${site(siteId)}/adjustments/${id}/${approve ? "approve" : "reject"}`),
   };

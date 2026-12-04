@@ -638,8 +638,21 @@ function useStoreValue() {
 
 
   /* ───────── Cycle counts ───────── */
+  /** Send one count-sheet action to the server and reload. */
+  const countCall = React.useCallback((id: string, action: "start" | "submit" | "approve" | "recount" | "cancel", label: string) => {
+    const c = cycleCounts.find((x) => x.id === id), sid = c && apiSession.siteIds.get(c.warehouseId), cid = apiSession.countIds.get(id);
+    if (!sid || !cid) return Promise.resolve(false);
+    return runServer(`${id}: ${label}`, () => api.countAction(sid, cid, action));
+  }, [cycleCounts]);
+
   const createCycleCount = React.useCallback(
     (c: CycleCount) => {
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(c.warehouseId);
+        if (!sid) return;
+        void runServer(`Count ${c.id} scheduled`, () => api.createCount(sid, { number: c.id, name: c.name, scope: c.scope, scheduledFor: c.scheduledFor, inventoryIds: c.lines.map((l) => l.inventoryId) }));
+        return;
+      }
       setCycleCounts((prev) => [c, ...prev]);
       log({ module: "Cycle counts", action: "Count scheduled", entity: c.id, details: `${c.name} · ${c.lines.length} lines`, severity: "info" });
     },
@@ -648,18 +661,27 @@ function useStoreValue() {
 
   const startCycleCount = React.useCallback(
     (id: string) => {
+      if (API_MODE) return void countCall(id, "start", "Count started");
       setCycleCounts((prev) => prev.map((c) => (c.id === id && c.status === "scheduled" ? { ...c, status: "in_progress", assignedTo: c.assignedTo ?? CURRENT_USER.name } : c)));
       log({ module: "Cycle counts", action: "Count started", entity: id, details: "Blind count in progress", severity: "info" });
     },
-    [log]
+    [log, countCall]
   );
 
   /** Record a counted quantity for one line. Counted quantities are editable until the count is submitted. */
   const recordCount = React.useCallback((id: string, inventoryId: string, counted: number | undefined) => {
+    if (API_MODE) {
+      // Saved as you type: update the screen at once, persist in the background, and only speak up if the server refuses.
+      const c = cycleCounts.find((x) => x.id === id), sid = c && apiSession.siteIds.get(c.warehouseId), cid = apiSession.countIds.get(id);
+      if (!sid || !cid) return;
+      setCycleCounts((prev) => prev.map((x) => (x.id === id && x.status === "in_progress" ? { ...x, lines: x.lines.map((l) => (l.inventoryId === inventoryId ? { ...l, counted } : l)) } : x)));
+      api.recordCount(sid, cid, inventoryId, counted ?? null).catch((e: Error) => { toast.error("The count was not saved", { description: e.message }); void apiSession.refresh(); });
+      return;
+    }
     setCycleCounts((prev) =>
       prev.map((c) => (c.id === id && c.status === "in_progress" ? { ...c, lines: c.lines.map((l) => (l.inventoryId === inventoryId ? { ...l, counted } : l)) } : c))
     );
-  }, []);
+  }, [cycleCounts]);
 
   /** Submit a fully counted sheet. Counts with variances go to review; clean counts complete immediately. */
   const submitCycleCount = React.useCallback(
@@ -667,13 +689,14 @@ function useStoreValue() {
       const c = cycleCounts.find((x) => x.id === id);
       if (!c || c.status !== "in_progress" || !isCountComplete(c)) return undefined;
       const s = countSummary(c);
+      if (API_MODE) { void countCall(id, "submit", s.variances > 0 ? "submitted for review" : "completed"); return s.variances > 0 ? "review" : "completed"; }
       const status = s.variances > 0 ? "review" : "completed";
       setCycleCounts((prev) => prev.map((x) => (x.id === id ? { ...x, status, completedAt: status === "completed" ? nowIso() : undefined } : x)));
       if (status === "completed") setLocations((prev) => prev.map((l) => (c.lines.some((cl) => cl.locationCode === l.code) && l.warehouseId === c.warehouseId ? { ...l, lastCountedAt: nowIso() } : l)));
       log({ module: "Cycle counts", action: status === "review" ? "Count submitted for review" : "Count completed", entity: id, details: `${s.variances} variance${s.variances === 1 ? "" : "s"} · accuracy ${(s.accuracy * 100).toFixed(1)}%`, severity: status === "review" ? "warning" : "success", source: "RF Scanner" });
       return status;
     },
-    [cycleCounts, log]
+    [cycleCounts, log, countCall]
   );
 
   /** Approve a count under review: every variance becomes a posted adjustment and stock is corrected. */
@@ -686,6 +709,7 @@ function useStoreValue() {
         return 0;
       }
       const variances = c.lines.filter((l) => lineVariance(l) !== 0);
+      if (API_MODE) { void countCall(id, "approve", "approved and posted"); return variances.length; }
       const stamp = nowIso();
       const adjs: StockAdjustment[] = variances.map((l, i) => ({
         id: `ADJ-${id.replace("CC-", "")}${i + 1}`,
@@ -711,24 +735,26 @@ function useStoreValue() {
       log({ module: "Cycle counts", action: "Count approved", entity: id, details: `${adjs.length} adjustment${adjs.length === 1 ? "" : "s"} posted`, severity: "success" });
       return adjs.length;
     },
-    [cycleCounts, applyStockDelta, log]
+    [cycleCounts, applyStockDelta, log, countCall]
   );
 
   /** Send a count in review back for a recount: counted quantities are cleared for lines with variances. */
   const requestRecount = React.useCallback(
     (id: string) => {
+      if (API_MODE) return void countCall(id, "recount", "sent back for recount");
       setCycleCounts((prev) => prev.map((c) => (c.id === id && c.status === "review" ? { ...c, status: "in_progress", lines: c.lines.map((l) => (lineVariance(l) !== 0 ? { ...l, counted: undefined } : l)) } : c)));
       log({ module: "Cycle counts", action: "Recount requested", entity: id, details: "Variance lines cleared for recount", severity: "warning" });
     },
-    [log]
+    [log, countCall]
   );
 
   const cancelCycleCount = React.useCallback(
     (id: string) => {
+      if (API_MODE) return void countCall(id, "cancel", "cancelled");
       setCycleCounts((prev) => prev.map((c) => (c.id === id && c.status !== "completed" ? { ...c, status: "cancelled" } : c)));
       log({ module: "Cycle counts", action: "Count cancelled", entity: id, details: "No stock was changed", severity: "warning" });
     },
-    [log]
+    [log, countCall]
   );
 
   /* ───────── Returns ───────── */
@@ -796,12 +822,12 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[] }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[] }) => {
     prevInventory.current = d.inventory;
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
     // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
     setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
-    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts([]); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
+    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
   }, []);
 
   const setInventoryHold = React.useCallback(

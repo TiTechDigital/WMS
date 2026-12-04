@@ -112,3 +112,17 @@ export function toReturn(r: Row, warehouseId: WarehouseId): ReturnOrder {
     createdAt: new Date(str(r.createdAt)).toISOString(), closedAt: r.closedAt ? new Date(str(r.closedAt)).toISOString() : undefined, receivedAt: r.closedAt ? new Date(str(r.closedAt)).toISOString() : undefined,
   };
 }
+
+import type { CycleCount } from "@/types";
+
+export function toCycleCount(r: Row, warehouseId: WarehouseId): CycleCount {
+  const lines = (Array.isArray(r.lines) ? r.lines : []) as Row[];
+  const status = str(r.status);
+  return {
+    id: str(r.number), warehouseId, name: str(r.name), scope: str(r.scope, "Custom"),
+    status: (["scheduled", "in_progress", "review", "completed", "cancelled"].includes(status) ? status : "scheduled") as CycleCount["status"],
+    scheduledFor: r.scheduledFor ? new Date(str(r.scheduledFor)).toISOString() : new Date(str(r.createdAt)).toISOString(), createdBy: str(r.createdBy), assignedTo: str(r.countedBy) || undefined,
+    createdAt: new Date(str(r.createdAt)).toISOString(), completedAt: r.completedAt ? new Date(str(r.completedAt)).toISOString() : undefined,
+    lines: lines.map((l) => ({ inventoryId: str(l.inventoryId), productId: str(l.productId), sku: str(l.sku), productName: str(l.name), locationCode: str(l.locationCode), expected: num(l.expected), counted: l.counted === null || l.counted === undefined ? undefined : num(l.counted), unitCost: num(l.unitCost) })),
+  };
+}

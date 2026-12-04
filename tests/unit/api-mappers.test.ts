@@ -56,3 +56,11 @@ describe("transfer, adjustment and return mappers", () => {
     expect(r.lines[0]).toMatchObject({ receivedQty: 3, disposition: "restock" });
   });
 });
+
+import { toCycleCount } from "@/lib/api-mappers";
+it("maps a count sheet; an uncounted line stays undefined (blind count)", () => {
+  const c = toCycleCount({ number: "CC-1", name: "Aisle A", status: "review", countedBy: "Ann", createdAt: NOW, lines: [{ inventoryId: "i", productId: "p", sku: "S", name: "n", locationCode: "A", expected: 10, counted: 8, unitCost: 2 }, { inventoryId: "j", expected: 5, counted: null }] }, "WH-ATL");
+  expect(c).toMatchObject({ id: "CC-1", status: "review", assignedTo: "Ann" });
+  expect(c.lines[0]).toMatchObject({ expected: 10, counted: 8 });
+  expect(c.lines[1].counted).toBeUndefined();
+});

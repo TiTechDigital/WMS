@@ -104,6 +104,7 @@ Tabelle: tenant, sito, utente, ruolo, prodotto, ubicazione, giacenza, **moviment
   - **Trasferimento** richiesto, avviato e completato: due movimenti nel ledger (scadenza più vicina prima, merce bloccata o riservata esclusa); se manca merce non cambia nulla.
   - **Reso** (RMA) richiesto, autorizzato e ricevuto: le unità rimesse a scaffale rientrano a stock, quelle scartate o in quarantena no.
   - Limiti: trasferimenti tra magazzini non supportati dal server; gli inventari ciclici e i compiti di picking restano da collegare; la ubicazione delle unità rese è dedotta (dove il prodotto già si trova).
-- **Prossimo**: collegare per modulo (inventari ciclici, picking, spedizioni e il resto) aggiungendo i mappatori e aggiungendo ogni azione a `CONNECTED_ACTIONS`; poi tempo reale e offline (passo 7).
+- **Passo 6, inventari ciclici collegati** (migrazione `006_counts.sql`, 5 test). Verificato dal browser: inventario programmato dal supervisore, avviato e contato da un operatore (salvataggio mentre si digita), inviato in revisione, approvato da un manager: nel ledger −2 (da 685 a 683), tre righe di audit. Chi ha contato non può approvare (controllo nel codice e vincolo nel database); la differenza è misurata sulla giacenza attuale, non su quella di quando è stato creato l'inventario.
+- **Prossimo**: collegare per modulo (picking per compito, spedizioni con etichette e il resto) aggiungendo i mappatori e aggiungendo ogni azione a `CONNECTED_ACTIONS`; poi tempo reale e offline (passo 7).
 
 Eseguire: `cd apps/api && npm test` (serve Postgres, `TEST_DATABASE_URL`).
