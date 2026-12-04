@@ -13,6 +13,9 @@ import { getSeed } from "@/data";
 import { REFERENCE_NOW, WAREHOUSES, type WarehouseId } from "@/lib/constants";
 import { stockStatus } from "@/data/warehouse";
 import type {
+  DockAppointment,
+  Inspection,
+  KitBuild,
   Shipment,
   ShipmentCarton,
   ActivityEvent,
@@ -44,6 +47,9 @@ import { can, requiredRole, type Permission } from "@/lib/domain/permissions";
 import { toast } from "sonner";
 import { countSummary, isCountComplete, lineValueImpact, lineVariance } from "@/lib/domain/cycle-count";
 import { trackingNumber } from "@/lib/domain/shipping";
+import { holdFor, judge, samplingPlan } from "@/lib/domain/quality";
+import { seedAppointments, validateAppointment, type CrossDockMatch } from "@/lib/domain/dock";
+import { planBuild, seedKits } from "@/lib/domain/kitting";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
 import { allocateOrder, applyReservations, consumeReservations } from "@/lib/domain/allocation";
 import { canMoveLpn, lpnsForReceipt, mergeLpns as mergeLpnList, nextLpnNumber, reconcileLpns, splitLpn as splitLpnLine } from "@/lib/domain/lpn";
@@ -95,6 +101,12 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   createBackorderOrder: "plan.release",
   createShipment: "ship.label",
   voidShipment: "ship.label",
+  scheduleAppointment: "dock.manage",
+  setAppointmentStatus: "dock.manage",
+  assignCrossDock: "dock.manage",
+  createInspection: "qc.inspect",
+  recordInspection: "qc.inspect",
+  buildKit: "kit.build",
 };
 
 /**
@@ -144,6 +156,12 @@ function useStoreValue() {
   const [cycleCounts, setCycleCounts] = React.useState<CycleCount[]>(seed.cycleCounts);
   const [returns, setReturns] = React.useState<ReturnOrder[]>(seed.returns);
   const [shipments, setShipments] = React.useState<Shipment[]>([]);
+  const [appointments, setAppointments] = React.useState<DockAppointment[]>(() =>
+    seedAppointments(seed.inbound, Object.fromEntries(WAREHOUSES.map((w) => [w.id, seed.locations.filter((l) => l.warehouseId === w.id && l.type === "dock").map((l) => l.code)])))
+  );
+  const [inspections, setInspections] = React.useState<Inspection[]>([]);
+  const kits = React.useMemo(() => seedKits(seed.products, seed.inventory), [seed]);
+  const [kitBuilds, setKitBuilds] = React.useState<KitBuild[]>([]);
   const [lpns, setLpns] = React.useState<Lpn[]>(seed.lpns);
   const [rules, setRulesState] = React.useState<WmsRules>(DEFAULT_RULES);
   const [activity, setActivity] = React.useState<ActivityEvent[]>(seed.activity);
@@ -751,6 +769,85 @@ function useStoreValue() {
     [shipments, orders, log]
   );
 
+  /* ───────── Dock, quality, kitting ───────── */
+  const scheduleAppointment = React.useCallback(
+    (a: Omit<DockAppointment, "id" | "status">): string[] => {
+      const full: DockAppointment = { ...a, id: `APT-${String(1000 + appointments.length + 1)}`, status: "scheduled" };
+      const doors = locations.filter((l) => l.warehouseId === a.warehouseId && l.type === "dock").map((l) => l.code);
+      const errs = validateAppointment(appointments, full, doors);
+      if (errs.length) return errs;
+      setAppointments((prev) => [full, ...prev]);
+      log({ module: "Inbound", action: "Dock appointment booked", entity: full.id, details: `${full.door} · ${full.carrier} · ${full.start.slice(11, 16)}–${full.end.slice(11, 16)}`, severity: "info" });
+      return [];
+    },
+    [appointments, locations, log]
+  );
+  const setAppointmentStatus = React.useCallback(
+    (id: string, status: DockAppointment["status"]) => {
+      const a = appointments.find((x) => x.id === id);
+      if (!a || a.status === "completed" || a.status === "cancelled") return;
+      setAppointments((prev) => prev.map((x) => (x.id === id ? { ...x, status } : x)));
+      log({ module: "Inbound", action: `Dock appointment ${status.replace("_", " ")}`, entity: id, details: `${a.door} · ${a.carrier}`, severity: status === "no_show" ? "warning" : "info" });
+    },
+    [appointments, log]
+  );
+  const assignCrossDock = React.useCallback(
+    (m: CrossDockMatch) => {
+      const note = `Cross-dock: ${m.quantity} × ${m.sku} from ${m.asnId} to ${m.orderId}`;
+      setInbound((prev) => prev.map((x) => (x.id === m.asnId ? { ...x, notes: [x.notes, note].filter(Boolean).join(" · ") } : x)));
+      setOrders((prev) => prev.map((x) => (x.id === m.orderId ? { ...x, notes: [x.notes, note].filter(Boolean).join(" · ") } : x)));
+      log({ module: "Inbound", action: "Cross-dock assigned", entity: m.asnId, details: note, severity: "info" });
+    },
+    [log]
+  );
+
+  const createInspection = React.useCallback(
+    (inventoryId: string, kind: Inspection["kind"], notes?: string): Inspection | null => {
+      const r = inventory.find((x) => x.id === inventoryId);
+      if (!r || r.total <= 0 || inspections.some((i) => i.inventoryId === inventoryId && i.status === "pending")) return null;
+      const plan = samplingPlan(r.total);
+      const base = { id: `QC-${String(1000 + inspections.length + 1)}`, warehouseId: r.warehouseId, kind, inventoryId, sku: r.sku, lot: r.lot, locationCode: r.locationCode, lotSize: r.total, sampleSize: plan.sampleSize, acceptNumber: plan.acceptNumber, notes, createdAt: nowIso() };
+      const ins: Inspection = kind === "damage"
+        ? { ...base, defects: 0, critical: true, status: "failed", disposition: "quarantine", inspector: CURRENT_USER.name }
+        : { ...base, defects: 0, critical: false, status: "pending" };
+      setInspections((prev) => [ins, ...prev]);
+      const hold = kind === "damage" ? "damaged" : "qc_hold";
+      setInventory((prev) => prev.map((x) => (x.id === inventoryId ? { ...x, hold, updatedAt: nowIso() } : x)));
+      log({ module: "Inventory", action: kind === "damage" ? "Damage reported" : "QC inspection opened", entity: ins.id, details: `${r.sku} · lot ${r.lot} · ${r.locationCode}${notes ? ` · ${notes}` : ""}`, severity: "warning" });
+      return ins;
+    },
+    [inventory, inspections, log]
+  );
+  const recordInspection = React.useCallback(
+    (id: string, defects: number, critical: boolean, notes?: string): string | null => {
+      const ins = inspections.find((x) => x.id === id);
+      if (!ins || ins.status !== "pending") return "Inspection is not open.";
+      let verdict;
+      try { verdict = judge(ins.sampleSize, ins.acceptNumber, defects, critical); } catch (e) { return (e as Error).message; }
+      const hold = holdFor(verdict.disposition, "qc");
+      setInspections((prev) => prev.map((x) => (x.id === id ? { ...x, defects, critical, notes: notes ?? x.notes, status: verdict.passed ? "passed" : "failed", disposition: verdict.disposition, inspector: CURRENT_USER.name } : x)));
+      setInventory((prev) => prev.map((x) => (x.id === ins.inventoryId ? { ...x, hold: hold === "available" ? undefined : hold, updatedAt: nowIso() } : x)));
+      log({ module: "Inventory", action: verdict.passed ? "QC passed, stock released" : `QC failed, stock ${verdict.disposition}`, entity: id, details: `${ins.sku} · ${defects}/${ins.sampleSize} defects (accept ≤ ${ins.acceptNumber})${critical ? " · critical" : ""}`, severity: verdict.passed ? "success" : "warning" });
+      return null;
+    },
+    [inspections, log]
+  );
+
+  /** Consume components and add finished kits. Returns an error message, or null on success. */
+  const buildKit = React.useCallback(
+    (kitId: string, qty: number): string | null => {
+      const kit = kits.find((k) => k.id === kitId);
+      if (!kit) return "Unknown kit.";
+      const draws = planBuild(kit, qty, inventory, warehouseId);
+      if (!draws) return "Not enough available components.";
+      for (const d of draws) applyStockDelta(warehouseId, d.productId, -d.take, d.locationCode, d.lot);
+      setKitBuilds((prev) => [{ id: `KB-${String(1000 + prev.length + 1)}`, warehouseId, kitId, quantity: qty, createdAt: nowIso(), by: CURRENT_USER.name }, ...prev]);
+      log({ module: "Inventory", action: "Kits assembled", entity: kit.sku, details: `${qty} × ${kit.name} · ${draws.length} component draws`, severity: "success" });
+      return null;
+    },
+    [kits, inventory, warehouseId, applyStockDelta, log]
+  );
+
   const setRules = React.useCallback(
     (next: WmsRules): string[] => {
       const errs = validateRules(next);
@@ -799,12 +896,15 @@ function useStoreValue() {
       cycleCounts: w(cycleCounts),
       returns: w(returns),
       shipments: w(shipments),
+      appointments: w(appointments),
+      inspections: w(inspections),
+      kitBuilds: w(kitBuilds),
       activity: w(activity),
       employees: w(employees),
       zones: seed.zones.filter((z) => z.warehouseId === warehouseId),
       metrics: seed.metrics[warehouseId],
     };
-  }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, lpns, cycleCounts, returns, shipments, activity, employees, seed]);
+  }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, lpns, cycleCounts, returns, shipments, appointments, inspections, kitBuilds, activity, employees, seed]);
 
   return {
     warehouse,
@@ -816,6 +916,7 @@ function useStoreValue() {
     customers,
     notifications,
     rules,
+    kits,
     ...scoped,
     actions: withPermissions({
       log,
@@ -856,6 +957,12 @@ function useStoreValue() {
       createBackorderOrder,
       createShipment,
       voidShipment,
+      scheduleAppointment,
+      setAppointmentStatus,
+      assignCrossDock,
+      createInspection,
+      recordInspection,
+      buildKit,
       setEmployeeStatus,
       upsertEmployee,
       markNotificationRead,

@@ -531,3 +531,43 @@ export interface Shipment {
   createdBy: string;
   status: "labelled" | "voided";
 }
+
+/* ───────────────────── Dock, quality, kitting ───────────────────── */
+
+export type AppointmentStatus = "scheduled" | "checked_in" | "completed" | "cancelled" | "no_show";
+export interface DockAppointment {
+  id: ID; // APT-xxxxx
+  warehouseId: WarehouseId;
+  door: string; // dock location code
+  direction: "inbound" | "outbound";
+  carrier: string;
+  ref?: string; // ASN or order
+  start: ISODate;
+  end: ISODate;
+  status: AppointmentStatus;
+}
+
+export type InspectionKind = "qc" | "damage";
+export interface Inspection {
+  id: ID; // QC-xxxxx
+  warehouseId: WarehouseId;
+  kind: InspectionKind;
+  inventoryId: ID;
+  sku: string;
+  lot: string;
+  locationCode: string;
+  lotSize: number;
+  sampleSize: number;
+  acceptNumber: number;
+  defects: number;
+  critical: boolean;
+  notes?: string;
+  status: "pending" | "passed" | "failed";
+  disposition?: "release" | "quarantine" | "reject";
+  createdAt: ISODate;
+  inspector?: string;
+}
+
+export interface KitComponent { productId: ID; sku: string; quantity: number }
+export interface Kit { id: ID; sku: string; name: string; components: KitComponent[] }
+export interface KitBuild { id: ID; warehouseId: WarehouseId; kitId: ID; quantity: number; createdAt: ISODate; by: string }
