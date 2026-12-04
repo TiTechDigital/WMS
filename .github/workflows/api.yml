@@ -1,9 +1,9 @@
 name: api
 on:
   push:
-    paths: ["apps/api/**", "src/lib/domain/**", ".github/workflows/api.yml"]
+    paths: ["apps/api/**", "e2e-api/**", "src/**", ".github/workflows/api.yml"]
   pull_request:
-    paths: ["apps/api/**", "src/lib/domain/**"]
+    paths: ["apps/api/**", "e2e-api/**", "src/**"]
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -24,3 +24,22 @@ jobs:
         working-directory: apps/api
       - run: npm test
         working-directory: apps/api
+  e2e:
+    # Browser tests against the real backend: fresh database, API on 4100, web app built in API mode on 3200.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: wms, POSTGRES_PASSWORD: wms, POSTGRES_DB: wms_e2e }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U wms" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: apps/api
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:api
