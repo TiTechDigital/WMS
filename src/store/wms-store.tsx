@@ -14,6 +14,8 @@ import { REFERENCE_NOW, WAREHOUSES, type WarehouseId } from "@/lib/constants";
 import { stockStatus } from "@/data/warehouse";
 import type {
   DockAppointment,
+  Invoice,
+  RateCard,
   Inspection,
   KitBuild,
   Shipment,
@@ -46,9 +48,11 @@ import { CURRENT_USER } from "@/lib/session";
 import { can, requiredRole, type Permission } from "@/lib/domain/permissions";
 import { toast } from "sonner";
 import { countSummary, isCountComplete, lineValueImpact, lineVariance } from "@/lib/domain/cycle-count";
+import { CATEGORIES } from "@/types";
 import { trackingNumber } from "@/lib/domain/shipping";
 import { holdFor, judge, samplingPlan } from "@/lib/domain/quality";
 import { seedAppointments, validateAppointment, type CrossDockMatch } from "@/lib/domain/dock";
+import { DEFAULT_RATE_CARD, billableOrders, buildInvoice, validateRateCard } from "@/lib/domain/billing";
 import { planBuild, seedKits } from "@/lib/domain/kitting";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
 import { allocateOrder, applyReservations, consumeReservations } from "@/lib/domain/allocation";
@@ -107,6 +111,10 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   createInspection: "qc.inspect",
   recordInspection: "qc.inspect",
   buildKit: "kit.build",
+  generateInvoice: "billing.manage",
+  setInvoiceStatus: "billing.manage",
+  setRateCard: "billing.manage",
+  importProducts: "catalog.edit",
 };
 
 /**
@@ -159,6 +167,8 @@ function useStoreValue() {
   const [appointments, setAppointments] = React.useState<DockAppointment[]>(() =>
     seedAppointments(seed.inbound, Object.fromEntries(WAREHOUSES.map((w) => [w.id, seed.locations.filter((l) => l.warehouseId === w.id && l.type === "dock").map((l) => l.code)])))
   );
+  const [invoices, setInvoices] = React.useState<Invoice[]>([]);
+  const [rateCard, setRateCardState] = React.useState<RateCard>(DEFAULT_RATE_CARD);
   const [inspections, setInspections] = React.useState<Inspection[]>([]);
   const kits = React.useMemo(() => seedKits(seed.products, seed.inventory), [seed]);
   const [kitBuilds, setKitBuilds] = React.useState<KitBuild[]>([]);
@@ -848,6 +858,64 @@ function useStoreValue() {
     [kits, inventory, warehouseId, applyStockDelta, log]
   );
 
+  /* ───────── Billing and import ───────── */
+  const generateInvoice = React.useCallback(
+    (customerId: string, from: string, to: string): Invoice | string => {
+      const c = customers.find((x) => x.id === customerId);
+      if (!c) return "Unknown customer.";
+      if (!(from <= to)) return "The period end must not be before its start.";
+      const billed = new Set(invoices.filter((i) => i.status !== "void").flatMap((i) => i.orderIds));
+      const eligible = billableOrders(orders, customerId, from, to, billed);
+      const inv = buildInvoice(c, eligible, shipments, rateCard, from, to, `INV-${String(10000 + invoices.length + 1)}`, nowIso());
+      if (!inv) return "No shipped, unbilled orders in that period.";
+      setInvoices((prev) => [inv, ...prev]);
+      log({ module: "Outbound", action: "Invoice issued", entity: inv.id, details: `${c.name} · ${inv.orderIds.length} orders · $${inv.total.toFixed(2)}`, severity: "info" });
+      return inv;
+    },
+    [customers, orders, invoices, shipments, rateCard, log]
+  );
+  const setInvoiceStatus = React.useCallback(
+    (id: string, status: Invoice["status"]) => {
+      const i = invoices.find((x) => x.id === id);
+      if (!i || i.status === "void" || (i.status === "paid" && status !== "paid")) return;
+      setInvoices((prev) => prev.map((x) => (x.id === id ? { ...x, status } : x)));
+      log({ module: "Outbound", action: `Invoice ${status}`, entity: id, details: `${i.customerName} · $${i.total.toFixed(2)}`, severity: status === "void" ? "warning" : "info" });
+    },
+    [invoices, log]
+  );
+  const setRateCard = React.useCallback(
+    (c: RateCard): string[] => {
+      const errs = validateRateCard(c);
+      if (errs.length) return errs;
+      setRateCardState(c);
+      log({ module: "System", action: "Rate card updated", entity: "Billing", details: "Billing rates changed; existing invoices are unchanged", severity: "info" });
+      return [];
+    },
+    [log]
+  );
+  /** Apply validated import rows: update matching SKUs, create new ones. Returns counts. */
+  const importProducts = React.useCallback(
+    (rows: { sku: string; values: Partial<Product> }[]): { created: number; updated: number } => {
+      let created = 0, updated = 0;
+      const now = nowIso();
+      const byUpper = new Map(products.map((p) => [p.sku.toUpperCase(), p]));
+      const next: Product[] = [];
+      for (const r of rows) {
+        const cur = byUpper.get(r.sku);
+        if (cur) { next.push({ ...cur, ...r.values, sku: cur.sku, updatedAt: now }); updated++; }
+        else {
+          next.push({ id: uid("prod"), sku: r.sku, name: r.values.name ?? r.sku, barcode: r.values.barcode ?? "", category: CATEGORIES[0], brand: "Imported", description: "", uom: "EA", unitsPerCase: 1, weightKg: r.values.weightKg ?? 0, dimensions: { length: 20, width: 15, height: 10 }, minStock: r.values.minStock ?? 0, maxStock: r.values.maxStock ?? 0, reorderQty: r.values.minStock ?? 0, supplierId: seed.suppliers[0]?.id ?? "", unitCost: r.values.unitCost ?? 0, unitPrice: r.values.unitPrice ?? 0, storage: "ambient", status: "active", createdAt: now, updatedAt: now });
+          created++;
+        }
+      }
+      const changed = new Map(next.map((p) => [p.id, p]));
+      setProducts((prev) => [...next.filter((p) => !prev.some((x) => x.id === p.id)), ...prev.map((x) => changed.get(x.id) ?? x)]);
+      log({ module: "Products", action: "Bulk import applied", entity: "Catalog", details: `${created} created, ${updated} updated`, severity: "success" });
+      return { created, updated };
+    },
+    [products, seed.suppliers, log]
+  );
+
   const setRules = React.useCallback(
     (next: WmsRules): string[] => {
       const errs = validateRules(next);
@@ -917,6 +985,8 @@ function useStoreValue() {
     notifications,
     rules,
     kits,
+    invoices,
+    rateCard,
     ...scoped,
     actions: withPermissions({
       log,
@@ -963,6 +1033,10 @@ function useStoreValue() {
       createInspection,
       recordInspection,
       buildKit,
+      generateInvoice,
+      setInvoiceStatus,
+      setRateCard,
+      importProducts,
       setEmployeeStatus,
       upsertEmployee,
       markNotificationRead,

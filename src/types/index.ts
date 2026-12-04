@@ -571,3 +571,22 @@ export interface Inspection {
 export interface KitComponent { productId: ID; sku: string; quantity: number }
 export interface Kit { id: ID; sku: string; name: string; components: KitComponent[] }
 export interface KitBuild { id: ID; warehouseId: WarehouseId; kitId: ID; quantity: number; createdAt: ISODate; by: string }
+
+/* ───────────────────────────── Billing ───────────────────────────── */
+
+export interface RateCard { perPickLine: number; perUnit: number; perCarton: number; freightMarkupPct: number; taxPct: number; minimumCharge: number }
+export interface InvoiceLine { description: string; quantity: number; rate: number; amount: number }
+export interface Invoice {
+  id: ID; // INV-xxxxx
+  customerId: ID;
+  customerName: string;
+  from: ISODate;
+  to: ISODate;
+  lines: InvoiceLine[];
+  orderIds: ID[];
+  subtotal: number;
+  tax: number;
+  total: number;
+  status: "issued" | "paid" | "void";
+  createdAt: ISODate;
+}

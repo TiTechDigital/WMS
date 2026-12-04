@@ -26,6 +26,9 @@ import {
   CalendarClock,
   ShieldCheck,
   Package2,
+  Receipt,
+  Upload,
+  BellRing,
   type LucideIcon,
 } from "lucide-react";
 
@@ -84,6 +87,9 @@ export const NAVIGATION: NavSection[] = [
   {
     title: "System",
     items: [
+      { title: "Insights & Alerts", href: "/insights", icon: BellRing, description: "Exceptions, shelf-life value and cycle times" },
+      { title: "Billing", href: "/billing", icon: Receipt, description: "Rate card and customer invoices" },
+      { title: "Bulk Import", href: "/import", icon: Upload, description: "CSV import with validated preview" },
       { title: "Reports", href: "/reports", icon: FileBarChart, description: "Scheduled and on-demand reports" },
       { title: "Activity Logs", href: "/activity", icon: History, description: "Audit trail of every transaction" },
       { title: "Warehouse Rules", href: "/rules", icon: SlidersVertical, description: "Allocation, replenishment, wave and alert rules" },
