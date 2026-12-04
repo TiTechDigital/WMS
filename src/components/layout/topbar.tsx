@@ -35,7 +35,7 @@ import {
 import { NAVIGATION } from "@/lib/navigation";
 import { CURRENT_USER, useWms } from "@/store/wms-store";
 import { NotificationsPanel } from "./notifications";
-import { formatTime } from "@/lib/format";
+import { formatTime, getDisplayTimeZone } from "@/lib/format";
 import { REFERENCE_NOW } from "@/lib/constants";
 
 function useCrumbs() {
@@ -117,9 +117,9 @@ export function Topbar({
 
         <div className="mx-1 hidden h-5 w-px bg-border sm:block" />
 
-        <div className="hidden items-center gap-1.5 rounded-md px-2 text-2xs text-muted-foreground xl:flex" title="Real-time sync with RF devices. All times in the app are shown in UTC.">
+        <div className="hidden items-center gap-1.5 rounded-md px-2 text-2xs text-muted-foreground xl:flex" title="Real-time sync with RF devices. All times in the app are shown in your chosen time zone (change it in Settings, My profile).">
           <Wifi className="size-3.5 text-success-text" />
-          <span>Synced {formatTime(REFERENCE_NOW.toISOString())} · times in UTC</span>
+          <span>Synced {formatTime(REFERENCE_NOW.toISOString())} · times in {getDisplayTimeZone()}</span>
         </div>
 
         <Button variant="ghost" size="icon" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" className="hidden sm:inline-flex">

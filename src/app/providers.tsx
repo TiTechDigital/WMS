@@ -5,6 +5,12 @@ import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { WmsStoreProvider } from "@/store/wms-store";
 import { AuthProvider } from "@/store/auth";
+import { TZ_STORAGE_KEY, setDisplayTimeZone } from "@/lib/format";
+
+// Applied before any page renders: pages only mount after sign-in, so this cannot cause a hydration mismatch.
+if (typeof window !== "undefined") {
+  try { setDisplayTimeZone(window.localStorage.getItem(TZ_STORAGE_KEY) ?? "UTC"); } catch { /* storage blocked: keep UTC */ }
+}
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (

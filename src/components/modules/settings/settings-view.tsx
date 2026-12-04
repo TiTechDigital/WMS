@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Avatar } from "@/components/ui/avatar";
+import { TIME_ZONES, TZ_STORAGE_KEY, getDisplayTimeZone } from "@/lib/format";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Field } from "@/components/shared/form-field";
@@ -280,7 +281,19 @@ export function SettingsView() {
                 <Field label="Language">
                   <Select value={profileDraft.language} onValueChange={(v) => setProfileDraft((p) => ({ ...p, language: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{["English (US)", "Español", "Português (BR)", "Français"].map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
+                    <SelectContent>{["English (US)"].map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Display time zone">
+                  <Select
+                    value={getDisplayTimeZone()}
+                    onValueChange={(v) => {
+                      window.localStorage.setItem(TZ_STORAGE_KEY, v);
+                      window.location.reload();
+                    }}
+                  >
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>{TIME_ZONES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                   </Select>
                 </Field>
               </div>

@@ -40,11 +40,12 @@ Next.js 15 (App Router) · TypeScript · Tailwind CSS · shadcn/ui-style compone
 | | `/planning`, `/labor`, `/rules` | Wave proposals, replenishment, slotting, backorder split; task assignment; editable allocation, wave, putaway and alert rules |
 | | `/shipping` | Cartonization, sample-rate shopping, labels (Code 128 on screen, ZPL download), packing slips, carrier manifests, BOL, void |
 | | `/dock`, `/quality`, `/kitting` | Door appointments with conflict checks and cross-dock matching; sampling inspections and damage reports that hold stock; kit builds that consume components |
+| | `/ledger` | Every on-hand change with its cause, filterable, plus a case/pallet/unit converter |
 | System | `/insights`, `/billing`, `/import` | Threshold alerts and shelf-life value; rate card and customer invoices; CSV product import with a checked preview |
 | Management | `/orders`, `/suppliers`, `/customers`, `/employees` | Order management with drawer and new-order entry; partner and workforce directories with detail drawers and add dialogs |
 | System | `/reports`, `/activity`, `/settings` | Reports that generate real CSVs from live data, plus scheduling; full audit log; organization, sites, roles, notifications, integrations and profile settings |
 
-Also: directed **putaway suggestions** in the inbound drawer (compatible location type, existing-SKU consolidation, same zone, tightest fit), **camera barcode scanning** in the pick console, **sign-in with roles**, and an installable **PWA** with an offline fallback.
+Also: **order changes** before picking (quantities, releasing reserved stock), a **display time zone** setting, directed **putaway suggestions** in the inbound drawer (compatible location type, existing-SKU consolidation, same zone, tightest fit), **camera barcode scanning** in the pick console, **sign-in with roles**, and an installable **PWA** with an offline fallback.
 
 Global features: site switcher (Atlanta, Dallas, Reno; all data is scoped per site), command palette (`⌘K`, also accepts scanner input), notifications panel, user menu, keyboard shortcuts (`?`, `[`, `g d`, `g i`, …), collapsible sidebar, and a responsive layout down to phone width.
 
@@ -121,8 +122,8 @@ Frontend-side:
 - **Hardware**: camera scanning relies on the browser's `BarcodeDetector` (Chrome and Android; not Safari or Firefox), where it falls back to a message and the keyboard-wedge path. No native RF-gun app, no direct printer integration (labels are downloadable ZPL files; "Print LPNs" only logs), and nothing for conveyors, sorters or AS/RS.
 - **Carriers and customs**: rates come from a built-in sample table, not live carrier quotes, and no carrier account is contacted. No customs filing or hazmat declarations beyond a surcharge.
 - **Billing**: invoices cover picks, units, cartons and freight. Storage billing and multi-tenant isolation need per-customer stock ownership (backend).
-- **Still missing**: movement-ledger view (the Activity Log is the audit trail), unit-of-measure conversions beyond the catalog fields, approval workflows beyond adjustments and counts, document management, a configurable workflow engine, labor standards and engineered time, and slotting optimisation beyond velocity-based suggestions.
-- **i18n**: English only; all times are UTC.
+- **Still missing**: a persisted ledger (the Stock Ledger shows this session's movements only), pallet-size data per product for unit conversion (the converter asks for cases per pallet), approval workflows beyond adjustments and counts, document management, a configurable workflow engine, labor standards and engineered time, and slotting optimisation beyond velocity-based suggestions.
+- **i18n**: English only (the profile language list shows only what exists). Dates can be shown in a chosen time zone (Settings, My profile); entry forms such as dock appointments still take UTC.
 - **Server-side paging**: tables page on the client.
 
 Needs the backend:

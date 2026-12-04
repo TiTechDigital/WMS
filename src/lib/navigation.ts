@@ -28,6 +28,7 @@ import {
   Package2,
   Receipt,
   Upload,
+  BookOpenText,
   BellRing,
   type LucideIcon,
 } from "lucide-react";
@@ -71,6 +72,7 @@ export const NAVIGATION: NavSection[] = [
       { title: "Pallets & Stock Status", href: "/lpns", icon: Layers, description: "License plates, holds and expiry" },
       { title: "Cycle Counts", href: "/cycle-counts", icon: ClipboardCheck, description: "Blind counts, variance review and accuracy" },
       { title: "Returns", href: "/returns", icon: Undo2, description: "RMAs, inspection and restock" },
+      { title: "Stock Ledger", href: "/ledger", icon: BookOpenText, description: "Every stock movement with its cause, plus unit converter" },
       { title: "Stock Adjustments", href: "/adjustments", icon: SlidersHorizontal, description: "Counts, write-offs and corrections", badgeKey: "pendingAdjustments" },
     ],
   },

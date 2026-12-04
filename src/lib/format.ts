@@ -13,26 +13,46 @@ export const formatPercent = (n: number, digits = 1) => `${n.toFixed(digits)}%`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
+export const TIME_ZONES = ["UTC", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "Europe/London", "Europe/Rome", "Asia/Tokyo"] as const;
+export const TZ_STORAGE_KEY = "wms.display.tz";
+let displayTz = "UTC";
+const fmtCache = new Map<string, Intl.DateTimeFormat>();
+
+/** All dates are shown in one zone chosen by the user (default UTC, which is also deterministic for SSR). */
+export function setDisplayTimeZone(tz: string) {
+  try { new Intl.DateTimeFormat("en-GB", { timeZone: tz }); displayTz = tz; } catch { displayTz = "UTC"; }
+}
+export const getDisplayTimeZone = () => displayTz;
+
+/** Calendar fields of an instant in the display zone. */
+function fields(iso: string) {
+  const d = new Date(iso);
+  if (displayTz === "UTC") return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), h: d.getUTCHours(), min: d.getUTCMinutes() };
+  let f = fmtCache.get(displayTz);
+  if (!f) { f = new Intl.DateTimeFormat("en-GB", { timeZone: displayTz, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23" }); fmtCache.set(displayTz, f); }
+  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, Number(x.value)]));
+  return { y: p.year, m: p.month - 1, d: p.day, h: p.hour % 24, min: p.minute };
+}
+
 /**
- * Deterministic (timezone-stable) date formatting — avoids SSR/CSR hydration drift.
  * Day-first with month name ("06 Nov 2026") so dates are unambiguous across US/EU sites.
- * All times are UTC; the top bar states this once for the whole app.
+ * Times are in the display time zone, UTC unless the user picked another in their profile.
  */
 export function formatDate(iso: string) {
-  const d = new Date(iso);
-  return `${pad(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  const f = fields(iso);
+  return `${pad(f.d)} ${MONTHS[f.m]} ${f.y}`;
 }
 export function formatShortDate(iso: string) {
-  const d = new Date(iso);
-  return `${pad(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]}`;
+  const f = fields(iso);
+  return `${pad(f.d)} ${MONTHS[f.m]}`;
 }
 export function formatDateTime(iso: string) {
-  const d = new Date(iso);
-  return `${formatShortDate(iso)}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  const f = fields(iso);
+  return `${pad(f.d)} ${MONTHS[f.m]}, ${pad(f.h)}:${pad(f.min)}`;
 }
 export function formatTime(iso: string) {
-  const d = new Date(iso);
-  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  const f = fields(iso);
+  return `${pad(f.h)}:${pad(f.min)}`;
 }
 export function formatRelative(iso: string, now: Date = REFERENCE_NOW) {
   const diff = now.getTime() - new Date(iso).getTime();

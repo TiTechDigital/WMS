@@ -14,6 +14,7 @@ import { REFERENCE_NOW, WAREHOUSES, type WarehouseId } from "@/lib/constants";
 import { stockStatus } from "@/data/warehouse";
 import type {
   DockAppointment,
+  LedgerEntry,
   Invoice,
   RateCard,
   Inspection,
@@ -53,6 +54,7 @@ import { trackingNumber } from "@/lib/domain/shipping";
 import { holdFor, judge, samplingPlan } from "@/lib/domain/quality";
 import { seedAppointments, validateAppointment, type CrossDockMatch } from "@/lib/domain/dock";
 import { DEFAULT_RATE_CARD, billableOrders, buildInvoice, validateRateCard } from "@/lib/domain/billing";
+import { diffInventory, toEntries } from "@/lib/domain/ledger";
 import { planBuild, seedKits } from "@/lib/domain/kitting";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
 import { allocateOrder, applyReservations, consumeReservations } from "@/lib/domain/allocation";
@@ -115,6 +117,7 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   setInvoiceStatus: "billing.manage",
   setRateCard: "billing.manage",
   importProducts: "catalog.edit",
+  modifyOrderLines: "order.release",
 };
 
 /**
@@ -167,6 +170,7 @@ function useStoreValue() {
   const [appointments, setAppointments] = React.useState<DockAppointment[]>(() =>
     seedAppointments(seed.inbound, Object.fromEntries(WAREHOUSES.map((w) => [w.id, seed.locations.filter((l) => l.warehouseId === w.id && l.type === "dock").map((l) => l.code)])))
   );
+  const [ledger, setLedger] = React.useState<LedgerEntry[]>([]);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
   const [rateCard, setRateCardState] = React.useState<RateCard>(DEFAULT_RATE_CARD);
   const [inspections, setInspections] = React.useState<Inspection[]>([]);
@@ -916,6 +920,39 @@ function useStoreValue() {
     [products, seed.suppliers, log]
   );
 
+  /* Stock ledger: every change to on-hand, whatever caused it, is recorded with the action that was logged with it. */
+  const prevInventory = React.useRef(inventory);
+  const ledgerSeq = React.useRef(1);
+  const latestActivity = React.useRef(activity);
+  latestActivity.current = activity;
+  React.useEffect(() => {
+    const changes = diffInventory(prevInventory.current, inventory);
+    prevInventory.current = inventory;
+    if (!changes.length) return;
+    const ev = latestActivity.current[0];
+    const entries = toEntries(changes, { timestamp: nowIso(), reason: ev?.action ?? "Stock change", ref: ev?.entity ?? "", actor: ev?.actor ?? CURRENT_USER.name }, ledgerSeq.current);
+    ledgerSeq.current += changes.length;
+    setLedger((prev) => [...entries.reverse(), ...prev].slice(0, 5000));
+  }, [inventory]);
+
+  /** Change quantities on an order that has not started picking. Reserved stock is released and the order is re-allocated on release. */
+  const modifyOrderLines = React.useCallback(
+    (id: string, quantities: number[]): string | null => {
+      const o = orders.find((x) => x.id === id);
+      if (!o) return "Unknown order.";
+      if (!["new", "allocated", "on_hold"].includes(o.status)) return "Orders can only be changed before picking starts. Cancel it instead.";
+      if (quantities.length !== o.lines.length || quantities.some((q) => !Number.isInteger(q) || q < 0)) return "Quantities must be whole numbers of zero or more.";
+      const lines = o.lines.map((l, i) => ({ ...l, quantity: quantities[i], lot: undefined })).filter((l) => l.quantity > 0);
+      if (!lines.length) return "An order needs at least one line. Cancel it instead.";
+      if (o.reservations?.length) setInventory((prev) => applyReservations(prev, o.reservations!, -1));
+      setPickTasks((prev) => prev.filter((t) => t.orderId !== id));
+      setOrders((prev) => prev.map((x) => (x.id === id ? { ...x, lines, status: "new", reservations: undefined, backorder: undefined } : x)));
+      log({ module: "Outbound", action: "Order modified", entity: id, details: `${lines.length} line(s), ${lines.reduce((t, l) => t + l.quantity, 0)} units; reservations released, re-allocate to continue`, severity: "warning" });
+      return null;
+    },
+    [orders, log]
+  );
+
   const setRules = React.useCallback(
     (next: WmsRules): string[] => {
       const errs = validateRules(next);
@@ -985,6 +1022,7 @@ function useStoreValue() {
     notifications,
     rules,
     kits,
+    ledger,
     invoices,
     rateCard,
     ...scoped,
@@ -1037,6 +1075,7 @@ function useStoreValue() {
       setInvoiceStatus,
       setRateCard,
       importProducts,
+      modifyOrderLines,
       setEmployeeStatus,
       upsertEmployee,
       markNotificationRead,

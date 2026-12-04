@@ -16,6 +16,7 @@ import { formatCurrency, formatDate, formatDateTime, formatNumber, formatRelativ
 import { ORDER_STAGES, type Priority } from "@/types";
 import { ORDER_NEXT_ACTION, orderTotals } from "./order-shared";
 import { cn } from "@/lib/utils";
+import { OrderEditor } from "./order-editor";
 import { useConfirm } from "@/components/shared/confirm-dialog";
 
 export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenChange: (v: boolean) => void }) {
@@ -151,6 +152,7 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                     </table>
                   </div>
                 </div>
+                <OrderEditor order={o} />
               </SheetBody>
               <SheetFooter className="justify-between">
                 <div className="flex gap-1">

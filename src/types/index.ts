@@ -590,3 +590,20 @@ export interface Invoice {
   status: "issued" | "paid" | "void";
   createdAt: ISODate;
 }
+
+/* ───────────────────────────── Stock ledger ───────────────────────────── */
+
+export interface LedgerEntry {
+  id: ID;
+  timestamp: ISODate;
+  warehouseId: WarehouseId;
+  inventoryId: ID;
+  sku: string;
+  lot: string;
+  locationCode: string;
+  delta: number;
+  balance: number;
+  reason: string; // activity action that caused the change
+  ref: string; // entity of that activity (order, ASN, count…)
+  actor: string;
+}
