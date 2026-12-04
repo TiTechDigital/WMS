@@ -507,3 +507,27 @@ export interface DailyMetric {
   accuracy: number;
   utilization: number;
 }
+
+/* ───────────────────────────── Shipping ───────────────────────────── */
+
+export interface ShipmentCarton {
+  seq: number;
+  cartonCode: string;
+  weightKg: number;
+  tracking: string;
+  items: { productId: string; sku: string; productName: string; quantity: number }[];
+}
+
+export interface Shipment {
+  id: ID; // SHP-xxxxx
+  orderId: ID;
+  warehouseId: WarehouseId;
+  carrier: string;
+  service: string;
+  cartons: ShipmentCarton[];
+  cost: number;
+  transitDays: number;
+  createdAt: ISODate;
+  createdBy: string;
+  status: "labelled" | "voided";
+}

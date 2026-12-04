@@ -22,6 +22,7 @@ import {
   Gauge,
   SlidersVertical,
   Undo2,
+  PackageCheck,
   type LucideIcon,
 } from "lucide-react";
 
@@ -55,6 +56,7 @@ export const NAVIGATION: NavSection[] = [
       { title: "Inbound Operations", href: "/inbound", icon: PackageOpen, description: "ASNs, receiving and putaway", badgeKey: "inboundToday" },
       { title: "Outbound Operations", href: "/outbound", icon: Truck, description: "Fulfilment pipeline and shipping" },
       { title: "Picking & Packing", href: "/picking", icon: ScanLine, description: "Operator task execution", badgeKey: "activePicks" },
+      { title: "Shipping", href: "/shipping", icon: PackageCheck, description: "Cartonization, rate shopping, labels and manifests" },
       { title: "Planning", href: "/planning", icon: CalendarRange, description: "Waves, replenishment, slotting, backorders" },
       { title: "Stock Transfers", href: "/transfers", icon: ArrowLeftRight, description: "Moves, replenishment and rebalancing" },
       { title: "Pallets & Stock Status", href: "/lpns", icon: Layers, description: "License plates, holds and expiry" },

@@ -13,6 +13,8 @@ import { getSeed } from "@/data";
 import { REFERENCE_NOW, WAREHOUSES, type WarehouseId } from "@/lib/constants";
 import { stockStatus } from "@/data/warehouse";
 import type {
+  Shipment,
+  ShipmentCarton,
   ActivityEvent,
   AppNotification,
   Customer,
@@ -41,6 +43,7 @@ import { CURRENT_USER } from "@/lib/session";
 import { can, requiredRole, type Permission } from "@/lib/domain/permissions";
 import { toast } from "sonner";
 import { countSummary, isCountComplete, lineValueImpact, lineVariance } from "@/lib/domain/cycle-count";
+import { trackingNumber } from "@/lib/domain/shipping";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
 import { allocateOrder, applyReservations, consumeReservations } from "@/lib/domain/allocation";
 import { canMoveLpn, lpnsForReceipt, mergeLpns as mergeLpnList, nextLpnNumber, reconcileLpns, splitLpn as splitLpnLine } from "@/lib/domain/lpn";
@@ -90,6 +93,8 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   mergeLpns: "lpn.manage",
   setRules: "rules.edit",
   createBackorderOrder: "plan.release",
+  createShipment: "ship.label",
+  voidShipment: "ship.label",
 };
 
 /**
@@ -138,6 +143,7 @@ function useStoreValue() {
   const [adjustments, setAdjustments] = React.useState<StockAdjustment[]>(seed.adjustments);
   const [cycleCounts, setCycleCounts] = React.useState<CycleCount[]>(seed.cycleCounts);
   const [returns, setReturns] = React.useState<ReturnOrder[]>(seed.returns);
+  const [shipments, setShipments] = React.useState<Shipment[]>([]);
   const [lpns, setLpns] = React.useState<Lpn[]>(seed.lpns);
   const [rules, setRulesState] = React.useState<WmsRules>(DEFAULT_RULES);
   const [activity, setActivity] = React.useState<ActivityEvent[]>(seed.activity);
@@ -714,6 +720,37 @@ function useStoreValue() {
     [orders, log]
   );
 
+  /** Buy labels for an order: one tracking number per carton. Refuses if the order already has a live shipment. */
+  const createShipment = React.useCallback(
+    (orderId: string, rate: { carrier: string; service: string; cost: number; days: number }, cartons: { cartonCode: string; weightKg: number; items: ShipmentCarton["items"] }[]): Shipment | null => {
+      const o = orders.find((x) => x.id === orderId);
+      if (!o || !cartons.length || shipments.some((s) => s.orderId === orderId && s.status === "labelled")) return null;
+      const base = shipments.length + 1;
+      const sh: Shipment = {
+        id: `SHP-${String(10000 + base)}`, orderId, warehouseId: o.warehouseId, carrier: rate.carrier, service: rate.service, cost: rate.cost, transitDays: rate.days,
+        cartons: cartons.map((c, i) => ({ seq: i + 1, cartonCode: c.cartonCode, weightKg: c.weightKg, items: c.items, tracking: trackingNumber(rate.carrier, base * 100 + i + 1) })),
+        createdAt: nowIso(), createdBy: CURRENT_USER.name, status: "labelled",
+      };
+      setShipments((prev) => [sh, ...prev]);
+      setOrders((prev) => prev.map((x) => (x.id === orderId ? { ...x, carrier: rate.carrier, service: rate.service, trackingNumber: sh.cartons[0].tracking, cartons: sh.cartons.length, weightKg: Math.round(sh.cartons.reduce((t, c) => t + c.weightKg, 0) * 100) / 100 } : x)));
+      log({ module: "Outbound", action: "Shipping labels created", entity: sh.id, details: `${orderId} · ${rate.carrier} ${rate.service} · ${sh.cartons.length} carton(s) · $${rate.cost.toFixed(2)}`, severity: "info" });
+      return sh;
+    },
+    [orders, shipments, log]
+  );
+  const voidShipment = React.useCallback(
+    (id: string): boolean => {
+      const sh = shipments.find((s) => s.id === id);
+      const o = sh && orders.find((x) => x.id === sh.orderId);
+      if (!sh || sh.status !== "labelled" || !o || o.status === "shipped" || o.status === "delivered") return false;
+      setShipments((prev) => prev.map((s) => (s.id === id ? { ...s, status: "voided" } : s)));
+      setOrders((prev) => prev.map((x) => (x.id === sh.orderId ? { ...x, trackingNumber: undefined } : x)));
+      log({ module: "Outbound", action: "Shipping labels voided", entity: id, details: `${sh.orderId} · ${sh.carrier} ${sh.service}`, severity: "warning" });
+      return true;
+    },
+    [shipments, orders, log]
+  );
+
   const setRules = React.useCallback(
     (next: WmsRules): string[] => {
       const errs = validateRules(next);
@@ -761,18 +798,19 @@ function useStoreValue() {
       lpns: w(lpns),
       cycleCounts: w(cycleCounts),
       returns: w(returns),
+      shipments: w(shipments),
       activity: w(activity),
       employees: w(employees),
       zones: seed.zones.filter((z) => z.warehouseId === warehouseId),
       metrics: seed.metrics[warehouseId],
     };
-  }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, lpns, cycleCounts, returns, activity, employees, seed]);
+  }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, lpns, cycleCounts, returns, shipments, activity, employees, seed]);
 
   return {
     warehouse,
     warehouseId,
     setWarehouseId,
-    all: { products, suppliers, customers, employees, locations, inventory, inbound, orders, pickTasks, transfers, adjustments, cycleCounts, returns, lpns, activity, metrics: seed.metrics },
+    all: { products, suppliers, customers, employees, locations, inventory, inbound, orders, pickTasks, transfers, adjustments, cycleCounts, returns, shipments, lpns, activity, metrics: seed.metrics },
     products,
     suppliers,
     customers,
@@ -816,6 +854,8 @@ function useStoreValue() {
       mergeLpns,
       setRules,
       createBackorderOrder,
+      createShipment,
+      voidShipment,
       setEmployeeStatus,
       upsertEmployee,
       markNotificationRead,

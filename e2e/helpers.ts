@@ -31,6 +31,6 @@ export function watchErrors(page: Page) {
 
 export const ROUTES = [
   "/dashboard", "/analytics", "/inventory", "/products", "/locations", "/inbound", "/outbound", "/picking",
-  "/transfers", "/planning", "/labor", "/rules", "/lpns", "/cycle-counts", "/returns", "/adjustments", "/orders", "/suppliers", "/customers", "/employees",
+  "/transfers", "/planning", "/shipping", "/labor", "/rules", "/lpns", "/cycle-counts", "/returns", "/adjustments", "/orders", "/suppliers", "/customers", "/employees",
   "/reports", "/activity", "/settings",
 ];
