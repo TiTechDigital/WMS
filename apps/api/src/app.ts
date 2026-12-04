@@ -11,6 +11,8 @@ import { orderRoutes } from "./routes/orders.js";
 import { moveRoutes } from "./routes/moves.js";
 import { adjustmentRoutes } from "./routes/adjustments.js";
 import { returnRoutes } from "./routes/returns.js";
+import { transferOrderRoutes } from "./routes/transfer-orders.js";
+import { rmaRoutes } from "./routes/rma.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
@@ -50,6 +52,8 @@ export function buildApp(db: Db, opts: { logger?: boolean } = {}): FastifyInstan
     moveRoutes(scope, db);
     adjustmentRoutes(scope, db);
     returnRoutes(scope, db);
+    transferOrderRoutes(scope, db);
+    rmaRoutes(scope, db);
   });
   return app;
 }

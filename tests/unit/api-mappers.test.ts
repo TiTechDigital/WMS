@@ -34,3 +34,25 @@ describe("order and inbound mappers", () => {
     expect(i.lines[0]).toMatchObject({ expected: 10, received: 9, damaged: 0 });
   });
 });
+
+import { packReason, shortRef, toAdjustment, toReturn, toTransfer, unpackReason } from "@/lib/api-mappers";
+describe("transfer, adjustment and return mappers", () => {
+  it("keeps reason and note in one text and takes them apart again", () => {
+    expect(unpackReason(packReason("Damaged goods", "forklift"))).toEqual({ reason: "Damaged goods", note: "forklift" });
+    expect(unpackReason(packReason("Shrinkage"))).toEqual({ reason: "Shrinkage", note: undefined });
+    expect(unpackReason("something else")).toEqual({ reason: "Data correction", note: "something else" });
+    expect(shortRef("ADJ", "a1b2c3d4-0000-0000-0000-000000000000")).toBe("ADJ-A1B2C3D4");
+  });
+  it("maps an adjustment to before/after with value impact; a count uses the counted quantity", () => {
+    const a = toAdjustment({ id: "a1b2c3d4-x", kind: "adjustment", delta: -3, systemQty: 10, reason: "Shrinkage — lost", status: "pending", sku: "S", name: "n", productId: "p", locationCode: "A", requestedBy: "Ann", unitCost: 2.5, createdAt: NOW }, "WH-ATL");
+    expect(a).toMatchObject({ before: 10, after: 7, reason: "Shrinkage", note: "lost", valueImpact: -7.5, requestedBy: "Ann", status: "pending" });
+    expect(toAdjustment({ id: "z", kind: "count", countedQty: 8, systemQty: 10, reason: "Cycle count", status: "approved", decidedBy: "Bob", createdAt: NOW }, "WH-ATL")).toMatchObject({ after: 8, approvedBy: "Bob", reason: "Cycle count" });
+  });
+  it("maps transfers and returns, tolerating unknown statuses", () => {
+    expect(toTransfer({ number: "TR-1", type: "replenishment", status: "in_transit", fromCode: "A", toCode: "B", lines: [{ productId: "p", sku: "S", name: "n", quantity: 2 }], createdAt: NOW }, "WH-ATL")).toMatchObject({ id: "TR-1", type: "replenishment", status: "in_transit", fromLocation: "A", toLocation: "B" });
+    expect(toTransfer({ number: "TR-2", status: "??", createdAt: NOW }, "WH-ATL").status).toBe("requested");
+    const r = toReturn({ number: "RMA-1", orderNumber: "SO-1", customer: "C", status: "closed", closedAt: NOW, createdAt: NOW, lines: [{ productId: "p", quantity: 4, unitPrice: 9, receivedQty: 3, disposition: "restock" }] }, "WH-ATL");
+    expect(r).toMatchObject({ id: "RMA-1", orderId: "SO-1", status: "closed" });
+    expect(r.lines[0]).toMatchObject({ receivedQty: 3, disposition: "restock" });
+  });
+});

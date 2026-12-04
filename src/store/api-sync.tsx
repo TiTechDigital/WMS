@@ -3,7 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { api, apiSession, API_MODE } from "@/lib/api-session";
-import { toInbound, toInventory, toLocation, toOrder, toProduct } from "@/lib/api-mappers";
+import { toAdjustment, toInbound, toInventory, toLocation, toOrder, toProduct, toReturn, toTransfer, shortRef } from "@/lib/api-mappers";
 import { useAuth } from "@/store/auth";
 import { useWms } from "@/store/wms-store";
 import type { LedgerEntry, WarehouseId } from "@/types";
@@ -21,11 +21,11 @@ export function ApiSync() {
     const products = rawProducts.map((r) => toProduct(r, now));
     const byId = new Map(products.map((p) => [p.id, p]));
     apiSession.siteIds.clear();
-    const inventory = [], locations = [], ledger: LedgerEntry[] = [], orders = [], inbound = [];
-    apiSession.orderIds.clear(); apiSession.inboundIds.clear(); apiSession.inboundLineIds.clear(); apiSession.inboundReceived.clear(); apiSession.locationIds.clear();
+    const inventory = [], locations = [], ledger: LedgerEntry[] = [], orders = [], inbound = [], transfers = [], adjustments = [], returns = [];
+    apiSession.orderIds.clear(); apiSession.inboundIds.clear(); apiSession.inboundLineIds.clear(); apiSession.inboundReceived.clear(); apiSession.transferIds.clear(); apiSession.adjustmentIds.clear(); apiSession.returnIds.clear(); apiSession.locationIds.clear();
     for (const s of sites) {
       apiSession.siteIds.set(s.code, s.id);
-      const [inv, loc, led, ord, inb] = await Promise.all([api.inventory(s.id), api.siteLocations(s.id), api.ledger(s.id, 200), api.orders(s.id), api.inbound(s.id)]);
+      const [inv, loc, led, ord, inb, trf, adj, rma] = await Promise.all([api.inventory(s.id), api.siteLocations(s.id), api.ledger(s.id, 200), api.orders(s.id), api.inbound(s.id), api.transferOrders(s.id), api.adjustments(s.id), api.rmas(s.id)]);
       const wid = s.code as WarehouseId;
       const onHand = new Map<string, number>();
       for (const r of inv.inventory) onHand.set(String(r.locationId), (onHand.get(String(r.locationId)) ?? 0) + Number(r.total));
@@ -38,10 +38,13 @@ export function ApiSync() {
         for (const l of r.lines as Record<string, unknown>[]) { apiSession.inboundLineIds.set(`${String(r.number)}|${String(l.sku)}`, String(l.id)); apiSession.inboundReceived.set(`${String(r.number)}|${String(l.sku)}`, Number(l.received)); }
         inbound.push(toInbound(r, wid, now));
       }
+      for (const r of trf.transfers) { apiSession.transferIds.set(String(r.number), String(r.id)); transfers.push(toTransfer(r, wid)); }
+      for (const r of adj.adjustments) { const a = toAdjustment(r, wid); apiSession.adjustmentIds.set(a.id, String(r.id)); adjustments.push(a); }
+      for (const r of rma.returns) { apiSession.returnIds.set(String(r.number), String(r.id)); returns.push(toReturn(r, wid)); }
       const codeOf = new Map(inv.inventory.map((r) => [String(r.id), String(r.locationCode)]));
       ledger.push(...led.entries.map((e): LedgerEntry => ({ id: String(e.id), timestamp: new Date(String(e.createdAt)).toISOString(), warehouseId: wid, inventoryId: String(e.inventoryId), sku: String(e.sku), lot: String(e.lot ?? ""), locationCode: codeOf.get(String(e.inventoryId)) ?? "", delta: Number(e.delta), balance: Number(e.balance), reason: String(e.reason), ref: String(e.ref ?? ""), actor: "" })));
     }
-    hydrate({ products, locations, inventory, ledger, orders, inbound });
+    hydrate({ products, locations, inventory, ledger, orders, inbound, transfers, adjustments, returns });
     if (sites.length && !sites.some((s) => s.code === wh.current)) setWarehouseId(sites[0].code as WarehouseId);
   }, [hydrate, setWarehouseId]);
 

@@ -99,6 +99,11 @@ Tabelle: tenant, sito, utente, ruolo, prodotto, ubicazione, giacenza, **moviment
 - **Passo 6, ordini e ricezioni collegati**: in modalità API gli ordini arrivano dal server e il pulsante di avanzamento esegue allocazione, picking e spedizione sul server (annullo incluso); creare un ordine o un ASN passa dal server; la conferma di un ASN registra a stock solo la differenza non ancora ricevuta, quindi ripetere il click è sicuro. Verificato dal browser contro il backend: ordine allocato, prelevato e spedito (ledger −5, stock sceso), ASN ricevuto parzialmente (18 su 20, una sola riga nel ledger anche con click ripetuti).
   - L'orologio dell'app in modalità API è quello reale (nella demo resta fissato).
   - Limiti: il server ha meno stati dei flussi a schermo (un ordine prelevato appare «pronto alla spedizione»; arrivato / controllo qualità / sistemazione restano solo a schermo fino al completamento); indirizzi, corriere, priorità e canale non sono ancora nel modello del server; picking per task e packing a cartoni restano da collegare.
-- **Prossimo**: collegare per modulo (trasferimenti, rettifiche, resi, picking, spedizioni) aggiungendo i mappatori e aggiungendo ogni azione a `CONNECTED_ACTIONS`; poi tempo reale e offline (passo 7).
+- **Passo 6, trasferimenti, rettifiche e resi collegati** (migrazione `005_transfers_rma.sql`). Verificato dal browser contro il backend:
+  - **Rettifica** creata da un operatore e approvata da un manager dalla pagina: stock −2 nel ledger, audit scritto. Il pulsante «registra subito» in modalità API crea comunque la richiesta, perché il server impone una seconda persona.
+  - **Trasferimento** richiesto, avviato e completato: due movimenti nel ledger (scadenza più vicina prima, merce bloccata o riservata esclusa); se manca merce non cambia nulla.
+  - **Reso** (RMA) richiesto, autorizzato e ricevuto: le unità rimesse a scaffale rientrano a stock, quelle scartate o in quarantena no.
+  - Limiti: trasferimenti tra magazzini non supportati dal server; gli inventari ciclici e i compiti di picking restano da collegare; la ubicazione delle unità rese è dedotta (dove il prodotto già si trova).
+- **Prossimo**: collegare per modulo (inventari ciclici, picking, spedizioni e il resto) aggiungendo i mappatori e aggiungendo ogni azione a `CONNECTED_ACTIONS`; poi tempo reale e offline (passo 7).
 
 Eseguire: `cd apps/api && npm test` (serve Postgres, `TEST_DATABASE_URL`).

@@ -66,3 +66,49 @@ export function toInbound(r: Row, warehouseId: WarehouseId, now: string): Inboun
     lines: lines.map((l) => ({ productId: str(l.productId), sku: str(l.sku), productName: str(l.name), expected: num(l.expected), received: num(l.received), damaged: 0 })),
   };
 }
+
+import type { AdjustmentReason, ReturnOrder, ReturnReason, StockAdjustment, StockTransfer } from "@/types";
+
+const ADJUSTMENT_REASONS: AdjustmentReason[] = ["Cycle count", "Damaged goods", "Expired", "Found stock", "Shrinkage", "Data correction", "Return to stock"];
+/** Server keeps one text: "<reason>" or "<reason> — <note>". */
+export const packReason = (reason: string, note?: string) => (note?.trim() ? `${reason} — ${note.trim()}` : reason);
+export const unpackReason = (text: string): { reason: AdjustmentReason; note?: string } => {
+  const [head, ...rest] = text.split(" — ");
+  const reason = ADJUSTMENT_REASONS.find((r) => r === head) ?? "Data correction";
+  return { reason, note: reason === head ? rest.join(" — ") || undefined : text };
+};
+/** Screens show a short reference; the server id stays in `apiSession`. */
+export const shortRef = (prefix: string, id: string) => `${prefix}-${id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+
+export function toTransfer(r: Row, warehouseId: WarehouseId): StockTransfer {
+  const lines = (Array.isArray(r.lines) ? r.lines : []) as Row[];
+  return {
+    id: str(r.number), warehouseId, type: str(r.type) === "replenishment" ? "replenishment" : "internal", fromLocation: str(r.fromCode), toLocation: str(r.toCode),
+    lines: lines.map((l) => ({ productId: str(l.productId), sku: str(l.sku), productName: str(l.name), quantity: num(l.quantity) })),
+    status: (["requested", "in_transit", "completed", "cancelled"].includes(str(r.status)) ? str(r.status) : "requested") as StockTransfer["status"],
+    requestedBy: str(r.requestedBy), assignedTo: str(r.assignedTo) || undefined, createdAt: new Date(str(r.createdAt)).toISOString(),
+    completedAt: r.completedAt ? new Date(str(r.completedAt)).toISOString() : undefined, reason: str(r.reason),
+  };
+}
+
+export function toAdjustment(r: Row, warehouseId: WarehouseId): StockAdjustment {
+  const before = num(r.systemQty);
+  const after = r.kind === "count" ? num(r.countedQty) : before + num(r.delta);
+  const { reason, note } = unpackReason(str(r.reason));
+  return {
+    id: shortRef("ADJ", str(r.id)), warehouseId, productId: str(r.productId), sku: str(r.sku), productName: str(r.name), locationCode: str(r.locationCode), before, after,
+    reason: r.kind === "count" ? "Cycle count" : reason, note, requestedBy: str(r.requestedBy), approvedBy: str(r.decidedBy) || undefined,
+    createdAt: new Date(str(r.createdAt)).toISOString(), status: (["pending", "approved", "rejected"].includes(str(r.status)) ? str(r.status) : "pending") as StockAdjustment["status"],
+    valueImpact: Math.round((after - before) * num(r.unitCost) * 100) / 100,
+  };
+}
+
+export function toReturn(r: Row, warehouseId: WarehouseId): ReturnOrder {
+  const lines = (Array.isArray(r.lines) ? r.lines : []) as Row[];
+  return {
+    id: str(r.number), warehouseId, orderId: str(r.orderNumber), customerName: str(r.customer), reason: str(r.reason, "Defective") as ReturnReason,
+    status: (["requested", "authorized", "rejected", "closed"].includes(str(r.status)) ? str(r.status) : "requested") as ReturnOrder["status"],
+    lines: lines.map((l) => ({ productId: str(l.productId), sku: str(l.sku), productName: str(l.name), quantity: num(l.quantity), unitPrice: num(l.unitPrice), receivedQty: num(l.receivedQty), disposition: (str(l.disposition) || undefined) as ReturnOrder["lines"][number]["disposition"] })),
+    createdAt: new Date(str(r.createdAt)).toISOString(), closedAt: r.closedAt ? new Date(str(r.closedAt)).toISOString() : undefined, receivedAt: r.closedAt ? new Date(str(r.closedAt)).toISOString() : undefined,
+  };
+}

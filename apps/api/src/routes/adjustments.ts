@@ -19,8 +19,10 @@ export function adjustmentRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const { rows } = await db.query(
-      `SELECT a.id, a.kind, a.delta, a.counted_qty AS "countedQty", a.system_qty AS "systemQty", a.reason, a.status, p.sku, a.created_at AS "createdAt"
-         FROM adjustments a JOIN inventory i ON i.id = a.inventory_id JOIN products p ON p.id = i.product_id
+      `SELECT a.id, a.kind, a.delta, a.counted_qty AS "countedQty", a.system_qty AS "systemQty", a.reason, a.status, p.sku, p.name, p.id AS "productId", p.unit_cost AS "unitCost",
+              l.code AS "locationCode", ru.name AS "requestedBy", du.name AS "decidedBy", a.created_at AS "createdAt"
+         FROM adjustments a JOIN inventory i ON i.id = a.inventory_id JOIN products p ON p.id = i.product_id JOIN locations l ON l.id = i.location_id
+         JOIN users ru ON ru.id = a.requested_by LEFT JOIN users du ON du.id = a.decided_by
         WHERE a.tenant_id = $1 AND a.site_id = $2 ORDER BY a.created_at DESC LIMIT 200`, [u.tenantId, siteId]);
     return { adjustments: rows };
   });

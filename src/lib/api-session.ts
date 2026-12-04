@@ -13,6 +13,9 @@ export const apiSession = {
   inboundLineIds: new Map<string, string>(),
   /** units the server has already booked in per ASN line, so a repeated confirmation only sends the difference. */
   inboundReceived: new Map<string, number>(),
+  transferIds: new Map<string, string>(),
+  adjustmentIds: new Map<string, string>(),
+  returnIds: new Map<string, string>(),
   /** Where received stock goes per site: a location the product already sits in, else the first staging/dock/any location. */
   locationIds: new Map<string, { id: string; code: string; type: string }[]>(),
   /** Reload server state into the store; registered by ApiSync. */
@@ -21,7 +24,7 @@ export const apiSession = {
 export { API_MODE };
 
 /** Actions already wired to the server. In API mode every other mutating action is refused rather than silently changing local-only data. */
-export const CONNECTED_ACTIONS = new Set<string>(["setInventoryHold", "advanceOrder", "setOrderStatus", "createOrder", "createInbound", "advanceInbound", "updateInboundLine"]);
+export const CONNECTED_ACTIONS = new Set<string>(["setInventoryHold", "advanceOrder", "setOrderStatus", "createOrder", "createInbound", "advanceInbound", "updateInboundLine", "createTransfer", "setTransferStatus", "createAdjustment", "reviewAdjustment", "createReturn", "reviewReturn", "receiveReturn"]);
 
 /** Run a server call from a store action: refresh on success, toast the server's reason on failure. */
 export async function runServer(label: string, call: () => Promise<unknown>): Promise<boolean> {

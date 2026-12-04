@@ -59,6 +59,7 @@ import { DEFAULT_RATE_CARD, billableOrders, buildInvoice, validateRateCard } fro
 import { safeFileName, validateDocument } from "@/lib/domain/documents";
 import { diffInventory, toEntries } from "@/lib/domain/ledger";
 import { API_MODE, api, apiSession, CONNECTED_ACTIONS, runServer } from "@/lib/api-session";
+import { packReason } from "@/lib/api-mappers";
 import { planBuild, seedKits } from "@/lib/domain/kitting";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
 import { allocateOrder, applyReservations, consumeReservations } from "@/lib/domain/allocation";
@@ -557,6 +558,14 @@ function useStoreValue() {
   /* ───────── Transfers ───────── */
   const createTransfer = React.useCallback(
     (t: StockTransfer) => {
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(t.warehouseId), places = apiSession.locationIds.get(t.warehouseId) ?? [];
+        const from = places.find((x) => x.code === t.fromLocation), to = places.find((x) => x.code === t.toLocation);
+        if (t.type === "inter-warehouse") { toast.error("Not supported yet", { description: "Transfers between warehouses are not available on the server yet." }); return; }
+        if (!sid || !from || !to) { toast.error("Unknown location", { description: "Choose locations that exist at this site." }); return; }
+        void runServer(`Transfer ${t.id} requested`, () => api.createTransferOrder(sid, { number: t.id, type: t.type, fromLocationId: from.id, toLocationId: to.id, reason: t.reason, lines: t.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })) }));
+        return;
+      }
       setTransfers((prev) => [t, ...prev]);
       log({ module: "Transfers", action: "Transfer requested", entity: t.id, details: `${t.lines[0]?.sku} · ${t.fromLocation} → ${t.toLocation}`, severity: "info" });
     },
@@ -566,6 +575,12 @@ function useStoreValue() {
     (id: string, status: StockTransfer["status"]) => {
       const t = transfers.find((x) => x.id === id);
       if (!t) return;
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(t.warehouseId), tid = apiSession.transferIds.get(id);
+        if (!sid || !tid || status === "draft" || status === "requested") return;
+        void runServer(`${id} ${status.replace("_", " ")}`, () => api.transferStatus(sid, tid, status));
+        return;
+      }
       setTransfers((prev) => prev.map((x) => (x.id === id ? { ...x, status, completedAt: status === "completed" ? nowIso() : x.completedAt, assignedTo: x.assignedTo ?? (status === "in_transit" ? CURRENT_USER.name : undefined) } : x)));
       if (status === "completed") {
         t.lines.forEach((l) => {
@@ -581,6 +596,14 @@ function useStoreValue() {
   /* ───────── Adjustments ───────── */
   const createAdjustment = React.useCallback(
     (a: StockAdjustment, requestPostNow = false) => {
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(a.warehouseId);
+        const rec = inventory.find((r) => r.warehouseId === a.warehouseId && r.productId === a.productId && r.locationCode === a.locationCode);
+        if (!sid || !rec) { toast.error("No stock record", { description: "That product has no stock at that location." }); return; }
+        if (a.after === a.before) { toast.error("Nothing to adjust"); return; }
+        void runServer(requestPostNow ? "Submitted: a second approver must post it" : "Adjustment submitted", () => api.requestAdjustment(sid, { inventoryId: rec.id, delta: a.after - a.before, reason: packReason(a.reason, a.note) }));
+        return;
+      }
       // Posting immediately skips the approval step, so it needs the approver permission.
       const postNow = requestPostNow && can(CURRENT_USER.role, "adjustment.approve");
       const rec = postNow ? { ...a, status: "approved" as const, approvedBy: CURRENT_USER.name } : a;
@@ -588,7 +611,7 @@ function useStoreValue() {
       if (postNow) applyStockDelta(a.warehouseId, a.productId, a.after - a.before, a.locationCode);
       log({ module: "Adjustments", action: postNow ? "Adjustment posted" : "Adjustment submitted", entity: a.id, details: `${a.sku} ${a.after - a.before >= 0 ? "+" : ""}${a.after - a.before} · ${a.reason}`, severity: postNow ? "success" : "info" });
     },
-    [log, applyStockDelta]
+    [log, applyStockDelta, inventory]
   );
   const reviewAdjustment = React.useCallback(
     (id: string, decision: "approved" | "rejected") => {
@@ -598,6 +621,12 @@ function useStoreValue() {
       if (decision === "approved" && a.requestedBy === CURRENT_USER.name) {
         toast.error("Needs a second person", { description: `${id} was requested by you. Another approver must post it.` });
         return "Requested by you: a second person must approve it.";
+      }
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(a.warehouseId), aid = apiSession.adjustmentIds.get(id);
+        if (!sid || !aid) return "Unknown adjustment.";
+        void runServer(decision === "approved" ? `${id} posted` : `${id} rejected`, () => api.decideAdjustment(sid, aid, decision === "approved"));
+        return null;
       }
       setAdjustments((prev) => prev.map((x) => (x.id === id ? { ...x, status: decision, approvedBy: decision === "approved" ? CURRENT_USER.name : undefined } : x)));
       if (decision === "approved") applyStockDelta(a.warehouseId, a.productId, a.after - a.before, a.locationCode);
@@ -705,6 +734,12 @@ function useStoreValue() {
   /* ───────── Returns ───────── */
   const createReturn = React.useCallback(
     (r: ReturnOrder) => {
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(r.warehouseId);
+        if (!sid) return;
+        void runServer(`Return ${r.id} requested`, () => api.createRma(sid, { number: r.id, orderNumber: r.orderId, customer: r.customerName, reason: r.reason, lines: r.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice })) }));
+        return;
+      }
       setReturns((prev) => [r, ...prev]);
       log({ module: "Returns", action: "Return requested", entity: r.id, details: `${r.orderId} · ${r.customerName}`, severity: "info" });
     },
@@ -713,10 +748,16 @@ function useStoreValue() {
 
   const reviewReturn = React.useCallback(
     (id: string, decision: "authorized" | "rejected") => {
+      if (API_MODE) {
+        const r = returns.find((x) => x.id === id), sid = r && apiSession.siteIds.get(r.warehouseId), rid = apiSession.returnIds.get(id);
+        if (!sid || !rid) return;
+        void runServer(decision === "authorized" ? `${id} authorized` : `${id} rejected`, () => api.reviewRma(sid, rid, decision));
+        return;
+      }
       setReturns((prev) => prev.map((r) => (r.id === id && r.status === "requested" ? { ...r, status: decision } : r)));
       log({ module: "Returns", action: decision === "authorized" ? "Return authorized" : "Return rejected", entity: id, details: decision === "authorized" ? "Customer may ship items back" : "No stock or refund impact", severity: decision === "authorized" ? "info" : "warning" });
     },
-    [log]
+    [log, returns]
   );
 
   /** Book in a returned parcel: quantity received and a disposition per line. Restockable units return to inventory. */
@@ -729,6 +770,16 @@ function useStoreValue() {
         return m ? { ...l, receivedQty: m.receivedQty, disposition: m.disposition } : l;
       });
       if (!isReceiptComplete(updated)) return undefined;
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(r.warehouseId), rid = apiSession.returnIds.get(id), places = apiSession.locationIds.get(r.warehouseId) ?? [];
+        if (!sid || !rid) return undefined;
+        const payload = updated.map((l) => {
+          const there = inventory.find((x) => x.warehouseId === r.warehouseId && x.productId === l.productId);
+          return { productId: l.productId, receivedQty: l.receivedQty, disposition: l.disposition ?? "scrap", locationId: (places.find((x) => x.id === there?.locationId) ?? places.find((x) => x.type === "staging" || x.type === "dock") ?? places[0])?.id };
+        });
+        void runServer(`${id} received`, () => api.receiveRma(sid, rid, payload));
+        return { refund: refundValue(updated), restocked: stockMovements(updated).reduce((t, m) => t + m.quantity, 0) };
+      }
       const stamp = nowIso();
       stockMovements(updated).forEach((m) => {
         const target = inventory.find((x) => x.warehouseId === r.warehouseId && x.productId === m.productId);
@@ -745,12 +796,12 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[] }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[] }) => {
     prevInventory.current = d.inventory;
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
     // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
     setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
-    setOrders(d.orders); setPickTasks([]); setTransfers([]); setAdjustments([]); setCycleCounts([]); setReturns([]); setLpns([]); setActivity([]); setNotifications([]);
+    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts([]); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
   }, []);
 
   const setInventoryHold = React.useCallback(
