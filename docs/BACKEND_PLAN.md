@@ -82,6 +82,8 @@ Tabelle: tenant, sito, utente, ruolo, prodotto, ubicazione, giacenza, **moviment
 - **Passo 1–2 – struttura e schema**: `apps/api`, migrazione `001_core.sql` (tenant, siti, utenti, sessioni, prodotti, ubicazioni, giacenze, ledger e audit append-only con trigger, vincoli CHECK).
 - **Passo 3 – autenticazione**: login con scrypt, sessioni in cookie httpOnly (nel DB solo l'hash del token), blocco dopo 5 tentativi, controllo Origin, permessi lato server riusando `can()` del frontend. 10 test.
 - **Passo 4 – ledger**: `postMovement` unico percorso transazionale (lock di riga, no giacenza negativa, idempotenza, riserve), verifica `ledgerMismatches`. Test di concorrenza: nessuna vendita oltre la giacenza. 13 test.
-- **Prossimo**: seed dal frontend (`getSeed()` via `postMovement`), poi i flussi uno per volta (passo 5).
+- **Seed**: `SEED_PASSWORD=… npm run seed` carica il dataset demo passando da `postMovement` (ledger completo, verificato).
+- **Passo 5 – flusso 1, ricezione**: ASN con righe, ricezione parziale/totale, tolleranza +10%, idempotenza per riga, test di concorrenza. Migrazione `002_inbound.sql`.
+- **Prossimo**: ordini in uscita con allocazione (riserve), poi picking, packing e spedizione.
 
 Eseguire: `cd apps/api && npm test` (serve Postgres, `TEST_DATABASE_URL`).

@@ -6,6 +6,7 @@ import { HttpError } from "./errors.js";
 import { authPlugin } from "./plugins/auth.js";
 import { authRoutes } from "./routes/auth.js";
 import { stockRoutes } from "./routes/stock.js";
+import { inboundRoutes } from "./routes/inbound.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
@@ -40,6 +41,7 @@ export function buildApp(db: Db, opts: { logger?: boolean } = {}): FastifyInstan
     authPlugin(scope, db);
     authRoutes(scope, db);
     stockRoutes(scope, db);
+    inboundRoutes(scope, db);
   });
   return app;
 }
