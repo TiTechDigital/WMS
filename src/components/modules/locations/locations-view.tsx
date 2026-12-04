@@ -14,6 +14,8 @@ import { Progress, utilizationTone } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { WarehouseMap, MapLegend } from "./warehouse-map";
+import { FloorPlan } from "./floor-plan/floor-plan";
+import { API_MODE } from "@/lib/api-mode";
 import { LocationDrawer } from "./location-drawer";
 import { useInitialParam } from "@/hooks/use-query-flag";
 import { useConfirm } from "@/components/shared/confirm-dialog";
@@ -118,6 +120,9 @@ export function LocationsView() {
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsContent value="map" className="mt-0">
+          {API_MODE ? (
+            <FloorPlan onOpenLocation={(code) => { const l = locations.find((x) => x.code === code); if (l) setSelectedId(l.id); }} />
+          ) : (
           <div className="space-y-4">
             <Card>
               <CardHeader
@@ -174,6 +179,7 @@ export function LocationsView() {
               </div>
             </Card>
           </div>
+          )}
         </TabsContent>
         <TabsContent value="list" className="mt-0">
           <DataTable
