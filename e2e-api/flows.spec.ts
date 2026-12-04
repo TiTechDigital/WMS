@@ -414,3 +414,36 @@ test("pallets: label loose stock from the screen, then split a pallet label", as
   expect(after.reduce((s, l) => s + l.quantity, 0)).toBe(totalBefore);
   expect(after.find((l) => l.number === number)!.quantity).toBe(before.find((l) => l.number === number)!.quantity - 1);
 });
+
+test("picking: an allocated order shows up as a pick task, and confirming its lines through the server picks the order", async ({ page }) => {
+  const sup = await api("Supervisor");
+  const stock = await freeStock(sup);
+  const number = uniq("SO-PICK");
+  const id = (await sup.post(`/sites/${sup.siteId}/orders`, { number, customer: "Pick Co", lines: [{ productId: stock.productId, quantity: 2 }] })).body.id as string;
+  await sup.post(`/sites/${sup.siteId}/orders/${id}/allocate`);
+  await signIn(page, "Operator");
+  await go(page, /^Picking/);
+  await expect(page.getByText(`PICK-${number}`).first()).toBeVisible({ timeout: 15_000 });
+  // finish the task through the same endpoints the console uses
+  const op = await api("Operator");
+  const task = (await op.get<{ tasks: { id: string; number: string; lines: { id: string; quantity: number }[] }[] }>(`/sites/${op.siteId}/pick-tasks`)).tasks.find((t) => t.number === `PICK-${number}`)!;
+  for (const l of task.lines) expect((await op.post(`/sites/${op.siteId}/pick-tasks/${task.id}/confirm`, { lineId: l.id, quantity: l.quantity })).status).toBe(200);
+  await expect.poll(async () => (await sup.get<{ orders: { number: string; status: string }[] }>(`/sites/${sup.siteId}/orders`)).orders.find((o) => o.number === number)?.status).toBe("picked");
+});
+
+test("orders: a supervisor changes the quantity of an allocated order; its stock is released and the order goes back to new", async ({ page }) => {
+  const sup = await api("Supervisor");
+  const stock = await freeStock(sup);
+  const number = uniq("SO-EDIT");
+  const id = (await sup.post(`/sites/${sup.siteId}/orders`, { number, customer: "Edit Co", lines: [{ productId: stock.productId, quantity: 4 }] })).body.id as string;
+  await sup.post(`/sites/${sup.siteId}/orders/${id}/allocate`);
+  const mine = async () => (await sup.get<{ orders: { number: string; status: string; lines: { quantity: number }[] }[] }>(`/sites/${sup.siteId}/orders`)).orders.find((o) => o.number === number)!;
+  await expect.poll(async () => (await mine()).status).toBe("allocated");
+  await signIn(page, "Supervisor");
+  await go(page, /^Orders/);
+  await page.getByRole("row").filter({ hasText: number }).first().click({ timeout: 15_000 });
+  await page.locator(`#qty-${number}-0`).fill("2");
+  await page.getByRole("button", { name: "Save quantities" }).click();
+  await expect.poll(async () => (await mine()).lines[0].quantity).toBe(2);
+  expect((await mine()).status).toBe("new");
+});

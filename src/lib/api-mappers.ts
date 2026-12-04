@@ -1,4 +1,4 @@
-import { CATEGORIES, type HoldStatus, type Customer, type Lpn, type StoredDocument, type Invoice, type InventoryRecord, type RateCard, type Kit, type KitBuild, type SerialUnit, type Location, type LocationStatus, type LocationType, type Product, type WarehouseId } from "@/types";
+import { CATEGORIES, type HoldStatus, type Customer, type PickTask, type Lpn, type StoredDocument, type Invoice, type InventoryRecord, type RateCard, type Kit, type KitBuild, type SerialUnit, type Location, type LocationStatus, type LocationType, type Product, type WarehouseId } from "@/types";
 import { stockStatus } from "@/data/warehouse";
 
 type Row = Record<string, unknown>;
@@ -48,7 +48,7 @@ export function toOrder(r: Row, warehouseId: WarehouseId, now: string): Order {
   const created = r.createdAt ? new Date(str(r.createdAt)).toISOString() : now;
   return {
     id: str(r.number), warehouseId, customerId: str(r.customer), customerName: str(r.customer), channel: "Manual", createdAt: created, requestedShipAt: created,
-    shippedAt: r.shippedAt ? new Date(str(r.shippedAt)).toISOString() : undefined, priority: "normal", status,
+    shippedAt: r.shippedAt ? new Date(str(r.shippedAt)).toISOString() : undefined, priority: (["low", "normal", "high", "urgent"].includes(str(r.priority)) ? str(r.priority) : "normal") as Order["priority"], status,
     shippingAddress: { line1: "", city: "", state: "", postalCode: "", country: "" }, carrier: "", service: "",
     lines: lines.map((l) => ({ productId: str(l.productId), sku: str(l.sku), productName: str(l.name), locationCode: "", quantity: num(l.quantity), picked: picked ? num(l.quantity) : 0, packed: picked ? num(l.quantity) : 0, unitPrice: num(l.unitPrice) })),
     weightKg: 0, cartons: 0,
@@ -230,5 +230,17 @@ export function toLpn(r: Row, warehouseId: WarehouseId): Lpn {
   return {
     id: str(r.number), warehouseId, type: (["pallet", "case", "tote"].includes(t) ? t : "pallet") as Lpn["type"], locationCode: str(r.locationCode), productId: str(r.productId), sku: str(r.sku),
     productName: str(r.productName), lot: str(r.lot), expiresAt: r.expiresAt ? new Date(str(r.expiresAt)).toISOString() : undefined, quantity: num(r.quantity), createdAt: new Date(str(r.createdAt)).toISOString(),
+  };
+}
+
+export function toPickTask(r: Row, warehouseId: WarehouseId): PickTask {
+  const st = str(r.status);
+  const lines = Array.isArray(r.lines) ? (r.lines as Row[]) : [];
+  const created = new Date(str(r.createdAt)).toISOString();
+  return {
+    id: str(r.number), warehouseId, orderId: str(r.orderNumber), customerName: str(r.customer), type: "single", zone: "Pick", assigneeId: str(r.assigneeKey) || undefined, assigneeName: str(r.assigneeName) || undefined,
+    priority: "normal", status: (["queued", "in_progress", "paused", "completed"].includes(st) ? st : "queued") as PickTask["status"], createdAt: created,
+    startedAt: r.startedAt ? new Date(str(r.startedAt)).toISOString() : undefined, dueAt: new Date(new Date(created).getTime() + 4 * 3600_000).toISOString(), cart: str(r.cart) || undefined,
+    lines: lines.map((l) => ({ sku: str(l.sku), productName: str(l.name), locationCode: str(l.location), quantity: num(l.quantity), picked: num(l.picked), uom: (str(l.uom, "EA") as PickTask["lines"][number]["uom"]) })),
   };
 }

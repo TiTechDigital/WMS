@@ -30,7 +30,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const { rows } = await db.query(
-      `SELECT o.id, o.number, o.customer, o.status, o.created_at AS "createdAt", o.shipped_at AS "shippedAt",
+      `SELECT o.id, o.number, o.customer, o.status, o.priority, o.created_at AS "createdAt", o.shipped_at AS "shippedAt",
               json_agg(json_build_object('id', l.id, 'productId', l.product_id, 'sku', p.sku, 'name', p.name, 'quantity', l.quantity, 'unitPrice', p.unit_price) ORDER BY p.sku) AS lines
          FROM orders o JOIN order_lines l ON l.order_id = o.id JOIN products p ON p.id = l.product_id
         WHERE o.tenant_id = $1 AND o.site_id = $2 GROUP BY o.id ORDER BY o.created_at DESC LIMIT 200`, [u.tenantId, siteId]);
@@ -82,6 +82,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
         if (left > 0) throw new HttpError(409, "insufficient_stock", `Short by ${left} units on one line; nothing was reserved.`);
       }
       await tx.query("UPDATE orders SET status = 'allocated' WHERE id = $1", [id]);
+      await tx.query("INSERT INTO pick_tasks(tenant_id, site_id, order_id, number) VALUES ($1,$2,$3,$4) ON CONFLICT (order_id) DO NOTHING", [u.tenantId, siteId, id, `PICK-${o.number}`]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.allocated", entity: o.number, details: { reservations } });
       return { status: "allocated", reservations };
     });
@@ -94,7 +95,8 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     return withTx(db, async (tx) => {
       const o = await lockOrder(tx, u, siteId, id);
       need(o, "allocated");
-      await tx.query("UPDATE reservations SET picked = true WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [id]);
+      await tx.query("UPDATE reservations SET picked = true, picked_qty = quantity WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [id]);
+      await tx.query("UPDATE pick_tasks SET status = 'completed', started_at = coalesce(started_at, now()) WHERE order_id = $1", [id]);
       await tx.query("UPDATE orders SET status = 'picked' WHERE id = $1", [id]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.picked", entity: o.number });
       return { status: "picked" };
@@ -123,6 +125,44 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     });
   });
 
+  app.post("/sites/:siteId/orders/:id/priority", async (req) => {
+    const u = requirePermission(req, "order.release");
+    const { siteId, id } = Ord.parse(req.params);
+    requireSite(u, siteId);
+    const { priority } = z.object({ priority: z.enum(["low", "normal", "high", "urgent"]) }).parse(req.body);
+    const r = await db.query("UPDATE orders SET priority = $4 WHERE id = $1 AND tenant_id = $2 AND site_id = $3 AND status NOT IN ('shipped','cancelled') RETURNING number", [id, u.tenantId, siteId, priority]);
+    if (!r.rowCount) throw notFound("Order");
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "order.priority", entity: r.rows[0].number, details: { priority } });
+    return { priority };
+  });
+
+  /** Change quantities before picking starts. Reserved stock is released and the order goes back to new, to be allocated again. A quantity of 0 removes the line. */
+  app.post("/sites/:siteId/orders/:id/lines", async (req) => {
+    const u = requirePermission(req, "order.release");
+    const { siteId, id } = Ord.parse(req.params);
+    requireSite(u, siteId);
+    const { lines } = z.object({ lines: z.array(z.object({ lineId: z.string().uuid(), quantity: z.number().int().min(0).max(1_000_000) })).min(1).max(500) }).parse(req.body);
+    return withTx(db, async (tx) => {
+      const o = await lockOrder(tx, u, siteId, id);
+      need(o, "new", "allocated");
+      const own = (await tx.query("SELECT id FROM order_lines WHERE order_id = $1", [id])).rows.map((r) => r.id as string);
+      if (lines.some((l) => !own.includes(l.lineId)) || new Set(lines.map((l) => l.lineId)).size !== lines.length) throw notFound("Order line");
+      if (!lines.some((l) => l.quantity > 0) && lines.length >= own.length) throw new HttpError(422, "empty_order", "An order needs at least one line. Cancel it instead.");
+      if ((await tx.query("SELECT 1 FROM reservations r JOIN order_lines l ON l.id = r.order_line_id WHERE l.order_id = $1 AND r.picked_qty > 0 LIMIT 1", [id])).rowCount) throw conflict("picking_started", "Picking has started; cancel the order instead.");
+      const rs = (await tx.query("SELECT r.quantity, r.inventory_id FROM reservations r JOIN order_lines l ON l.id = r.order_line_id WHERE l.order_id = $1 ORDER BY r.inventory_id", [id])).rows;
+      for (const r of rs) await release(tx, { tenantId: u.tenantId, inventoryId: r.inventory_id, quantity: r.quantity });
+      await tx.query("DELETE FROM reservations WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [id]);
+      await tx.query("DELETE FROM pick_tasks WHERE order_id = $1", [id]);
+      for (const l of lines) {
+        if (l.quantity === 0) await tx.query("DELETE FROM order_lines WHERE id = $1", [l.lineId]);
+        else await tx.query("UPDATE order_lines SET quantity = $2 WHERE id = $1", [l.lineId, l.quantity]);
+      }
+      await tx.query("UPDATE orders SET status = 'new' WHERE id = $1", [id]);
+      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.modified", entity: o.number, details: { lines: lines.length } });
+      return { status: "new" };
+    });
+  });
+
   app.post("/sites/:siteId/orders/:id/cancel", async (req) => {
     const u = requirePermission(req, "order.release");
     const { siteId, id } = Ord.parse(req.params);
@@ -133,6 +173,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
       const rs = (await tx.query("SELECT r.quantity, r.inventory_id FROM reservations r JOIN order_lines l ON l.id = r.order_line_id WHERE l.order_id = $1 ORDER BY r.inventory_id", [id])).rows;
       for (const r of rs) await release(tx, { tenantId: u.tenantId, inventoryId: r.inventory_id, quantity: r.quantity });
       await tx.query("DELETE FROM reservations WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [id]);
+      await tx.query("DELETE FROM pick_tasks WHERE order_id = $1", [id]);
       await tx.query("UPDATE orders SET status = 'cancelled' WHERE id = $1", [id]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.cancelled", entity: o.number });
       return { status: "cancelled" };

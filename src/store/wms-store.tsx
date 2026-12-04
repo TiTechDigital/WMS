@@ -182,7 +182,7 @@ function useStoreValue() {
   const [inventory, setInventory] = React.useState<InventoryRecord[]>(seed.inventory);
   const [inbound, setInbound] = React.useState<InboundShipment[]>(seed.inbound);
   const [orders, setOrders] = React.useState<Order[]>(seed.orders);
-  const [pickTasks, setPickTasks] = React.useState<PickTask[]>(seed.pickTasks);
+  const [pickTasks, setPickTasks] = React.useState<PickTask[]>(API_MODE ? [] : seed.pickTasks);
   const [transfers, setTransfers] = React.useState<StockTransfer[]>(seed.transfers);
   const [adjustments, setAdjustments] = React.useState<StockAdjustment[]>(seed.adjustments);
   const [cycleCounts, setCycleCounts] = React.useState<CycleCount[]>(seed.cycleCounts);
@@ -496,11 +496,17 @@ function useStoreValue() {
 
   const setOrderPriority = React.useCallback(
     (id: string, priority: Priority) => {
+      if (API_MODE) {
+        const o = orders.find((x) => x.id === id);
+        const sid = o && apiSession.siteIds.get(o.warehouseId), oid = apiSession.orderIds.get(id);
+        if (sid && oid) void runServer(`Priority set to ${priority}`, () => api.setOrderPriority(sid, oid, priority));
+        return;
+      }
       setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, priority } : o)));
       setPickTasks((prev) => prev.map((t) => (t.orderId === id ? { ...t, priority } : t)));
       log({ module: "Outbound", action: "Priority changed", entity: id, details: `Priority set to ${priority}`, severity: "info" });
     },
-    [log]
+    [orders, log]
   );
 
   const createOrder = React.useCallback(
@@ -520,15 +526,26 @@ function useStoreValue() {
   /* ───────── Picking ───────── */
   const assignTask = React.useCallback(
     (taskId: string, employee: Employee) => {
+      if (API_MODE) {
+        const t = pickTasks.find((x) => x.id === taskId);
+        const sid = t && apiSession.siteIds.get(t.warehouseId), tid = apiSession.taskIds.get(taskId);
+        if (sid && tid) void runServer(`${taskId} assigned to ${employee.name}`, () => api.assignPickTask(sid, tid, { key: employee.id, name: employee.name }));
+        return;
+      }
       setPickTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, assigneeId: employee.id, assigneeName: employee.name } : t)));
       log({ module: "Picking", action: "Task assigned", entity: taskId, details: `Assigned to ${employee.name}`, severity: "info" });
     },
-    [log]
+    [log, pickTasks]
   );
 
   const setTaskStatus = React.useCallback(
     (taskId: string, status: PickTask["status"]) => {
       const task = pickTasks.find((t) => t.id === taskId);
+      if (API_MODE) {
+        const sid = task && apiSession.siteIds.get(task.warehouseId), tid = apiSession.taskIds.get(taskId);
+        if (sid && tid && (status === "in_progress" || status === "paused")) void runServer(status === "paused" ? "Task paused" : "Task started", () => api.pickTaskStatus(sid, tid, status));
+        return;
+      }
       setPickTasks((prev) =>
         prev.map((t) => (t.id === taskId ? { ...t, status, startedAt: t.startedAt ?? (status === "in_progress" ? nowIso() : undefined), cart: t.cart ?? (status === "in_progress" ? `CART-${10 + (taskId.charCodeAt(4) % 38)}` : undefined) } : t))
       );
@@ -545,6 +562,11 @@ function useStoreValue() {
       if (!task) return { completed: false };
       const lines = task.lines.map((l, i) => (i === lineIndex ? { ...l, picked: Math.min(l.quantity, qty) } : l));
       const completed = lines.every((l) => l.picked >= l.quantity);
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(task.warehouseId), tid = apiSession.taskIds.get(taskId), lid = apiSession.taskLines.get(`${taskId}|${lineIndex}`);
+        if (sid && tid && lid) void runServer(completed ? `${task.orderId} picked` : `${lines[lineIndex].sku} picked`, () => api.confirmPickLine(sid, tid, lid, qty));
+        return { completed };
+      }
       const line = lines[lineIndex];
       setPickTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, lines, status: completed ? "completed" : "in_progress", startedAt: t.startedAt ?? nowIso() } : t)));
       setOrders((prev) =>
@@ -838,12 +860,12 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[]; documents: StoredDocument[]; lpns: Lpn[]; invoices: Invoice[]; rateCard?: RateCard; customers: Customer[]; suppliers: Supplier[]; employees: Employee[]; rules: Record<string, unknown> | null }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[]; documents: StoredDocument[]; lpns: Lpn[]; pickTasks: PickTask[]; invoices: Invoice[]; rateCard?: RateCard; customers: Customer[]; suppliers: Supplier[]; employees: Employee[]; rules: Record<string, unknown> | null }) => {
     prevInventory.current = d.inventory;
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
     // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
     setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
-    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setSerials(d.serials); setKits(d.kits); setKitBuilds(d.kitBuilds); setDocuments(d.documents); setInvoices(d.invoices); if (d.rateCard) setRateCardState(d.rateCard); setCustomers(d.customers); setSuppliers(d.suppliers); setEmployees(d.employees); if (d.rules) setRulesState(d.rules as unknown as WmsRules); setReturns(d.returns); setLpns(d.lpns); setActivity([]); setNotifications([]);
+    setOrders(d.orders); setPickTasks(d.pickTasks); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setSerials(d.serials); setKits(d.kits); setKitBuilds(d.kitBuilds); setDocuments(d.documents); setInvoices(d.invoices); if (d.rateCard) setRateCardState(d.rateCard); setCustomers(d.customers); setSuppliers(d.suppliers); setEmployees(d.employees); if (d.rules) setRulesState(d.rules as unknown as WmsRules); setReturns(d.returns); setLpns(d.lpns); setActivity([]); setNotifications([]);
   }, []);
 
   const setInventoryHold = React.useCallback(
@@ -1229,6 +1251,13 @@ function useStoreValue() {
       if (quantities.length !== o.lines.length || quantities.some((q) => !Number.isInteger(q) || q < 0)) return "Quantities must be whole numbers of zero or more.";
       const lines = o.lines.map((l, i) => ({ ...l, quantity: quantities[i], lot: undefined })).filter((l) => l.quantity > 0);
       if (!lines.length) return "An order needs at least one line. Cancel it instead.";
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(o.warehouseId), oid = apiSession.orderIds.get(id);
+        const payload = o.lines.map((_, i) => ({ lineId: apiSession.orderLineIds.get(`${id}|${i}`) ?? "", quantity: quantities[i] }));
+        if (!sid || !oid || payload.some((p) => !p.lineId)) return "Not connected to the server.";
+        void runServer("Order modified", () => api.modifyOrderLines(sid, oid, payload));
+        return null;
+      }
       if (o.reservations?.length) setInventory((prev) => applyReservations(prev, o.reservations!, -1));
       setPickTasks((prev) => prev.filter((t) => t.orderId !== id));
       setOrders((prev) => prev.map((x) => (x.id === id ? { ...x, lines, status: "new", reservations: undefined, backorder: undefined } : x)));
