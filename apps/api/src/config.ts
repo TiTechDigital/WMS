@@ -8,7 +8,7 @@ export const config = {
   trustProxy: process.env.TRUST_PROXY === "1",
   loginsPerIp: Number(process.env.RATE_LIMIT_LOGIN_MAX ?? 20),
   loginWindowMs: 10 * 60 * 1000,
-  requestsPerMinute: Number(process.env.RATE_LIMIT_MAX ?? 600),
+  requestsPerMinute: Number(process.env.RATE_LIMIT_MAX ?? 3000),
   maxFailedLogins: 5,
   lockMinutes: 15,
 };

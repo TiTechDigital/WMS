@@ -1,4 +1,4 @@
-import { CATEGORIES, type HoldStatus, type InventoryRecord, type Kit, type KitBuild, type SerialUnit, type Location, type LocationStatus, type LocationType, type Product, type WarehouseId } from "@/types";
+import { CATEGORIES, type HoldStatus, type Customer, type StoredDocument, type Invoice, type InventoryRecord, type RateCard, type Kit, type KitBuild, type SerialUnit, type Location, type LocationStatus, type LocationType, type Product, type WarehouseId } from "@/types";
 import { stockStatus } from "@/data/warehouse";
 
 type Row = Record<string, unknown>;
@@ -47,7 +47,7 @@ export function toOrder(r: Row, warehouseId: WarehouseId, now: string): Order {
   const lines = (Array.isArray(r.lines) ? r.lines : []) as Row[];
   const created = r.createdAt ? new Date(str(r.createdAt)).toISOString() : now;
   return {
-    id: str(r.number), warehouseId, customerId: "", customerName: str(r.customer), channel: "Manual", createdAt: created, requestedShipAt: created,
+    id: str(r.number), warehouseId, customerId: str(r.customer), customerName: str(r.customer), channel: "Manual", createdAt: created, requestedShipAt: created,
     shippedAt: r.shippedAt ? new Date(str(r.shippedAt)).toISOString() : undefined, priority: "normal", status,
     shippingAddress: { line1: "", city: "", state: "", postalCode: "", country: "" }, carrier: "", service: "",
     lines: lines.map((l) => ({ productId: str(l.productId), sku: str(l.sku), productName: str(l.name), locationCode: "", quantity: num(l.quantity), picked: picked ? num(l.quantity) : 0, packed: picked ? num(l.quantity) : 0, unitPrice: num(l.unitPrice) })),
@@ -186,4 +186,35 @@ export function toKit(r: Row): Kit {
 }
 export function toKitBuild(r: Row, warehouseId: WarehouseId): KitBuild {
   return { id: str(r.number), warehouseId, kitId: str(r.kitId), quantity: num(r.quantity), createdAt: new Date(str(r.createdAt)).toISOString(), by: str(r.by) };
+}
+
+export function toInvoice(r: Row): Invoice {
+  const st = str(r.status);
+  const lines = Array.isArray(r.lines) ? (r.lines as Row[]) : [];
+  return {
+    id: str(r.number), customerId: str(r.customer), customerName: str(r.customer), from: str(r.from), to: str(r.to),
+    lines: lines.map((l) => ({ description: str(l.description), quantity: num(l.quantity), rate: num(l.rate), amount: num(l.amount) })),
+    orderIds: Array.isArray(r.orderNumbers) ? (r.orderNumbers as unknown[]).map(String) : [], subtotal: num(r.subtotal), tax: num(r.tax), total: num(r.total),
+    status: (["issued", "paid", "void"].includes(st) ? st : "issued") as Invoice["status"], createdAt: new Date(str(r.createdAt)).toISOString(),
+  };
+}
+export function toRateCard(r: Row): RateCard {
+  return { perPickLine: num(r.perPickLine), perUnit: num(r.perUnit), perCarton: num(r.perCarton), freightMarkupPct: num(r.freightMarkupPct), taxPct: num(r.taxPct), minimumCharge: num(r.minimumCharge) };
+}
+/** The server keeps the customer as the name on the order; billing groups by that name. */
+export function customersFromOrders(orders: { customerName: string }[]): Customer[] {
+  const names = [...new Set(orders.map((o) => o.customerName).filter(Boolean))].sort();
+  return names.map((name) => ({
+    id: name, code: name.slice(0, 8).toUpperCase(), name, type: "retail", contactName: "", email: "", phone: "", address: { line1: "", city: "", state: "", postalCode: "", country: "" },
+    slaTier: "standard", ordersYtd: 0, revenueYtd: 0, onTimeDelivery: 0,
+  } as unknown as Customer));
+}
+
+export function toDocument(r: Row, warehouseId: WarehouseId): StoredDocument {
+  const kind = str(r.kind);
+  return {
+    id: str(r.number), warehouseId, name: str(r.name), mime: str(r.mime), size: num(r.size),
+    kind: (["BOL", "POD", "Invoice", "Certificate", "Photo", "Other"].includes(kind) ? kind : "Other") as StoredDocument["kind"], ref: str(r.ref),
+    url: `/api/documents/${str(r.id)}/file`, uploadedBy: str(r.uploadedBy), createdAt: new Date(str(r.createdAt)).toISOString(),
+  };
 }

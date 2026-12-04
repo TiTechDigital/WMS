@@ -301,3 +301,65 @@ test("kitting: a build consumes the components through the ledger", async ({ pag
   expect(ledger.length).toBeGreaterThan(0);
   expect(ledger.every((e) => e.delta < 0)).toBe(true);
 });
+
+test("billing: a manager invoices a customer for shipped orders, then marks it paid; the same orders cannot be billed twice", async ({ page }) => {
+  const sup = await api("Supervisor");
+  const stock = await freeStock(sup);
+  const customer = uniq("Billing Co");
+  const orders: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    const number = uniq("SO-BILL");
+    orders.push(number);
+    const id = (await sup.post(`/sites/${sup.siteId}/orders`, { number, customer, lines: [{ productId: stock.productId, quantity: 2 }] })).body.id as string;
+    await sup.post(`/sites/${sup.siteId}/orders/${id}/allocate`);
+    await sup.post(`/sites/${sup.siteId}/orders/${id}/pick`);
+    expect((await sup.post(`/sites/${sup.siteId}/orders/${id}/ship`)).status).toBe(200);
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  await signIn(page, "Manager");
+  await go(page, /^Billing/);
+  const form = page.getByRole("form", { name: "Generate invoice" });
+  await expect(form.getByLabel("Customer").locator(`option[value="${customer}"]`)).toHaveCount(1, { timeout: 15_000 });
+  await form.getByLabel("Customer").selectOption(customer);
+  await form.getByLabel("From", { exact: true }).fill(today);
+  await form.getByLabel("To", { exact: true }).fill(today);
+  await form.getByRole("button", { name: "Generate invoice" }).click();
+  const mgr = await api("Manager");
+  const list = async () => (await mgr.get<{ invoices: { number: string; customer: string; status: string; orderNumbers: string[]; total: number }[] }>("/invoices")).invoices.filter((i) => i.customer === customer);
+  await expect.poll(async () => (await list()).length).toBe(1);
+  const inv = (await list())[0];
+  expect(inv.orderNumbers).toEqual([...orders].sort());
+  expect(inv.total).toBeGreaterThan(0);
+  await expect(page.getByRole("button", { name: `Mark ${inv.number} paid` })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: `Mark ${inv.number} paid` }).dispatchEvent("click");
+  await expect.poll(async () => (await list())[0].status).toBe("paid");
+  // billing the same period again finds nothing
+  expect((await mgr.post("/invoices", { customer, from: today, to: today })).body.error).toBe("nothing_to_bill");
+});
+
+test("documents: an upload is stored on the server, downloads intact, and a supervisor can delete it", async ({ page }) => {
+  const text = `delivery note ${uniq("DN")}\nreceived in good order`;
+  const name = `${uniq("pod")}.txt`;
+  await signIn(page, "Supervisor");
+  await go(page, /^Documents/);
+  const form = page.getByRole("form", { name: "Upload document" });
+  await form.getByLabel("File").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
+  await form.getByLabel("Type").selectOption("POD");
+  await form.getByLabel(/^Linked to/).fill("SO-POD-1");
+  await form.getByRole("button", { name: "Upload" }).click();
+  const sup = await api("Supervisor");
+  type Doc = { id: string; name: string; kind: string; ref: string; size: number };
+  const list = async () => (await sup.get<{ documents: Doc[] }>(`/sites/${sup.siteId}/documents`)).documents.filter((d) => d.name === name);
+  await expect.poll(async () => (await list()).length).toBe(1);
+  const d = (await list())[0];
+  expect(d).toMatchObject({ kind: "POD", ref: "SO-POD-1", size: Buffer.byteLength(text) });
+  const file = await sup.ctx.get(`/documents/${d.id}/file`);
+  expect(await file.text()).toBe(text);
+  expect(file.headers()["content-disposition"]).toContain("attachment");
+  // a file that is not what it claims to be is refused
+  const bad = await sup.post(`/sites/${sup.siteId}/documents`, { name: "fake.pdf", mime: "application/pdf", kind: "Other", ref: "", data: Buffer.from("MZ binary").toString("base64") });
+  expect(bad.status).toBe(422);
+  await page.getByRole("button", { name: `Delete ${name}` }).first().dispatchEvent("click");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect.poll(async () => (await list()).length).toBe(0);
+});

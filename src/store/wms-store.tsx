@@ -823,12 +823,12 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[] }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[]; documents: StoredDocument[]; invoices: Invoice[]; rateCard?: RateCard; customers: Customer[] }) => {
     prevInventory.current = d.inventory;
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
     // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
     setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
-    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setSerials(d.serials); setKits(d.kits); setKitBuilds(d.kitBuilds); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
+    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setSerials(d.serials); setKits(d.kits); setKitBuilds(d.kitBuilds); setDocuments(d.documents); setInvoices(d.invoices); if (d.rateCard) setRateCardState(d.rateCard); setCustomers(d.customers); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
   }, []);
 
   const setInventoryHold = React.useCallback(
@@ -1080,6 +1080,10 @@ function useStoreValue() {
       const c = customers.find((x) => x.id === customerId);
       if (!c) return "Unknown customer.";
       if (!(from <= to)) return "The period end must not be before its start.";
+      if (API_MODE) {
+        void runServer("Invoice issued", () => api.issueInvoice({ customer: c.name, from, to }));
+        return undefined as unknown as Invoice;
+      }
       const billed = new Set(invoices.filter((i) => i.status !== "void").flatMap((i) => i.orderIds));
       const eligible = billableOrders(orders, customerId, from, to, billed);
       const inv = buildInvoice(c, eligible, shipments, rateCard, from, to, `INV-${String(10000 + invoices.length + 1)}`, nowIso());
@@ -1094,6 +1098,12 @@ function useStoreValue() {
     (id: string, status: Invoice["status"]) => {
       const i = invoices.find((x) => x.id === id);
       if (!i || i.status === "void" || (i.status === "paid" && status !== "paid")) return;
+      if (API_MODE) {
+        const sid = apiSession.invoiceIds.get(id);
+        if (!sid || status === "issued") return;
+        void runServer(`${id} ${status === "paid" ? "marked paid" : "voided"}`, () => api.invoiceStatus(sid, status));
+        return;
+      }
       setInvoices((prev) => prev.map((x) => (x.id === id ? { ...x, status } : x)));
       log({ module: "Outbound", action: `Invoice ${status}`, entity: id, details: `${i.customerName} · $${i.total.toFixed(2)}`, severity: status === "void" ? "warning" : "info" });
     },
@@ -1103,6 +1113,10 @@ function useStoreValue() {
     (c: RateCard): string[] => {
       const errs = validateRateCard(c);
       if (errs.length) return errs;
+      if (API_MODE) {
+        void runServer("Rate card saved", () => api.saveRateCard(c as unknown as Record<string, number>));
+        return [];
+      }
       setRateCardState(c);
       log({ module: "System", action: "Rate card updated", entity: "Billing", details: "Billing rates changed; existing invoices are unchanged", severity: "info" });
       return [];
@@ -1171,6 +1185,18 @@ function useStoreValue() {
     (file: File, kind: StoredDocument["kind"], ref: string): string | null => {
       const err = validateDocument(file);
       if (err) return err;
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(warehouseId);
+        if (!sid) return "Not connected to the server.";
+        const name = safeFileName(file.name);
+        void runServer(`${name} uploaded`, async () => {
+          const buf = new Uint8Array(await file.arrayBuffer());
+          let bin = "";
+          for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+          return api.uploadDocument(sid, { name, mime: file.type, kind, ref: ref.trim().slice(0, 40), data: btoa(bin) });
+        });
+        return null;
+      }
       const doc: StoredDocument = { id: `DOC-${String(10000 + documents.length + 1)}`, warehouseId, name: safeFileName(file.name), mime: file.type, size: file.size, kind, ref: ref.trim().slice(0, 40), url: URL.createObjectURL(file), uploadedBy: CURRENT_USER.name, createdAt: nowIso() };
       setDocuments((prev) => [doc, ...prev]);
       log({ module: "System", action: "Document uploaded", entity: doc.id, details: `${doc.kind} · ${doc.name}${doc.ref ? ` · ${doc.ref}` : ""}`, severity: "info" });
@@ -1182,6 +1208,11 @@ function useStoreValue() {
     (id: string) => {
       const d = documents.find((x) => x.id === id);
       if (!d) return;
+      if (API_MODE) {
+        const sid = apiSession.documentIds.get(id);
+        if (sid) void runServer(`${d.name} deleted`, () => api.deleteDocument(sid));
+        return;
+      }
       URL.revokeObjectURL(d.url);
       setDocuments((prev) => prev.filter((x) => x.id !== id));
       log({ module: "System", action: "Document deleted", entity: id, details: d.name, severity: "warning" });

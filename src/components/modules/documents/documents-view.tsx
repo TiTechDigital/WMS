@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { API_MODE } from "@/lib/api-mode";
 import { toast } from "sonner";
 import { useWms } from "@/store/wms-store";
 import { useAuth } from "@/store/auth";
@@ -41,7 +42,7 @@ export function DocumentsView() {
   return (
     <div className="space-y-4">
       <PageHeader title="Documents" description={`Proof of delivery, certificates, photos and paperwork linked to orders and receipts · ${warehouse.name}`} />
-      <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">Files are kept in this browser session only. Permanent storage arrives with the backend.</p>
+      {!API_MODE && <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">Files are kept in this browser session only. Permanent storage arrives with the backend.</p>}
       <Kpis items={[["Documents", documents.length], ["Total size", formatBytes(documents.reduce((t, d) => t + d.size, 0))], ["PODs", documents.filter((d) => d.kind === "POD").length], ["Certificates", documents.filter((d) => d.kind === "Certificate").length]]} />
       <form onSubmit={upload} aria-label="Upload document" className="flex flex-wrap items-end gap-3 rounded-lg border bg-surface p-4 shadow-card">
         <label className="text-xs">File<input ref={input} type="file" accept=".pdf,.png,.jpg,.jpeg,.csv,.txt" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(""); }} className="mt-1 block text-sm" /></label>
