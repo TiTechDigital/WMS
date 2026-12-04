@@ -28,10 +28,14 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
   const newKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   return {
     newKey,
-    login: (tenant: string, email: string, password: string) => call<ApiUser>("POST", "/auth/login", { tenant, email, password }),
+    login: async (tenant: string, email: string, password: string): Promise<ApiUser> => {
+      await call("POST", "/auth/login", { tenant, email, password });
+      return call<ApiUser>("GET", "/auth/me");
+    },
     logout: () => call<{ ok: boolean }>("POST", "/auth/logout"),
     me: () => call<ApiUser>("GET", "/auth/me"),
     sites: () => call<{ sites: { id: string; code: string; name: string }[] }>("GET", "/sites"),
+    siteLocations: (siteId: string) => call<{ locations: Record<string, unknown>[] }>("GET", `${site(siteId)}/locations`),
     products: () => call<{ products: Record<string, unknown>[] }>("GET", "/products"),
     inventory: (siteId: string) => call<{ inventory: Record<string, unknown>[] }>("GET", `${site(siteId)}/inventory`),
     ledger: (siteId: string, limit = 100) => call<{ entries: Record<string, unknown>[] }>("GET", `${site(siteId)}/ledger?limit=${limit}`),

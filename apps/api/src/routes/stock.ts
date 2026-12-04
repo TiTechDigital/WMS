@@ -39,7 +39,7 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
 
   app.get("/products", async (req) => {
     const u = requireAuth(req);
-    const { rows } = await db.query("SELECT id, sku, name, barcode, unit_cost AS \"unitCost\", unit_price AS \"unitPrice\", min_stock AS \"minStock\", max_stock AS \"maxStock\", status FROM products WHERE tenant_id = $1 ORDER BY sku", [u.tenantId]);
+    const { rows } = await db.query("SELECT id, sku, name, barcode, uom, units_per_case AS \"unitsPerCase\", weight_kg AS \"weightKg\", unit_cost AS \"unitCost\", unit_price AS \"unitPrice\", min_stock AS \"minStock\", max_stock AS \"maxStock\", status FROM products WHERE tenant_id = $1 ORDER BY sku", [u.tenantId]);
     return { products: rows };
   });
 
@@ -64,7 +64,7 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const { rows } = await db.query(
-      `SELECT i.id, p.sku, p.name, l.code AS "locationCode", i.lot, i.expires_at AS "expiresAt", i.total, i.reserved, i.total - i.reserved AS available, i.hold
+      `SELECT i.id, i.product_id AS "productId", i.location_id AS "locationId", p.sku, p.name, l.code AS "locationCode", i.lot, i.expires_at AS "expiresAt", i.total, i.reserved, i.total - i.reserved AS available, i.hold
          FROM inventory i JOIN products p ON p.id = i.product_id JOIN locations l ON l.id = i.location_id
         WHERE i.tenant_id = $1 AND i.site_id = $2 ORDER BY p.sku, l.code, i.lot`,
       [u.tenantId, siteId]
@@ -83,6 +83,14 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
       return r;
     });
     return reply.code(out.replayed ? 200 : 201).send({ entry: out.entry, replayed: out.replayed });
+  });
+
+  app.get("/sites/:siteId/locations", async (req) => {
+    const u = requireAuth(req);
+    const { siteId } = Site.parse(req.params);
+    requireSite(u, siteId);
+    const { rows } = await db.query("SELECT id, code, type, status, capacity FROM locations WHERE tenant_id = $1 AND site_id = $2 ORDER BY code", [u.tenantId, siteId]);
+    return { locations: rows };
   });
 
   app.get("/sites/:siteId/ledger", async (req) => {

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
+import { API_MODE } from "@/lib/api-mode";
 import { ROLES, type AppRole } from "@/lib/domain/permissions";
 
 const DESCRIPTION: Record<AppRole, string> = {
@@ -22,7 +23,7 @@ const DESCRIPTION: Record<AppRole, string> = {
 const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith("//") ? n : "/dashboard");
 
 export function LoginView() {
-  const { signIn, status } = useAuth();
+  const { signIn, signInWithPassword, status } = useAuth();
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
   const [name, setName] = React.useState("");
@@ -33,6 +34,25 @@ export function LoginView() {
   React.useEffect(() => {
     if (status === "authed") router.replace(next);
   }, [status, next, router]);
+
+  const [tenant, setTenant] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [formError, setFormError] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+
+  const submitServer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+    setBusy(true);
+    try {
+      await signInWithPassword(tenant.trim().toLowerCase(), email.trim(), password);
+      router.replace(next);
+    } catch (err) {
+      setFormError((err as Error).message || "Could not sign in.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,6 +75,21 @@ export function LoginView() {
         <h1 className="text-lg font-semibold tracking-tight">Sign in</h1>
         <p className="mt-0.5 text-[13px] text-muted-foreground">Choose a role to see what each level of access can do.</p>
 
+        {API_MODE ? (
+          <form onSubmit={submitServer} className="mt-5 space-y-3.5">
+            <Field label="Company" required>
+              <Input value={tenant} onChange={(e) => setTenant(e.target.value)} autoComplete="organization" required />
+            </Field>
+            <Field label="Work email" required>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
+            </Field>
+            <Field label="Password" required>
+              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+            </Field>
+            {formError && <p role="alert" className="text-[13px] text-destructive">{formError}</p>}
+            <Button type="submit" className="w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
+          </form>
+        ) : (
         <form onSubmit={submit} noValidate className="mt-5 space-y-3.5">
           <Field label="Full name" error={errors.name} required>
             <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
@@ -80,11 +115,12 @@ export function LoginView() {
             Sign in
           </Button>
         </form>
+        )}
 
-        <div className="mt-5 flex gap-2 rounded-md border bg-subtle p-3 text-xs text-muted-foreground">
+        {!API_MODE && <div className="mt-5 flex gap-2 rounded-md border bg-subtle p-3 text-xs text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
           <p>Demo sign-in: there is no password and nothing leaves this browser. Real authentication and server-side permission checks arrive with the backend.</p>
-        </div>
+        </div>}
       </div>
     </main>
   );

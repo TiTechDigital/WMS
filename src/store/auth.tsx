@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { applySession, CURRENT_USER, type SessionUser } from "@/lib/session";
+import { API_MODE, api } from "@/lib/api-session";
 import { can as canRole, ROLES, type AppRole, type Permission } from "@/lib/domain/permissions";
 
 const KEY = "wms.session";
@@ -13,6 +14,8 @@ interface AuthCtx {
   can: (p: Permission) => boolean;
   signIn: (u: SessionUser) => void;
   signOut: () => void;
+  /** API mode: real sign-in against the server. Rejects with the server's message. */
+  signInWithPassword: (tenant: string, email: string, password: string) => Promise<void>;
 }
 const Ctx = React.createContext<AuthCtx | null>(null);
 
@@ -30,6 +33,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = React.useState<Status>("loading");
 
   React.useEffect(() => {
+    if (API_MODE) {
+      // The session is a server cookie we cannot read: ask the server who we are.
+      api.me().then((u) => { const s = { name: u.name, email: u.email, role: u.role as AppRole }; applySession(s); setUser(s); setStatus("authed"); }).catch(() => setStatus("anon"));
+      return;
+    }
     try {
       const raw = JSON.parse(window.localStorage.getItem(KEY) ?? "null");
       if (isUser(raw)) {
@@ -55,7 +63,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setStatus("authed");
   }, []);
 
+  const signInWithPassword = React.useCallback(async (tenant: string, email: string, password: string) => {
+    const u = await api.login(tenant, email, password);
+    const s = { name: u.name, email: u.email, role: u.role as AppRole };
+    applySession(s);
+    setUser(s);
+    setStatus("authed");
+  }, []);
+
   const signOut = React.useCallback(() => {
+    if (API_MODE) void api.logout().catch(() => undefined);
     try {
       window.localStorage.removeItem(KEY);
     } catch {
@@ -66,8 +83,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = React.useMemo<AuthCtx>(
-    () => ({ status, user, signIn, signOut, can: (p) => canRole(user?.role ?? CURRENT_USER.role, p) }),
-    [status, user, signIn, signOut]
+    () => ({ status, user, signIn, signOut, signInWithPassword, can: (p) => canRole(user?.role ?? CURRENT_USER.role, p) }),
+    [status, user, signIn, signOut, signInWithPassword]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

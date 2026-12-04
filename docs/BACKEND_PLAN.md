@@ -90,6 +90,12 @@ Tabelle: tenant, sito, utente, ruolo, prodotto, ubicazione, giacenza, **moviment
 - **Flusso 4, rettifiche e inventari**: richiesta e approvazione da persone diverse (vincolo anche nel database), l'inventario corregge rispetto alla giacenza attuale. Migrazione `004_adjustments.sql`.
 - **Flusso 5, resi**: rientro in giacenza o direttamente bloccato (danneggiato/quarantena), idempotente.
 - **Passo 6, avviato**: client API tipizzato `src/lib/api-client.ts` (cookie di sessione, chiavi di idempotenza, errori tipizzati, 4 test) e proxy `/api/*` in `next.config.ts` con `API_URL`.
-- **Prossimo**: collegare lo store del frontend al client (modalità API, con quella demo che resta), poi tempo reale e offline (passo 7).
+- **Passo 6, collegamento (modalità API)**: con `NEXT_PUBLIC_API_MODE=1` e `API_URL=http://localhost:4000` il frontend usa il server.
+  - Accesso vero (azienda, email, password; cookie httpOnly, sessione ripresa da `/auth/me`).
+  - Prodotti, ubicazioni, giacenze e ledger arrivano dal server (`src/store/api-sync.tsx`, mappatori in `src/lib/api-mappers.ts`).
+  - Collegata in scrittura: blocco/sblocco giacenza. Verificato con browser reale: accesso, giacenze dal server, quarantena, riga in `audit_log`.
+  - Le azioni non ancora collegate sono **rifiutate con un avviso** invece di cambiare dati solo locali; i moduli non ancora serviti (ordini, ricezioni, ecc.) risultano vuoti.
+  - Senza la variabile, tutto funziona come prima sui dati demo.
+- **Prossimo**: collegare per modulo (ordini, ricezioni, trasferimenti, rettifiche, resi) aggiungendo i mappatori e aggiungendo ogni azione a `CONNECTED_ACTIONS`; poi tempo reale e offline (passo 7).
 
 Eseguire: `cd apps/api && npm test` (serve Postgres, `TEST_DATABASE_URL`).

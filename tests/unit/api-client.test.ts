@@ -4,6 +4,12 @@ import { ApiError, createApi } from "@/lib/api-client";
 const reply = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
 
 describe("api client", () => {
+  it("signs in, then loads the user from /auth/me", async () => {
+    const f = vi.fn((url: string) => reply(200, url.endsWith("/me") ? { id: "u1", name: "Ann" } : { ok: true }));
+    const u = await createApi({ fetch: f as never }).login("acme", "a@b.co", "pw");
+    expect(u).toMatchObject({ name: "Ann" });
+    expect(f.mock.calls.map((c) => (c as unknown as [string])[0])).toEqual(["/api/auth/login", "/api/auth/me"]);
+  });
   it("sends JSON with credentials to the /api prefix", async () => {
     const f = vi.fn(() => reply(200, { id: "u1" }));
     await createApi({ fetch: f as never }).login("acme", "a@b.co", "pw");

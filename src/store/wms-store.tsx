@@ -58,6 +58,7 @@ import { seedAppointments, validateAppointment, type CrossDockMatch } from "@/li
 import { DEFAULT_RATE_CARD, billableOrders, buildInvoice, validateRateCard } from "@/lib/domain/billing";
 import { safeFileName, validateDocument } from "@/lib/domain/documents";
 import { diffInventory, toEntries } from "@/lib/domain/ledger";
+import { API_MODE, api, apiSession, CONNECTED_ACTIONS } from "@/lib/api-session";
 import { planBuild, seedKits } from "@/lib/domain/kitting";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
 import { allocateOrder, applyReservations, consumeReservations } from "@/lib/domain/allocation";
@@ -138,6 +139,13 @@ function withPermissions<A extends Record<string, (...args: never[]) => unknown>
   const out = {} as Record<string, unknown>;
   for (const [name, fn] of Object.entries(actions)) {
     const perm = ACTION_PERMISSION[name];
+    if (API_MODE && perm && !CONNECTED_ACTIONS.has(name)) {
+      out[name] = () => {
+        toast.error("Not connected to the server yet", { description: `${name.replace(/([A-Z])/g, " $1").toLowerCase()} still runs on demo data only, so it is disabled while connected to the backend.` });
+        return undefined;
+      };
+      continue;
+    }
     out[name] = perm
       ? (...args: never[]) => {
           if (!can(CURRENT_USER.role, perm)) {
@@ -697,10 +705,26 @@ function useStoreValue() {
 
 
   /* ───────── Stock status, expiry and LPNs ───────── */
+  /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[] }) => {
+    prevInventory.current = d.inventory;
+    setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
+    setInbound([]); setOrders([]); setPickTasks([]); setTransfers([]); setAdjustments([]); setCycleCounts([]); setReturns([]); setLpns([]); setActivity([]); setNotifications([]);
+  }, []);
+
   const setInventoryHold = React.useCallback(
     (id: string, hold: HoldStatus, reason?: string) => {
       const r = inventory.find((x) => x.id === id);
       if (!r) return;
+      if (API_MODE) {
+        const siteId = apiSession.siteIds.get(r.warehouseId);
+        if (!siteId) return;
+        api.setHold(siteId, id, hold === "available" ? null : hold, reason?.trim() || "Changed in the web app")
+          .then(() => apiSession.refresh())
+          .then(() => toast.success(hold === "available" ? "Stock released from hold" : `Stock set to ${hold.replace("_", " ")}`))
+          .catch((e: Error) => toast.error("The server refused the change", { description: e.message }));
+        return;
+      }
       setInventory((prev) => prev.map((x) => (x.id === id ? { ...x, hold: hold === "available" ? undefined : hold, updatedAt: nowIso() } : x)));
       log({ module: "Inventory", action: hold === "available" ? "Stock released from hold" : `Stock set to ${hold.replace("_", " ")}`, entity: r.sku, details: `${r.locationCode} · lot ${r.lot}${reason ? ` · ${reason}` : ""}`, severity: hold === "available" ? "success" : "warning" });
     },
@@ -948,6 +972,7 @@ function useStoreValue() {
   const latestActivity = React.useRef(activity);
   latestActivity.current = activity;
   React.useEffect(() => {
+    if (API_MODE) return; // the server's ledger is the record
     const changes = diffInventory(prevInventory.current, inventory);
     prevInventory.current = inventory;
     if (!changes.length) return;
@@ -1125,6 +1150,7 @@ function useStoreValue() {
     kits,
     serials: serials.filter((x) => x.warehouseId === warehouseId),
     ledger,
+    hydrate,
     invoices,
     rateCard,
     ...scoped,

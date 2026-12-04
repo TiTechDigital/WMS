@@ -131,3 +131,16 @@ describe("stock routes", () => {
     expect((await ctx.app.inject({ method: "POST", url: "/products", headers: { cookie: op.cookie }, payload: { sku: "ZZ-9", name: "x" } })).statusCode).toBe(403);
   });
 });
+
+describe("read models for the frontend", () => {
+  it("lists locations and returns ids needed to link stock to products and locations", async () => {
+    await post(4);
+    const c = (await login(ctx.app, ctx.world.users.Viewer.email)).cookie;
+    const locs = (await ctx.app.inject({ method: "GET", url: `/sites/${ctx.world.siteId}/locations`, headers: { cookie: c } })).json().locations;
+    expect(locs.map((l: { code: string }) => l.code)).toEqual(["A-01", "B-01"]);
+    const inv = (await ctx.app.inject({ method: "GET", url: `/sites/${ctx.world.siteId}/inventory`, headers: { cookie: c } })).json().inventory[0];
+    expect(inv).toMatchObject({ productId: ctx.world.productId, locationId: ctx.world.locationId, total: 4 });
+    const prod = (await ctx.app.inject({ method: "GET", url: "/products", headers: { cookie: c } })).json().products[0];
+    expect(prod).toMatchObject({ sku: "WIDGET-1", uom: "EA", unitsPerCase: 1 });
+  });
+});

@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { WmsStoreProvider } from "@/store/wms-store";
 import { AuthProvider } from "@/store/auth";
+import { ApiSync } from "@/store/api-sync";
 import { TZ_STORAGE_KEY, setDisplayTimeZone } from "@/lib/format";
 
 // Applied before any page renders: pages only mount after sign-in, so this cannot cause a hydration mismatch.
@@ -17,6 +18,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <AuthProvider>
     <WmsStoreProvider>
       <TooltipProvider delayDuration={250}>
+        <ApiSync />
         {children}
         <Toaster
           position="bottom-right"
