@@ -4,9 +4,11 @@ import * as React from "react";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { WmsStoreProvider } from "@/store/wms-store";
+import { AuthProvider } from "@/store/auth";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
+    <AuthProvider>
     <WmsStoreProvider>
       <TooltipProvider delayDuration={250}>
         {children}
@@ -21,5 +23,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
         />
       </TooltipProvider>
     </WmsStoreProvider>
+    </AuthProvider>
   );
 }

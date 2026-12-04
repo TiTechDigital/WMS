@@ -52,15 +52,15 @@ function Cell({ l, onSelect, highlight, className, children }: { l: Location; on
       <button
         onClick={() => onSelect(l)}
         className={cn(
-          "rounded-[3px] border border-black/[0.06] transition-[opacity,transform] hover:z-10 hover:scale-110 hover:ring-2 hover:ring-foreground/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+          "relative rounded-[3px] border border-black/[0.06] transition-[opacity,transform] hover:z-10 hover:scale-110 hover:ring-2 hover:ring-foreground/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
           cellClass(l),
           dim && "opacity-20",
           hit && "ring-2 ring-[#eb6834] ring-offset-1",
           className
         )}
-        aria-label={`${l.code}, ${pct}% occupied`}
       >
         {children}
+        <span className="sr-only">{`${l.code}, ${pct}% occupied`}</span>
       </button>
     </Hint>
   );

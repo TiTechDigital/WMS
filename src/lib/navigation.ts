@@ -16,6 +16,8 @@ import {
   FileBarChart,
   History,
   Settings,
+  ClipboardCheck,
+  Undo2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -50,6 +52,8 @@ export const NAVIGATION: NavSection[] = [
       { title: "Outbound Operations", href: "/outbound", icon: Truck, description: "Fulfilment pipeline and shipping" },
       { title: "Picking & Packing", href: "/picking", icon: ScanLine, description: "Operator task execution", badgeKey: "activePicks" },
       { title: "Stock Transfers", href: "/transfers", icon: ArrowLeftRight, description: "Moves, replenishment and rebalancing" },
+      { title: "Cycle Counts", href: "/cycle-counts", icon: ClipboardCheck, description: "Blind counts, variance review and accuracy" },
+      { title: "Returns", href: "/returns", icon: Undo2, description: "RMAs, inspection and restock" },
       { title: "Stock Adjustments", href: "/adjustments", icon: SlidersHorizontal, description: "Counts, write-offs and corrections", badgeKey: "pendingAdjustments" },
     ],
   },

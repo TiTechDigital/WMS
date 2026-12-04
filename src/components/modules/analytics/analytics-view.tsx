@@ -100,7 +100,7 @@ export function AnalyticsView() {
               </Label>
             </div>
             <Select value={grain} onValueChange={(v) => setGrain(v as typeof grain)}>
-              <SelectTrigger className="w-32">
+              <SelectTrigger className="w-32" aria-label="Chart interval">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

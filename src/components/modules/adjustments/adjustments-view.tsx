@@ -5,6 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Check, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { useWms, nowIso, CURRENT_USER } from "@/store/wms-store";
+import { useAuth } from "@/store/auth";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable, inArrayFilter } from "@/components/data-table/data-table";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ type Row = StockAdjustment & { delta: number };
 
 export function AdjustmentsView() {
   const { adjustments, warehouse, actions } = useWms();
+  const canApprove = useAuth().can("adjustment.approve");
   const [tab, setTab] = React.useState<"pending" | "all">("all");
   const [open, setOpen] = React.useState(false);
   const [presetSku, setPresetSku] = React.useState<string | undefined>();
@@ -76,10 +78,10 @@ export function AdjustmentsView() {
       cell: ({ row }) =>
         row.original.status === "pending" ? (
           <div className="flex justify-end gap-1">
-            <Button size="sm" variant="secondary" onClick={() => review([row.original.id], "approved")}>
+            <Button size="sm" variant="secondary" disabled={!canApprove} title={canApprove ? undefined : "Needs the Manager role or higher"} onClick={() => review([row.original.id], "approved")}>
               <Check /> Approve
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label="Reject" onClick={() => review([row.original.id], "rejected")}>
+            <Button size="icon-sm" variant="ghost" aria-label="Reject" disabled={!canApprove} onClick={() => review([row.original.id], "rejected")}>
               <X />
             </Button>
           </div>
@@ -148,7 +150,7 @@ export function AdjustmentsView() {
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={!ids.length}
+                disabled={!ids.length || !canApprove}
                 onClick={() => {
                   const list = sel.filter((s) => s.status === "pending");
                   const value = list.reduce((a, r) => a + r.valueImpact, 0);
@@ -169,7 +171,7 @@ export function AdjustmentsView() {
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={!ids.length}
+                disabled={!ids.length || !canApprove}
                 onClick={() =>
                   confirm({
                     title: `Reject ${ids.length} adjustment${ids.length === 1 ? "" : "s"}?`,
@@ -199,6 +201,7 @@ export function AdjustmentsView() {
 
 function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean; onOpenChange: (v: boolean) => void; presetSku?: string }) {
   const { products, inventory, warehouse, adjustments, actions } = useWms();
+  const canPost = useAuth().can("adjustment.approve");
   const [product, setProduct] = React.useState<Product | undefined>();
   const [loc, setLoc] = React.useState("");
   const [counted, setCounted] = React.useState("");
@@ -253,8 +256,9 @@ function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean;
       status: "pending",
       valueImpact: Number((delta * product.unitCost).toFixed(2)),
     };
-    actions.createAdjustment(a, postNow);
-    toast.success(`${a.id} ${postNow ? "posted" : "submitted for approval"}`, { description: `${product.sku} ${delta > 0 ? "+" : ""}${delta} at ${rec.locationCode}` });
+    const post = postNow && canPost;
+    actions.createAdjustment(a, post);
+    toast.success(`${a.id} ${post ? "posted" : "submitted for approval"}`, { description: `${product.sku} ${delta > 0 ? "+" : ""}${delta} at ${rec.locationCode}` });
     onOpenChange(false);
   };
 
@@ -320,7 +324,7 @@ function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean;
                 <Label htmlFor="adj-post">Post immediately</Label>
                 <p className="text-2xs text-muted-foreground">Skip approval — you hold the Operations Manager role.</p>
               </div>
-              <Switch id="adj-post" checked={postNow} onCheckedChange={setPostNow} />
+              <Switch id="adj-post" checked={postNow && canPost} disabled={!canPost} onCheckedChange={setPostNow} />
             </div>
             {error && <p className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger-text">{error}</p>}
           </DialogBody>
@@ -328,7 +332,7 @@ function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean;
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit">{postNow ? "Post adjustment" : "Submit for approval"}</Button>
+            <Button type="submit">{postNow && canPost ? "Post adjustment" : "Submit for approval"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

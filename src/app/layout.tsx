@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
@@ -7,7 +7,11 @@ import { Providers } from "./providers";
 export const metadata: Metadata = {
   title: { default: "Halden WMS", template: "%s · Halden WMS" },
   description: "Warehouse management system for distribution centers and fulfilment operations.",
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon.svg" },
 };
+
+export const viewport: Viewport = { themeColor: "#2563EB" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

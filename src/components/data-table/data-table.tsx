@@ -330,7 +330,7 @@ export function DataTable<T>({
           <div className="flex items-center gap-1.5">
             <span>Rows</span>
             <Select value={String(ps)} onValueChange={(v) => table.setPageSize(Number(v))}>
-              <SelectTrigger className="h-7 w-[64px] text-xs">
+              <SelectTrigger className="h-7 w-[64px] text-xs" aria-label="Rows per page">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

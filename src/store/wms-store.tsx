@@ -34,15 +34,69 @@ import type {
   Supplier,
 } from "@/types";
 import { INBOUND_STAGES, ORDER_STAGES } from "@/types";
+import { CURRENT_USER } from "@/lib/session";
+import { can, requiredRole, type Permission } from "@/lib/domain/permissions";
+import { toast } from "sonner";
 import { countSummary, isCountComplete, lineValueImpact, lineVariance } from "@/lib/domain/cycle-count";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
 
-export const CURRENT_USER = {
-  name: "Alex Morgan",
-  email: "alex.morgan@northstar-logistics.com",
-  role: "Operations Manager",
-  company: "Northstar Logistics",
+export { CURRENT_USER };
+
+
+/** Permission required for each mutating action. Read-only helpers (log, notifications) are not listed. */
+const ACTION_PERMISSION: Record<string, Permission> = {
+  upsertProduct: "catalog.edit",
+  upsertSupplier: "catalog.edit",
+  upsertCustomer: "catalog.edit",
+  upsertEmployee: "catalog.edit",
+  setEmployeeStatus: "catalog.edit",
+  setLocationStatus: "location.block",
+  advanceInbound: "inbound.receive",
+  updateInboundLine: "inbound.receive",
+  createInbound: "inbound.receive",
+  advanceOrder: "order.release",
+  setOrderStatus: "order.release",
+  setOrderPriority: "order.release",
+  createOrder: "order.release",
+  assignTask: "order.release",
+  setTaskStatus: "pick.execute",
+  confirmPick: "pick.execute",
+  createTransfer: "transfer.create",
+  setTransferStatus: "transfer.create",
+  createAdjustment: "inventory.adjust",
+  reviewAdjustment: "adjustment.approve",
+  createCycleCount: "count.manage",
+  cancelCycleCount: "count.manage",
+  startCycleCount: "inventory.adjust",
+  recordCount: "inventory.adjust",
+  submitCycleCount: "inventory.adjust",
+  approveCycleCount: "count.approve",
+  requestRecount: "count.approve",
+  createReturn: "returns.process",
+  reviewReturn: "returns.process",
+  receiveReturn: "returns.process",
 };
+
+/**
+ * Wrap every mutating action so it refuses to run when the signed-in role lacks the permission.
+ * Screens also hide or disable controls, but this is the check that cannot be bypassed from the UI.
+ */
+function withPermissions<A extends Record<string, (...args: never[]) => unknown>>(actions: A): A {
+  const out = {} as Record<string, unknown>;
+  for (const [name, fn] of Object.entries(actions)) {
+    const perm = ACTION_PERMISSION[name];
+    out[name] = perm
+      ? (...args: never[]) => {
+          if (!can(CURRENT_USER.role, perm)) {
+            toast.error("Not permitted", { description: `${name.replace(/([A-Z])/g, " $1").toLowerCase()} needs the ${requiredRole(perm)} role or higher.` });
+            return undefined;
+          }
+          return (fn as (...a: never[]) => unknown)(...args);
+        }
+      : fn;
+  }
+  return out as A;
+}
 
 type Ctx = ReturnType<typeof useStoreValue>;
 const StoreContext = React.createContext<Ctx | null>(null);
@@ -369,7 +423,9 @@ function useStoreValue() {
 
   /* ───────── Adjustments ───────── */
   const createAdjustment = React.useCallback(
-    (a: StockAdjustment, postNow = false) => {
+    (a: StockAdjustment, requestPostNow = false) => {
+      // Posting immediately skips the approval step, so it needs the approver permission.
+      const postNow = requestPostNow && can(CURRENT_USER.role, "adjustment.approve");
       const rec = postNow ? { ...a, status: "approved" as const, approvedBy: CURRENT_USER.name } : a;
       setAdjustments((prev) => [rec, ...prev]);
       if (postNow) applyStockDelta(a.warehouseId, a.productId, a.after - a.before, a.locationCode);
@@ -571,7 +627,7 @@ function useStoreValue() {
     customers,
     notifications,
     ...scoped,
-    actions: {
+    actions: withPermissions({
       log,
       upsertProduct,
       upsertSupplier,
@@ -606,7 +662,7 @@ function useStoreValue() {
       markNotificationRead,
       markAllNotificationsRead,
       dismissNotification,
-    },
+    }),
   };
 }
 

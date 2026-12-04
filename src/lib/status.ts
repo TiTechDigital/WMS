@@ -1,10 +1,12 @@
 import type { BadgeTone } from "@/components/ui/badge";
 import type {
+  CycleCountStatus,
   InboundStatus,
   LocationStatus,
   OrderStatus,
   Priority,
   ProductStatus,
+  ReturnStatus,
   StockStatus,
   TaskStatus,
   TransferStatus,
@@ -105,4 +107,20 @@ export const LOCATION_TYPE_LABEL: Record<string, string> = {
   cold: "Cold rack",
   staging: "Staging lane",
   dock: "Dock door",
+};
+
+export const COUNT_STATUS: Record<CycleCountStatus, Meta> = {
+  scheduled: { label: "Scheduled", tone: "neutral" },
+  in_progress: { label: "Counting", tone: "primary" },
+  review: { label: "Variance review", tone: "warning" },
+  completed: { label: "Completed", tone: "success" },
+  cancelled: { label: "Cancelled", tone: "danger" },
+};
+
+export const RETURN_STATUS: Record<ReturnStatus, Meta> = {
+  requested: { label: "Requested", tone: "neutral" },
+  authorized: { label: "Authorized", tone: "cyan" },
+  received: { label: "Received", tone: "primary" },
+  closed: { label: "Closed", tone: "success" },
+  rejected: { label: "Rejected", tone: "danger" },
 };

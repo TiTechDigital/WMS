@@ -15,16 +15,20 @@ export function Progress({
   tone = "primary",
   className,
   size = "sm",
+  label,
 }: {
   value: number;
   tone?: ProgressTone;
   className?: string;
   size?: "xs" | "sm" | "md";
+  /** Accessible name. Defaults to the percentage so a bar is never unnamed. */
+  label?: string;
 }) {
   const v = Math.max(0, Math.min(100, value));
   return (
     <div
       role="progressbar"
+      aria-label={label ?? `${Math.round(v)} percent`}
       aria-valuenow={Math.round(v)}
       aria-valuemin={0}
       aria-valuemax={100}

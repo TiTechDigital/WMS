@@ -36,6 +36,8 @@ export const TabsTrigger = React.forwardRef<
       "group-data-[variant=segmented]/tabs:h-full group-data-[variant=segmented]/tabs:rounded-[5px] group-data-[variant=segmented]/tabs:px-2.5 group-data-[variant=segmented]/tabs:text-xs group-data-[variant=segmented]/tabs:data-[state=active]:bg-surface group-data-[variant=segmented]/tabs:data-[state=active]:text-foreground group-data-[variant=segmented]/tabs:data-[state=active]:shadow-card",
       className
     )}
+    // Inactive panels are unmounted, so Radix's aria-controls would point at an id that is not in the DOM.
+    aria-controls={undefined}
     {...props}
   />
 ));

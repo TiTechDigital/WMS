@@ -33,8 +33,13 @@ export function suggestPutaway(product: Product, quantity: number, locations: Lo
       const free = location.capacity - location.occupied;
       const reasons: string[] = [];
       let score = 0;
-      if (heldCodes.has(location.code)) (score += 100), reasons.push("Already holds this SKU");
-      else if (heldZones.has(location.zone)) (score += 40), reasons.push(`Same zone as existing stock (${location.zone})`);
+      if (heldCodes.has(location.code)) {
+        score += 100;
+        reasons.push("Already holds this SKU");
+      } else if (heldZones.has(location.zone)) {
+        score += 40;
+        reasons.push(`Same zone as existing stock (${location.zone})`);
+      }
       score += Math.round(30 * (1 - (free - quantity) / location.capacity));
       reasons.push(`${free} units free`);
       return { location, free, score, reasons };

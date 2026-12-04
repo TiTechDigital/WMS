@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, MapPin, Minus, Pause, Play, Plus, ScanBarcode, SkipForward, UserPlus } from "lucide-react";
+import { AlertTriangle, Camera, Check, ChevronLeft, ChevronRight, MapPin, Minus, Pause, Play, Plus, ScanBarcode, SkipForward, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useWms } from "@/store/wms-store";
+import { useAuth } from "@/store/auth";
+import { CameraScanner } from "@/components/shared/camera-scanner";
 import { PRIORITY, TASK_STATUS } from "@/lib/status";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -20,6 +22,9 @@ import type { PickTask } from "@/types";
  */
 export function PickConsole({ task }: { task: PickTask }) {
   const { actions, employees, products } = useWms();
+  const { can } = useAuth();
+  const canPick = can("pick.execute");
+  const [camera, setCamera] = React.useState(false);
   const firstOpen = Math.max(0, task.lines.findIndex((l) => l.picked < l.quantity));
   const [idx, setIdx] = React.useState(firstOpen);
   const [locOk, setLocOk] = React.useState(false);
@@ -56,10 +61,12 @@ export function PickConsole({ task }: { task: PickTask }) {
   };
 
   const confirm = (amount: number) => {
-    if (!line) return;
+    if (!line || !canPick) return;
     ensureStarted();
     const newPicked = Math.min(line.quantity, line.picked + amount);
-    const { completed } = actions.confirmPick(task.id, idx, newPicked);
+    const res = actions.confirmPick(task.id, idx, newPicked);
+    if (!res) return;
+    const { completed } = res;
     pulse("ok");
     if (completed) {
       toast.success(`${task.id} complete`, { description: `${task.orderId} released to packing` });
@@ -73,8 +80,13 @@ export function PickConsole({ task }: { task: PickTask }) {
 
   const onScan = (e: React.FormEvent) => {
     e.preventDefault();
-    const v = scan.trim().toUpperCase();
+    const v = scan.trim();
     setScan("");
+    handleScan(v);
+  };
+
+  const handleScan = (raw: string) => {
+    const v = raw.trim().toUpperCase();
     if (!v || !line) return;
     if (v === line.locationCode.toUpperCase() || line.locationCode.toUpperCase().endsWith(v)) {
       setLocOk(true);
@@ -217,6 +229,9 @@ export function PickConsole({ task }: { task: PickTask }) {
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground">Enter ↵</span>
             </form>
             <div className="flex flex-wrap gap-1.5 text-2xs text-muted-foreground">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setCamera(true)}>
+                <Camera /> Scan with camera
+              </Button>
               <span>Simulate scan:</span>
               <button type="button" className="rounded border px-2 py-1 font-mono hover:bg-accent" onClick={() => { setScan(line.locationCode); inputRef.current?.focus(); }}>
                 {line.locationCode}
@@ -236,7 +251,7 @@ export function PickConsole({ task }: { task: PickTask }) {
                   <Plus />
                 </Button>
               </div>
-              <Button size="xl" className="flex-1" disabled={line.picked >= line.quantity} onClick={() => confirm(qty)}>
+              <Button size="xl" className="flex-1" disabled={!canPick || line.picked >= line.quantity} onClick={() => confirm(qty)}>
                 <Check /> Confirm {qty}
               </Button>
             </div>
@@ -295,6 +310,12 @@ export function PickConsole({ task }: { task: PickTask }) {
         </span>
         <span>{task.cart ?? "No cart"}</span>
       </div>
+      <CameraScanner open={camera} onOpenChange={setCamera} onScan={handleScan} />
+      {!canPick && (
+        <p role="note" className="border-t px-5 py-2 text-xs text-muted-foreground">
+          Your role is read-only here. Picking needs the Operator role or higher.
+        </p>
+      )}
     </div>
   );
 }

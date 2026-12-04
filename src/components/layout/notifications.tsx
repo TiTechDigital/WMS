@@ -29,10 +29,11 @@ export function NotificationsPanel() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative" aria-label={`Notifications (${unread} unread)`}>
-          <Bell />
+        <Button variant="ghost" size="icon" className="relative">
+          <Bell aria-hidden />
+          <span className="sr-only">Notifications{unread > 0 ? `, ${unread} unread` : ""}</span>
           {unread > 0 && (
-            <span className="absolute right-1 top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-semibold text-white ring-2 ring-surface">
+            <span aria-hidden className="absolute right-1 top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-semibold text-white ring-2 ring-surface">
               {unread}
             </span>
           )}

@@ -19,7 +19,6 @@ import { REPORTS, type ReportDef, type ReportRow } from "./report-catalog";
 import { downloadCsv } from "@/lib/csv";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { REFERENCE_NOW } from "@/lib/constants";
-import { cn } from "@/lib/utils";
 
 type Run = { id: string; reportId: string; at: string; rows: number; by: string; site: string; data: ReportRow[] };
 type Schedule = { id: string; reportId: string; frequency: string; time: string; recipients: string; enabled: boolean };
@@ -120,10 +119,13 @@ export function ReportsView() {
                     setSchedules((prev) => prev.map((x) => (x.id === s.id ? { ...x, enabled: v } : x)));
                     toast.success(v ? "Schedule enabled" : "Schedule paused", { description: name(s.reportId) });
                   }}
-                  aria-label="Enabled"
+                  aria-label={`Enable ${name(s.reportId)} schedule`}
                 />
-                <div className={cn("min-w-0 flex-1", !s.enabled && "opacity-60")}>
-                  <div className="truncate text-[13px] font-medium">{name(s.reportId)}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-medium">
+                    {name(s.reportId)}
+                    {!s.enabled && <span className="ml-2 rounded bg-accent px-1.5 py-0.5 text-2xs font-normal text-muted-foreground">Paused</span>}
+                  </div>
                   <div className="truncate text-2xs text-muted-foreground">
                     {s.frequency} at {s.time} · {s.recipients}
                   </div>

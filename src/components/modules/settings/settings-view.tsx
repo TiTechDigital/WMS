@@ -4,6 +4,7 @@ import * as React from "react";
 import { Building2, Check, Cloud, Plug, ShieldCheck, Truck, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useWms, CURRENT_USER } from "@/store/wms-store";
+import { useAuth } from "@/store/auth";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,7 @@ const PERMS = ["Execute tasks", "Edit inventory", "Release waves", "Approve adju
 
 export function SettingsView() {
   const { warehouse, all, setWarehouseId, actions } = useWms();
+  const canEdit = useAuth().can("settings.edit");
   const initialTab = useInitialParam("tab");
   const [tab, setTab] = React.useState(initialTab ?? "general");
   useQueryFlag("tab", setTab);
@@ -83,6 +85,11 @@ export function SettingsView() {
   return (
     <div className="space-y-4">
       <PageHeader title="Settings" description="Organization, sites, users and integrations" />
+      {!canEdit && (
+        <p role="note" className="rounded-md border bg-subtle px-3 py-2 text-[13px] text-muted-foreground">
+          Organization settings are read-only for your role. Only an Admin can change them. Your own profile stays editable.
+        </p>
+      )}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="general">General</TabsTrigger>
@@ -94,6 +101,7 @@ export function SettingsView() {
         </TabsList>
 
         <TabsContent value="general" className="mt-4 max-w-4xl space-y-4">
+<fieldset disabled={!canEdit} className="contents">
           <Card>
             <CardHeader title="Organization" description="Applies to all sites" />
             <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -141,9 +149,11 @@ export function SettingsView() {
               <Button disabled={!dirty} onClick={save}>Save changes</Button>
             </CardFooter>
           </Card>
+</fieldset>
         </TabsContent>
 
         <TabsContent value="sites" className="mt-4">
+<fieldset disabled={!canEdit} className="contents">
           <div className="grid gap-3 lg:grid-cols-3">
             {WAREHOUSES.map((w) => {
               const locs = all.locations.filter((l) => l.warehouseId === w.id);
@@ -163,9 +173,11 @@ export function SettingsView() {
               );
             })}
           </div>
+</fieldset>
         </TabsContent>
 
         <TabsContent value="users" className="mt-4 space-y-4">
+<fieldset disabled={!canEdit} className="contents">
           <Card>
             <CardHeader title="Role permissions" description="Default access by job function" />
             <div className="overflow-x-auto">
@@ -197,9 +209,11 @@ export function SettingsView() {
               ))}
             </div>
           </Card>
+</fieldset>
         </TabsContent>
 
         <TabsContent value="notifications" className="mt-4 max-w-3xl">
+<fieldset disabled={!canEdit} className="contents">
           <Card>
             <CardHeader title="Notification preferences" description="Choose how you’re alerted. Changes save automatically." />
             <div className="divide-y">
@@ -216,9 +230,11 @@ export function SettingsView() {
               ))}
             </div>
           </Card>
+</fieldset>
         </TabsContent>
 
         <TabsContent value="integrations" className="mt-4">
+<fieldset disabled={!canEdit} className="contents">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {INTEGRATIONS.map((i) => {
               const on = conns[i.id];
@@ -246,6 +262,7 @@ export function SettingsView() {
               );
             })}
           </div>
+</fieldset>
         </TabsContent>
 
         <TabsContent value="profile" className="mt-4 max-w-2xl">

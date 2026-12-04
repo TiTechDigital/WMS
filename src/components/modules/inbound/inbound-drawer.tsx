@@ -15,13 +15,17 @@ import { INBOUND_STATUS, PRIORITY } from "@/lib/status";
 import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { INBOUND_STAGES } from "@/types";
 import { NEXT_ACTION, shipmentTotals } from "./inbound-shared";
+import { PutawayPlan } from "./putaway-plan";
+import { useAuth } from "@/store/auth";
 import { cn } from "@/lib/utils";
 
 export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenChange: (v: boolean) => void }) {
   const { inbound, suppliers, actions } = useWms();
   const s = inbound.find((x) => x.id === id);
   const supplier = suppliers.find((x) => x.id === s?.supplierId);
-  const editable = s && (s.status === "arrived" || s.status === "receiving");
+  const { can } = useAuth();
+  const canReceive = can("inbound.receive");
+  const editable = canReceive && s && (s.status === "arrived" || s.status === "receiving");
 
   const advance = () => {
     if (!s) return;
@@ -92,6 +96,8 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                     ]}
                   />
                 </div>
+
+                {(s.status === "quality_check" || s.status === "putaway") && <PutawayPlan shipment={s} />}
 
                 <div>
                   <SectionTitle action={editable ? <span className="text-2xs text-primary">Enter counted quantities</span> : undefined}>Lines ({s.lines.length})</SectionTitle>
@@ -165,7 +171,7 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                   )}
                 </div>
                 {NEXT_ACTION[s.status] ? (
-                  <Button onClick={advance}>
+                  <Button onClick={advance} disabled={!canReceive} title={canReceive ? undefined : "Needs the Operator role or higher"}>
                     {NEXT_ACTION[s.status]} <ArrowRight />
                   </Button>
                 ) : (

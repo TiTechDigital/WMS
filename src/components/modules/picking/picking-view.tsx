@@ -108,7 +108,7 @@ export function PickingView() {
                 <div className="flex gap-2">
                   <Input type="search" aria-label="Search pick tasks by task, order or picker" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Task, order, picker…" />
                   <Select value={zone} onValueChange={setZone}>
-                    <SelectTrigger className="w-28">
+                    <SelectTrigger className="w-28" aria-label="Filter by zone">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

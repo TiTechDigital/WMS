@@ -64,7 +64,6 @@ export function ExceptionsStrip() {
               <Link
                 href={i.href}
                 className="group flex h-full items-start gap-3 px-4 py-3 transition-colors hover:bg-subtle focus-visible:outline-offset-[-2px]"
-                aria-label={`${i.label}: ${i.count}${clear ? "" : i.severity === "critical" ? ", critical" : ", needs review"}. Open queue.`}
               >
                 <span
                   className={cn(
@@ -79,6 +78,7 @@ export function ExceptionsStrip() {
                   <span className={cn("block text-xl font-semibold leading-6 tabular", clear && "text-muted-foreground")}>{i.count}</span>
                   <span className="block text-xs font-medium leading-4">{i.label}</span>
                   <span className="block text-2xs text-muted-foreground">{i.detail}</span>
+                  <span className="sr-only">{clear ? "All clear." : i.severity === "critical" ? "Critical." : "Needs review."} Open queue.</span>
                 </span>
               </Link>
             </li>
