@@ -1,4 +1,5 @@
 import type {
+  CycleCount,
   Customer,
   Employee,
   InboundShipment,
@@ -9,6 +10,7 @@ import type {
   PickTask,
   Priority,
   Product,
+  ReturnOrder,
   SalesChannel,
   StockAdjustment,
   StockTransfer,
@@ -18,6 +20,7 @@ import type {
 } from "@/types";
 import { REFERENCE_NOW, WAREHOUSES, type WarehouseId } from "@/lib/constants";
 import { createRng } from "@/lib/random";
+import { buildCountLines, zoneOf } from "@/lib/domain/cycle-count";
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
@@ -332,6 +335,68 @@ export function generateAdjustments(inventory: InventoryRecord[], products: Prod
         valueImpact: Number((delta * (cost.get(r.productId) ?? 10)).toFixed(2)),
       });
     }
+  });
+  return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/* ───────────── Cycle counts & returns ───────────── */
+
+export function generateCycleCounts(inventory: InventoryRecord[], products: Product[], employees: Employee[]): CycleCount[] {
+  const out: CycleCount[] = [];
+  let seq = 4100;
+  WAREHOUSES.forEach((wh, wi) => {
+    const rng = createRng(7700 + wi);
+    const stock = inventory.filter((r) => r.warehouseId === wh.id);
+    const controllers = employees.filter((e) => e.warehouseId === wh.id && ["Inventory Controller", "Shift Supervisor"].includes(e.role));
+    const zones = [...new Set(stock.map((r) => zoneOf(r.locationCode)))].filter(Boolean).sort();
+    (["scheduled", "in_progress", "completed"] as const).forEach((status, i) => {
+      const zone = zones[i % zones.length];
+      const lines = buildCountLines(stock, products, { zone, limit: 12 });
+      if (!lines.length) return;
+      const finished = status === "completed";
+      out.push({
+        id: `CC-${++seq}`,
+        warehouseId: wh.id,
+        name: `Zone ${zone} cycle count`,
+        scope: zone,
+        status,
+        scheduledFor: at((i - 1) * 24 * HOUR),
+        createdBy: controllers.length ? controllers[0].name : "System",
+        assignedTo: status === "scheduled" ? undefined : controllers.length ? rng.pick(controllers).name : undefined,
+        createdAt: at(-(48 + i * 24) * HOUR),
+        completedAt: finished ? at(-6 * HOUR) : undefined,
+        lines: lines.map((l, li) => ({ ...l, counted: finished ? l.expected + (li % 5 === 0 ? -1 : 0) : status === "in_progress" && li < 4 ? l.expected : undefined })),
+      });
+    });
+  });
+  return out;
+}
+
+export function generateReturns(orders: Order[]): ReturnOrder[] {
+  const out: ReturnOrder[] = [];
+  let seq = 2300;
+  WAREHOUSES.forEach((wh, wi) => {
+    const rng = createRng(8800 + wi);
+    const shipped = orders.filter((o) => o.warehouseId === wh.id && (o.status === "shipped" || o.status === "delivered") && o.shippedAt);
+    (["requested", "authorized", "authorized", "received", "closed"] as const).forEach((status) => {
+      const o = shipped[rng.int(0, shipped.length - 1)];
+      if (!o) return;
+      const l = o.lines[0];
+      const qty = Math.max(1, Math.min(l.quantity, rng.int(1, 3)));
+      const done = status === "closed";
+      out.push({
+        id: `RMA-${++seq}`,
+        warehouseId: wh.id,
+        orderId: o.id,
+        customerName: o.customerName,
+        reason: rng.pick(["Damaged in transit", "Wrong item shipped", "Defective", "Customer changed mind", "Not as described"] as const),
+        status,
+        createdAt: at(-rng.int(24, 24 * 9) * HOUR),
+        receivedAt: status === "received" || done ? at(-rng.int(2, 20) * HOUR) : undefined,
+        closedAt: done ? at(-rng.int(1, 6) * HOUR) : undefined,
+        lines: [{ productId: l.productId, sku: l.sku, productName: l.productName, quantity: qty, unitPrice: l.unitPrice, receivedQty: status === "received" || done ? qty : 0, disposition: done ? "restock" : undefined }],
+      });
+    });
   });
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

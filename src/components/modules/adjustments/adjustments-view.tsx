@@ -223,7 +223,7 @@ function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean;
     setError(null);
   }, [open, presetSku, stocked]);
 
-  const recs = product ? inventory.filter((r) => r.productId === product.id) : [];
+  const recs = React.useMemo(() => (product ? inventory.filter((r) => r.productId === product.id) : []), [product, inventory]);
   const rec = recs.find((r) => r.locationCode === loc);
   React.useEffect(() => {
     if (recs.length === 1 && !loc) setLoc(recs[0].locationCode);

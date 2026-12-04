@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Boxes, Cog, MapPin, PackageOpen, PackageSearch, ScanLine, SlidersHorizontal, Truck, UserRound } from "lucide-react";
+import { ArrowLeftRight, Boxes, ClipboardCheck, Cog, MapPin, PackageOpen, PackageSearch, ScanLine, Undo2, SlidersHorizontal, Truck, UserRound } from "lucide-react";
 import type { ActivityEvent, LogModule } from "@/types";
 import { cn } from "@/lib/utils";
 import { formatRelative } from "@/lib/format";
@@ -10,6 +10,8 @@ export const MODULE_ICON: Record<LogModule, React.ElementType> = {
   Picking: ScanLine,
   Transfers: ArrowLeftRight,
   Adjustments: SlidersHorizontal,
+  "Cycle counts": ClipboardCheck,
+  Returns: Undo2,
   Products: PackageSearch,
   Locations: MapPin,
   Users: UserRound,

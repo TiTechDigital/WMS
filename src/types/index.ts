@@ -312,6 +312,67 @@ export interface StockAdjustment {
   valueImpact: number;
 }
 
+/* ───────────────────────────── Cycle counts ───────────────────────────── */
+
+export type CycleCountStatus = "scheduled" | "in_progress" | "review" | "completed" | "cancelled";
+
+export interface CycleCountLine {
+  inventoryId: ID;
+  productId: ID;
+  sku: string;
+  productName: string;
+  locationCode: string;
+  /** System quantity at the time the count was created. Hidden from the counter (blind count). */
+  expected: number;
+  counted?: number;
+  unitCost: number;
+}
+
+export interface CycleCount {
+  id: ID; // CC-xxxx
+  warehouseId: WarehouseId;
+  name: string;
+  /** Zone code the count covers, or "Custom". */
+  scope: string;
+  status: CycleCountStatus;
+  scheduledFor: ISODate;
+  createdBy: string;
+  assignedTo?: string;
+  createdAt: ISODate;
+  completedAt?: ISODate;
+  lines: CycleCountLine[];
+}
+
+/* ───────────────────────────── Returns ───────────────────────────── */
+
+export type ReturnStatus = "requested" | "authorized" | "received" | "closed" | "rejected";
+export type ReturnDisposition = "restock" | "quarantine" | "scrap";
+export type ReturnReason = "Damaged in transit" | "Wrong item shipped" | "Defective" | "Customer changed mind" | "Not as described";
+
+export interface ReturnLine {
+  productId: ID;
+  sku: string;
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  receivedQty: number;
+  disposition?: ReturnDisposition;
+}
+
+export interface ReturnOrder {
+  id: ID; // RMA-xxxx
+  warehouseId: WarehouseId;
+  orderId: ID;
+  customerName: string;
+  reason: ReturnReason;
+  status: ReturnStatus;
+  lines: ReturnLine[];
+  createdAt: ISODate;
+  receivedAt?: ISODate;
+  closedAt?: ISODate;
+  notes?: string;
+}
+
 /* ───────────────────────────── People ───────────────────────────── */
 
 export type EmployeeRole =
@@ -350,6 +411,8 @@ export type LogModule =
   | "Picking"
   | "Transfers"
   | "Adjustments"
+  | "Cycle counts"
+  | "Returns"
   | "Products"
   | "Locations"
   | "Users"

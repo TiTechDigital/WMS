@@ -16,6 +16,7 @@ import type {
   ActivityEvent,
   AppNotification,
   Customer,
+  CycleCount,
   Employee,
   InboundShipment,
   InventoryRecord,
@@ -26,11 +27,15 @@ import type {
   PickTask,
   Priority,
   Product,
+  ReturnDisposition,
+  ReturnOrder,
   StockAdjustment,
   StockTransfer,
   Supplier,
 } from "@/types";
 import { INBOUND_STAGES, ORDER_STAGES } from "@/types";
+import { countSummary, isCountComplete, lineValueImpact, lineVariance } from "@/lib/domain/cycle-count";
+import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
 
 export const CURRENT_USER = {
   name: "Alex Morgan",
@@ -62,6 +67,8 @@ function useStoreValue() {
   const [pickTasks, setPickTasks] = React.useState<PickTask[]>(seed.pickTasks);
   const [transfers, setTransfers] = React.useState<StockTransfer[]>(seed.transfers);
   const [adjustments, setAdjustments] = React.useState<StockAdjustment[]>(seed.adjustments);
+  const [cycleCounts, setCycleCounts] = React.useState<CycleCount[]>(seed.cycleCounts);
+  const [returns, setReturns] = React.useState<ReturnOrder[]>(seed.returns);
   const [activity, setActivity] = React.useState<ActivityEvent[]>(seed.activity);
   const [notifications, setNotifications] = React.useState<AppNotification[]>(seed.notifications);
 
@@ -381,6 +388,137 @@ function useStoreValue() {
     [adjustments, applyStockDelta, log]
   );
 
+
+  /* ───────── Cycle counts ───────── */
+  const createCycleCount = React.useCallback(
+    (c: CycleCount) => {
+      setCycleCounts((prev) => [c, ...prev]);
+      log({ module: "Cycle counts", action: "Count scheduled", entity: c.id, details: `${c.name} · ${c.lines.length} lines`, severity: "info" });
+    },
+    [log]
+  );
+
+  const startCycleCount = React.useCallback(
+    (id: string) => {
+      setCycleCounts((prev) => prev.map((c) => (c.id === id && c.status === "scheduled" ? { ...c, status: "in_progress", assignedTo: c.assignedTo ?? CURRENT_USER.name } : c)));
+      log({ module: "Cycle counts", action: "Count started", entity: id, details: "Blind count in progress", severity: "info" });
+    },
+    [log]
+  );
+
+  /** Record a counted quantity for one line. Counted quantities are editable until the count is submitted. */
+  const recordCount = React.useCallback((id: string, inventoryId: string, counted: number | undefined) => {
+    setCycleCounts((prev) =>
+      prev.map((c) => (c.id === id && c.status === "in_progress" ? { ...c, lines: c.lines.map((l) => (l.inventoryId === inventoryId ? { ...l, counted } : l)) } : c))
+    );
+  }, []);
+
+  /** Submit a fully counted sheet. Counts with variances go to review; clean counts complete immediately. */
+  const submitCycleCount = React.useCallback(
+    (id: string) => {
+      const c = cycleCounts.find((x) => x.id === id);
+      if (!c || c.status !== "in_progress" || !isCountComplete(c)) return undefined;
+      const s = countSummary(c);
+      const status = s.variances > 0 ? "review" : "completed";
+      setCycleCounts((prev) => prev.map((x) => (x.id === id ? { ...x, status, completedAt: status === "completed" ? nowIso() : undefined } : x)));
+      if (status === "completed") setLocations((prev) => prev.map((l) => (c.lines.some((cl) => cl.locationCode === l.code) && l.warehouseId === c.warehouseId ? { ...l, lastCountedAt: nowIso() } : l)));
+      log({ module: "Cycle counts", action: status === "review" ? "Count submitted for review" : "Count completed", entity: id, details: `${s.variances} variance${s.variances === 1 ? "" : "s"} · accuracy ${(s.accuracy * 100).toFixed(1)}%`, severity: status === "review" ? "warning" : "success", source: "RF Scanner" });
+      return status;
+    },
+    [cycleCounts, log]
+  );
+
+  /** Approve a count under review: every variance becomes a posted adjustment and stock is corrected. */
+  const approveCycleCount = React.useCallback(
+    (id: string) => {
+      const c = cycleCounts.find((x) => x.id === id);
+      if (!c || c.status !== "review") return 0;
+      const variances = c.lines.filter((l) => lineVariance(l) !== 0);
+      const stamp = nowIso();
+      const adjs: StockAdjustment[] = variances.map((l, i) => ({
+        id: `ADJ-${id.replace("CC-", "")}${i + 1}`,
+        warehouseId: c.warehouseId,
+        productId: l.productId,
+        sku: l.sku,
+        productName: l.productName,
+        locationCode: l.locationCode,
+        before: l.expected,
+        after: l.counted ?? l.expected,
+        reason: "Cycle count",
+        note: `From ${id}`,
+        requestedBy: c.assignedTo ?? CURRENT_USER.name,
+        approvedBy: CURRENT_USER.name,
+        createdAt: stamp,
+        status: "approved",
+        valueImpact: lineValueImpact(l),
+      }));
+      setAdjustments((prev) => [...adjs, ...prev]);
+      adjs.forEach((a) => applyStockDelta(a.warehouseId, a.productId, a.after - a.before, a.locationCode));
+      setCycleCounts((prev) => prev.map((x) => (x.id === id ? { ...x, status: "completed", completedAt: stamp } : x)));
+      setLocations((prev) => prev.map((l) => (l.warehouseId === c.warehouseId && c.lines.some((cl) => cl.locationCode === l.code) ? { ...l, lastCountedAt: stamp } : l)));
+      log({ module: "Cycle counts", action: "Count approved", entity: id, details: `${adjs.length} adjustment${adjs.length === 1 ? "" : "s"} posted`, severity: "success" });
+      return adjs.length;
+    },
+    [cycleCounts, applyStockDelta, log]
+  );
+
+  /** Send a count in review back for a recount: counted quantities are cleared for lines with variances. */
+  const requestRecount = React.useCallback(
+    (id: string) => {
+      setCycleCounts((prev) => prev.map((c) => (c.id === id && c.status === "review" ? { ...c, status: "in_progress", lines: c.lines.map((l) => (lineVariance(l) !== 0 ? { ...l, counted: undefined } : l)) } : c)));
+      log({ module: "Cycle counts", action: "Recount requested", entity: id, details: "Variance lines cleared for recount", severity: "warning" });
+    },
+    [log]
+  );
+
+  const cancelCycleCount = React.useCallback(
+    (id: string) => {
+      setCycleCounts((prev) => prev.map((c) => (c.id === id && c.status !== "completed" ? { ...c, status: "cancelled" } : c)));
+      log({ module: "Cycle counts", action: "Count cancelled", entity: id, details: "No stock was changed", severity: "warning" });
+    },
+    [log]
+  );
+
+  /* ───────── Returns ───────── */
+  const createReturn = React.useCallback(
+    (r: ReturnOrder) => {
+      setReturns((prev) => [r, ...prev]);
+      log({ module: "Returns", action: "Return requested", entity: r.id, details: `${r.orderId} · ${r.customerName}`, severity: "info" });
+    },
+    [log]
+  );
+
+  const reviewReturn = React.useCallback(
+    (id: string, decision: "authorized" | "rejected") => {
+      setReturns((prev) => prev.map((r) => (r.id === id && r.status === "requested" ? { ...r, status: decision } : r)));
+      log({ module: "Returns", action: decision === "authorized" ? "Return authorized" : "Return rejected", entity: id, details: decision === "authorized" ? "Customer may ship items back" : "No stock or refund impact", severity: decision === "authorized" ? "info" : "warning" });
+    },
+    [log]
+  );
+
+  /** Book in a returned parcel: quantity received and a disposition per line. Restockable units return to inventory. */
+  const receiveReturn = React.useCallback(
+    (id: string, lines: { productId: string; receivedQty: number; disposition: ReturnDisposition }[]) => {
+      const r = returns.find((x) => x.id === id);
+      if (!r || r.status !== "authorized") return undefined;
+      const updated = r.lines.map((l) => {
+        const m = lines.find((x) => x.productId === l.productId);
+        return m ? { ...l, receivedQty: m.receivedQty, disposition: m.disposition } : l;
+      });
+      if (!isReceiptComplete(updated)) return undefined;
+      const stamp = nowIso();
+      stockMovements(updated).forEach((m) => {
+        const target = inventory.find((x) => x.warehouseId === r.warehouseId && x.productId === m.productId);
+        applyStockDelta(r.warehouseId, m.productId, m.quantity, target?.locationCode);
+      });
+      setReturns((prev) => prev.map((x) => (x.id === id ? { ...x, status: "closed", lines: updated, receivedAt: stamp, closedAt: stamp } : x)));
+      const refund = refundValue(updated);
+      log({ module: "Returns", action: "Return received", entity: id, details: `${updated.reduce((s, l) => s + l.receivedQty, 0)} units · refund $${refund.toFixed(2)}`, severity: "success" });
+      return { refund, restocked: stockMovements(updated).reduce((s, m) => s + m.quantity, 0) };
+    },
+    [returns, inventory, applyStockDelta, log]
+  );
+
   /* ───────── People ───────── */
   const setEmployeeStatus = React.useCallback(
     (id: string, status: Employee["status"]) => {
@@ -414,18 +552,20 @@ function useStoreValue() {
       pickTasks: w(pickTasks),
       transfers: w(transfers),
       adjustments: w(adjustments),
+      cycleCounts: w(cycleCounts),
+      returns: w(returns),
       activity: w(activity),
       employees: w(employees),
       zones: seed.zones.filter((z) => z.warehouseId === warehouseId),
       metrics: seed.metrics[warehouseId],
     };
-  }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, activity, employees, seed]);
+  }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, cycleCounts, returns, activity, employees, seed]);
 
   return {
     warehouse,
     warehouseId,
     setWarehouseId,
-    all: { products, suppliers, customers, employees, locations, inventory, inbound, orders, pickTasks, transfers, adjustments, activity, metrics: seed.metrics },
+    all: { products, suppliers, customers, employees, locations, inventory, inbound, orders, pickTasks, transfers, adjustments, cycleCounts, returns, activity, metrics: seed.metrics },
     products,
     suppliers,
     customers,
@@ -451,6 +591,16 @@ function useStoreValue() {
       setTransferStatus,
       createAdjustment,
       reviewAdjustment,
+      createCycleCount,
+      startCycleCount,
+      recordCount,
+      submitCycleCount,
+      approveCycleCount,
+      requestRecount,
+      cancelCycleCount,
+      createReturn,
+      reviewReturn,
+      receiveReturn,
       setEmployeeStatus,
       upsertEmployee,
       markNotificationRead,

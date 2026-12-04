@@ -14,7 +14,7 @@ import { SEVERITY } from "@/lib/status";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import type { ActivityEvent } from "@/types";
 
-const MODULES = ["Inventory", "Inbound", "Outbound", "Picking", "Transfers", "Adjustments", "Products", "Locations", "Users", "System"];
+const MODULES = ["Inventory", "Inbound", "Outbound", "Picking", "Transfers", "Adjustments", "Cycle counts", "Returns", "Products", "Locations", "Users", "System"];
 
 export function ActivityView() {
   const { activity, warehouse } = useWms();
