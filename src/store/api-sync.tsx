@@ -55,5 +55,17 @@ export function ApiSync() {
     if (status === "authed") load().catch((e: Error) => toast.error("Could not load data from the server", { description: e.message }));
   }, [status, load]);
 
+  // Live updates: the server says "something changed", we reload through the normal API (so permissions still apply).
+  React.useEffect(() => {
+    if (!API_MODE || status !== "authed" || typeof EventSource === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const es = new EventSource("/api/events", { withCredentials: true });
+    es.addEventListener("change", () => {
+      if (timer) return;
+      timer = setTimeout(() => { timer = null; load().catch(() => undefined); }, 250);
+    });
+    return () => { if (timer) clearTimeout(timer); es.close(); };
+  }, [status, load]);
+
   return null;
 }

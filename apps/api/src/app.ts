@@ -2,6 +2,9 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import { ZodError } from "zod";
 import type { Db } from "./db.js";
+import { config } from "./config.js";
+import { createHub } from "./realtime.js";
+import { createLimiter } from "./rate-limit.js";
 import { HttpError } from "./errors.js";
 import { authPlugin } from "./plugins/auth.js";
 import { authRoutes } from "./routes/auth.js";
@@ -14,12 +17,44 @@ import { returnRoutes } from "./routes/returns.js";
 import { transferOrderRoutes } from "./routes/transfer-orders.js";
 import { rmaRoutes } from "./routes/rma.js";
 import { countRoutes } from "./routes/counts.js";
+import { requireAuth } from "./plugins/auth.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export function buildApp(db: Db, opts: { logger?: boolean } = {}): FastifyInstance {
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 1_000_000 });
+export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string }
+
+export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
+  const app = Fastify({
+    bodyLimit: 1_000_000, trustProxy: config.trustProxy,
+    // Never log credentials or session cookies.
+    logger: opts.logger ? { redact: ["req.headers.cookie", "req.headers.authorization", "res.headers['set-cookie']"], ...(opts.logStream ? { stream: opts.logStream } : {}) } : false,
+  });
   app.register(cookie);
+  const hub = createHub(db, opts.databaseUrl ?? config.databaseUrl);
+  app.addHook("onReady", async () => { await hub.start().catch((e) => app.log.error(e, "realtime unavailable")); });
+  app.addHook("onClose", async () => { await hub.close(); });
+
+  // Basic hardening on every response; API answers are never cached.
+  app.addHook("onSend", async (req, reply) => {
+    reply.header("x-content-type-options", "nosniff").header("x-frame-options", "DENY").header("referrer-policy", "no-referrer");
+    if (!reply.hasHeader("cache-control")) reply.header("cache-control", "no-store");
+    if (config.secureCookies) reply.header("strict-transport-security", "max-age=31536000; includeSubDomains");
+    void req;
+  });
+
+  // Throttling: a tight limit on sign-in attempts per address (spraying across accounts), a loose one on everything else.
+  const loginLimit = createLimiter(opts.loginsPerIp ?? config.loginsPerIp, config.loginWindowMs);
+  const generalLimit = createLimiter(opts.requestsPerMinute ?? config.requestsPerMinute, 60_000);
+  app.addHook("onRequest", async (req, reply) => {
+    if (req.url === "/health" || req.url === "/events") return;
+    const wait = (req.method === "POST" && req.url === "/auth/login" ? loginLimit : generalLimit).hit(req.ip);
+    if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests. Try again in ${wait} seconds.`); }
+  });
+
+  // Tell other browsers of this company that data changed (after any successful write).
+  app.addHook("onResponse", async (req, reply) => {
+    if (req.method !== "GET" && req.method !== "HEAD" && reply.statusCode < 400 && req.auth) void hub.notify(req.auth.tenantId);
+  });
 
   // Cross-site request protection: a browser sends Origin on state-changing requests; refuse unknown origins.
   app.addHook("onRequest", async (req) => {
@@ -56,6 +91,22 @@ export function buildApp(db: Db, opts: { logger?: boolean } = {}): FastifyInstan
     transferOrderRoutes(scope, db);
     rmaRoutes(scope, db);
     countRoutes(scope, db);
+
+    /** Server-sent events: one open stream per browser tab; sends "change" whenever this company's data changes. */
+    scope.get("/events", (req, reply) => {
+      const u = requireAuth(req);
+      reply.hijack();
+      const res = reply.raw;
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no", "x-content-type-options": "nosniff" });
+      res.write("retry: 3000\n\n");
+      let pending: NodeJS.Timeout | null = null;
+      const unsub = hub.subscribe(u.tenantId, () => {
+        if (pending) return; // coalesce bursts into one message
+        pending = setTimeout(() => { pending = null; res.write("event: change\ndata: {}\n\n"); }, 100);
+      });
+      const beat = setInterval(() => res.write(": keep-alive\n\n"), 25_000);
+      req.raw.on("close", () => { clearInterval(beat); if (pending) clearTimeout(pending); unsub(); });
+    });
   });
   return app;
 }
