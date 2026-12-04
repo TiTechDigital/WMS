@@ -1,6 +1,6 @@
 {
-  "name": "Halden WMS",
-  "short_name": "Halden",
+  "name": "Stokka WMS",
+  "short_name": "Stokka",
   "description": "Warehouse management for receiving, picking, counting and shipping.",
   "start_url": "/dashboard",
   "scope": "/",

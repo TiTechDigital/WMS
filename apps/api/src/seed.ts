@@ -14,7 +14,7 @@ export async function seedDemo(db: Db, opts: { slug?: string; password: string }
   const seed = getSeed();
   const hash = await hashPassword(opts.password);
   return withTx(db, async (tx) => {
-    const tenantId = (await tx.query("INSERT INTO tenants(slug, name) VALUES ($1,$2) RETURNING id", [slug, "Halden demo"])).rows[0].id as string;
+    const tenantId = (await tx.query("INSERT INTO tenants(slug, name) VALUES ($1,$2) RETURNING id", [slug, "Stokka demo"])).rows[0].id as string;
     const sites = new Map<string, string>();
     for (const w of WAREHOUSES) sites.set(w.id, (await tx.query("INSERT INTO sites(tenant_id, code, name) VALUES ($1,$2,$3) RETURNING id", [tenantId, w.id, w.name])).rows[0].id);
     for (const role of ROLES) {

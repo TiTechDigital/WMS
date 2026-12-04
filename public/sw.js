@@ -1,9 +1,9 @@
-/* Halden WMS service worker: keeps the app shell available on flaky warehouse Wi-Fi.
+/* Stokka service worker: keeps the app shell available on flaky warehouse Wi-Fi.
    Strategy: static assets are cache-first (they are content-hashed); page navigations are
    network-first with a cached copy, then an offline page, as fallback. */
 const VERSION = "v2";
-const STATIC = `halden-static-${VERSION}`;
-const PAGES = `halden-pages-${VERSION}`;
+const STATIC = `stokka-static-${VERSION}`;
+const PAGES = `stokka-pages-${VERSION}`;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(PAGES).then((c) => c.addAll(["/offline.html", "/icon.svg"])).then(() => self.skipWaiting()));
@@ -13,7 +13,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("halden-") && k !== STATIC && k !== PAGES).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith("halden-") || k.startsWith("stokka-")) && k !== STATIC && k !== PAGES).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

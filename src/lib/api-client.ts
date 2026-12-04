@@ -1,5 +1,5 @@
 /**
- * Typed client for the Halden WMS API (apps/api). Requests go to the same origin under /api (Next.js proxies them),
+ * Typed client for the Stokka API (apps/api). Requests go to the same origin under /api (Next.js proxies them),
  * so the session cookie is first-party and never readable by scripts.
  */
 export class ApiError extends Error {

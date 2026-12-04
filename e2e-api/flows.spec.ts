@@ -400,13 +400,16 @@ test("pallets: label loose stock from the screen, then split a pallet label", as
   await go(page, /^Pallets/);
   await page.getByRole("button", { name: "Label loose stock" }).click();
   await expect.poll(async () => (await lpns()).length).toBeGreaterThan(0);
+  await page.waitForTimeout(4000); // the page re-renders hundreds of new labels after the live reload; menus opened during that are closed again
   const before = await lpns();
   const totalBefore = before.reduce((s, l) => s + l.quantity, 0);
-  const button = page.getByRole("button", { name: /^Actions for LPN-/ }).first();
-  await expect(button).toBeVisible({ timeout: 15_000 });
-  const number = (await button.getAttribute("aria-label"))!.replace("Actions for ", "");
-  await button.click();
-  await page.getByRole("menuitem", { name: /^Split/ }).click();
+  // The first pallet in the list holds many units, so it can be split.
+  const first = page.getByRole("button", { name: /^Actions for LPN-/ }).first();
+  await expect(first).toBeVisible({ timeout: 15_000 });
+  const number = (await first.getAttribute("aria-label"))!.replace("Actions for ", "");
+  expect(before.find((l) => l.number === number)!.quantity).toBeGreaterThan(1);
+  await first.click();
+  await page.getByRole("menuitem", { name: /^Split/ }).press("Enter"); // keyboard: toasts left on screen can cover the menu
   await page.getByLabel(/^Units for the new LPN/).fill("1");
   await page.getByRole("button", { name: "Split LPN" }).click();
   await expect.poll(async () => (await lpns()).length).toBe(before.length + 1);

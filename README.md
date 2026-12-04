@@ -1,4 +1,4 @@
-# Halden WMS
+# Stokka
 
 Frontend foundation for a next-generation warehouse management system: an enterprise SaaS UI for distribution centers, 3PLs and manufacturing warehouses.
 

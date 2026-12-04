@@ -5,7 +5,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: { default: "Halden WMS", template: "%s · Halden WMS" },
+  title: { default: "Stokka WMS", template: "%s · Stokka WMS" },
   description: "Warehouse management system for distribution centers and fulfilment operations.",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon.svg" },

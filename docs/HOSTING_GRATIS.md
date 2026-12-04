@@ -21,7 +21,7 @@ Tre servizi gratuiti, nessuna carta richiesta in genere (**controlla i limiti su
    - `DATABASE_URL`: la stringa di Neon;
    - `SEED_DEMO_PASSWORD`: una password di almeno 12 caratteri (crea l'azienda `demo` con utenti `viewer@demo.test`, `operator@demo.test`, `supervisor@demo.test`, `manager@demo.test`, `admin@demo.test` **solo se il database è vuoto**);
    - `ALLOWED_ORIGINS`: l'indirizzo Vercel del passo 3 (puoi metterlo dopo e riavviare).
-   Annota l'indirizzo, es. `https://halden-wms-api.onrender.com`; `…/health` deve rispondere `{"ok":true}`.
+   Annota l'indirizzo, es. `https://stokka-api.onrender.com`; `…/health` deve rispondere `{"ok":true}`.
 3. **Vercel**: importa lo stesso repository. Variabili: `NEXT_PUBLIC_API_MODE=1` e `API_URL=<indirizzo Render>`. Dopo il deploy torna su Render e metti l'indirizzo Vercel in `ALLOWED_ORIGINS`.
 4. Apri l'indirizzo Vercel: azienda `demo`, e-mail `manager@demo.test`, la password scelta.
 

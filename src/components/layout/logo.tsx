@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-export const PRODUCT_NAME = "Halden";
+export const PRODUCT_NAME = "Stokka";
 
 export function LogoMark({ className }: { className?: string }) {
   return (
