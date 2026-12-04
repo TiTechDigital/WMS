@@ -1,0 +1,50 @@
+/**
+ * Typed client for the Halden WMS API (apps/api). Requests go to the same origin under /api (Next.js proxies them),
+ * so the session cookie is first-party and never readable by scripts.
+ */
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string) { super(message); }
+}
+
+export type Fetch = typeof fetch;
+export interface ApiOptions { baseUrl?: string; fetch?: Fetch }
+
+export interface ApiUser { id: string; email: string; name: string; role: string; siteIds: string[] }
+
+export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await f(`${baseUrl}${path}`, {
+      method, credentials: "include",
+      headers: body === undefined ? undefined : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : {};
+    if (!res.ok) throw new ApiError(res.status, data.error ?? "error", data.message ?? res.statusText);
+    return data as T;
+  }
+  const site = (id: string) => `/sites/${id}`;
+  /** A fresh key per user action; a network retry of the same action must reuse it. */
+  const newKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  return {
+    newKey,
+    login: (tenant: string, email: string, password: string) => call<ApiUser>("POST", "/auth/login", { tenant, email, password }),
+    logout: () => call<{ ok: boolean }>("POST", "/auth/logout"),
+    me: () => call<ApiUser>("GET", "/auth/me"),
+    sites: () => call<{ sites: { id: string; code: string; name: string }[] }>("GET", "/sites"),
+    products: () => call<{ products: Record<string, unknown>[] }>("GET", "/products"),
+    inventory: (siteId: string) => call<{ inventory: Record<string, unknown>[] }>("GET", `${site(siteId)}/inventory`),
+    ledger: (siteId: string, limit = 100) => call<{ entries: Record<string, unknown>[] }>("GET", `${site(siteId)}/ledger?limit=${limit}`),
+    moveStock: (siteId: string, m: { productId: string; locationId: string; delta: number; reason: string; lot?: string; ref?: string; idempotencyKey?: string }) =>
+      call("POST", `${site(siteId)}/stock/movements`, { idempotencyKey: newKey(), ...m }),
+    receive: (siteId: string, inboundId: string, lines: { lineId: string; locationId: string; quantity: number; lot?: string }[], idempotencyKey = newKey()) =>
+      call<{ status: string }>("POST", `${site(siteId)}/inbound/${inboundId}/receive`, { idempotencyKey, lines }),
+    orders: (siteId: string) => call<{ orders: Record<string, unknown>[] }>("GET", `${site(siteId)}/orders`),
+    orderAction: (siteId: string, id: string, action: "allocate" | "pick" | "ship" | "cancel") => call<{ status: string }>("POST", `${site(siteId)}/orders/${id}/${action}`),
+    transfer: (siteId: string, t: { inventoryId: string; toLocationId: string; quantity: number }) => call("POST", `${site(siteId)}/transfers`, { idempotencyKey: newKey(), ...t }),
+    setHold: (siteId: string, inventoryId: string, hold: string | null, reason: string) => call("POST", `${site(siteId)}/inventory/${inventoryId}/hold`, { hold, reason }),
+    adjustments: (siteId: string) => call<{ adjustments: Record<string, unknown>[] }>("GET", `${site(siteId)}/adjustments`),
+    decideAdjustment: (siteId: string, id: string, approve: boolean) => call("POST", `${site(siteId)}/adjustments/${id}/${approve ? "approve" : "reject"}`),
+  };
+}
+export type Api = ReturnType<typeof createApi>;

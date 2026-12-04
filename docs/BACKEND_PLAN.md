@@ -87,6 +87,9 @@ Tabelle: tenant, sito, utente, ruolo, prodotto, ubicazione, giacenza, **moviment
 - **Flusso 2, uscita**: ordini, allocazione tutto-o-niente (scadenza più vicina prima, giacenza bloccata esclusa), picking, spedizione che scarica dal ledger, annullo che libera le riserve. Migrazione `003_outbound.sql`. Test: due ordini in gara per la stessa merce, solo uno vince.
 - **Flusso 3, movimenti**: trasferimenti atomici tra ubicazioni e blocco/sblocco giacenza (quarantena, QC), con audit.
 - **CI**: `.github/workflows/api.yml` (Postgres 16, typecheck e test).
-- **Prossimo**: rettifiche e inventari ciclici, resi, poi il passo 6 (collegare il frontend alle API).
+- **Flusso 4, rettifiche e inventari**: richiesta e approvazione da persone diverse (vincolo anche nel database), l'inventario corregge rispetto alla giacenza attuale. Migrazione `004_adjustments.sql`.
+- **Flusso 5, resi**: rientro in giacenza o direttamente bloccato (danneggiato/quarantena), idempotente.
+- **Passo 6, avviato**: client API tipizzato `src/lib/api-client.ts` (cookie di sessione, chiavi di idempotenza, errori tipizzati, 4 test) e proxy `/api/*` in `next.config.ts` con `API_URL`.
+- **Prossimo**: collegare lo store del frontend al client (modalità API, con quella demo che resta), poi tempo reale e offline (passo 7).
 
 Eseguire: `cd apps/api && npm test` (serve Postgres, `TEST_DATABASE_URL`).
