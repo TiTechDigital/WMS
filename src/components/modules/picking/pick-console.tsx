@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Camera, Check, ChevronLeft, ChevronRight, MapPin, Minus, Pause, Play, Plus, ScanBarcode, SkipForward, UserPlus } from "lucide-react";
+import { AlertTriangle, Camera, Check, Mic, MicOff, ChevronLeft, ChevronRight, MapPin, Minus, Pause, Play, Plus, ScanBarcode, SkipForward, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useWms } from "@/store/wms-store";
 import { useAuth } from "@/store/auth";
+import { listen, speak, voiceSupported } from "@/lib/voice-client";
+import { parseVoiceCommand, promptFor } from "@/lib/domain/voice";
 import { CameraScanner } from "@/components/shared/camera-scanner";
 import { PRIORITY, TASK_STATUS } from "@/lib/status";
 import { formatRelative } from "@/lib/format";
@@ -20,6 +22,9 @@ import type { PickTask } from "@/types";
  * RF-style pick execution panel. Designed with large touch targets and a single
  * scan input so it can be lifted into a handheld/mobile client unchanged.
  */
+/** A spoken or typed tail of the location label matches, ignoring dashes ("B 0 1" matches "…-B-01"). */
+const locMatches = (code: string, tail: string) => code.toUpperCase().replace(/-/g, "").endsWith(tail.toUpperCase().replace(/-/g, ""));
+
 export function PickConsole({ task }: { task: PickTask }) {
   const { actions, employees, products } = useWms();
   const { can } = useAuth();
@@ -88,7 +93,7 @@ export function PickConsole({ task }: { task: PickTask }) {
   const handleScan = (raw: string) => {
     const v = raw.trim().toUpperCase();
     if (!v || !line) return;
-    if (v === line.locationCode.toUpperCase() || line.locationCode.toUpperCase().endsWith(v)) {
+    if (v === line.locationCode.toUpperCase() || locMatches(line.locationCode, v)) {
       setLocOk(true);
       pulse("ok");
       return;
@@ -105,6 +110,54 @@ export function PickConsole({ task }: { task: PickTask }) {
     pulse("err");
     toast.error("Unrecognised scan", { description: `“${v}” doesn't match location or SKU for this line` });
   };
+
+  const shortPick = () => {
+    if (!line) return;
+    actions.log({ module: "Picking", action: "Short pick reported", entity: task.id, details: `${line.sku} at ${line.locationCode} — ${line.quantity - line.picked} missing`, severity: "warning", source: "RF Scanner" });
+    toast.warning("Short pick reported", { description: `Inventory control notified to recount ${line.locationCode}` });
+    const next = task.lines.findIndex((l, i) => i > idx && l.picked < l.quantity);
+    if (next >= 0) setIdx(next);
+  };
+  const skipLine = () => {
+    const next = task.lines.findIndex((l, i) => i > idx && l.picked < l.quantity);
+    const wrap = task.lines.findIndex((l, i) => i !== idx && l.picked < l.quantity);
+    if (next >= 0) setIdx(next);
+    else if (wrap >= 0) setIdx(wrap);
+    else toast.info("No other open lines");
+  };
+
+  /* Hands-free picking: speak each line, listen for commands. The latest handlers are kept in a ref so the
+     recogniser (started once) never calls stale closures. */
+  const [voice, setVoice] = React.useState(false);
+  const [heard, setHeard] = React.useState("");
+  const onVoice = React.useRef<(t: string) => void>(() => undefined);
+  onVoice.current = (text: string) => {
+    setHeard(text);
+    if (!line) return;
+    const c = parseVoiceCommand(text);
+    if (c.type === "location") { handleScan(c.value); speak(locMatches(line.locationCode, c.value) ? "Location confirmed. Say quantity." : "Wrong location"); }
+    else if (c.type === "confirm") {
+      if (!locOk) { speak("Check the location first."); return; }
+      const want = line.quantity - line.picked;
+      const q = c.qty ?? want;
+      if (q < 1 || q > want) { speak(`Say a quantity from 1 to ${want}.`); return; }
+      confirm(q);
+      speak("Confirmed.");
+    } else if (c.type === "short") {
+      if (!locOk) { speak("Check the location first."); return; }
+      if (c.qty > 0 && c.qty < line.quantity - line.picked) confirm(c.qty);
+      shortPick();
+      speak("Short pick reported.");
+    } else if (c.type === "skip") { skipLine(); speak("Skipped."); }
+    else if (c.type === "repeat") speak(promptFor(line));
+    else speak("Say again.");
+  };
+  React.useEffect(() => {
+    if (!voice) return;
+    const stop = listen((t) => onVoice.current(t), (reason) => { setVoice(false); toast.error("Voice picking stopped", { description: reason === "not-allowed" ? "Microphone access was blocked." : `Speech recognition: ${reason}.` }); });
+    return stop;
+  }, [voice]);
+  React.useEffect(() => { if (voice && line) speak(promptFor(line)); }, [voice, idx, line?.sku, line?.picked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-surface shadow-card transition-shadow", flash === "ok" && "ring-2 ring-success/50", flash === "err" && "ring-2 ring-danger/50")}>
@@ -241,6 +294,12 @@ export function PickConsole({ task }: { task: PickTask }) {
               </button>
             </div>
 
+            {voice && <p role="status" className="rounded-md border bg-subtle px-3 py-2 text-xs">Listening. Say “location 0 1 0 1”, “ready”, a number, “short three”, “skip” or “repeat”.{heard && <> Heard: <strong>{heard}</strong></>}</p>}
+            {voiceSupported() && (
+              <Button type="button" variant={voice ? "default" : "secondary"} size="sm" onClick={() => setVoice((v) => !v)} aria-pressed={voice} className="self-start">
+                {voice ? <MicOff /> : <Mic />} {voice ? "Stop voice" : "Voice picking"}
+              </Button>
+            )}
             <div className="flex items-center gap-2">
               <div className="flex items-center rounded-lg border">
                 <Button variant="ghost" size="xl" className="px-4" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Decrease">
@@ -259,25 +318,14 @@ export function PickConsole({ task }: { task: PickTask }) {
               <Button
                 variant="secondary"
                 size="lg"
-                onClick={() => {
-                  actions.log({ module: "Picking", action: "Short pick reported", entity: task.id, details: `${line.sku} at ${line.locationCode} — ${line.quantity - line.picked} missing`, severity: "warning", source: "RF Scanner" });
-                  toast.warning("Short pick reported", { description: `Inventory control notified to recount ${line.locationCode}` });
-                  const next = task.lines.findIndex((l, i) => i > idx && l.picked < l.quantity);
-                  if (next >= 0) setIdx(next);
-                }}
+                onClick={() => shortPick()}
               >
                 <AlertTriangle /> Short pick
               </Button>
               <Button
                 variant="secondary"
                 size="lg"
-                onClick={() => {
-                  const next = task.lines.findIndex((l, i) => i > idx && l.picked < l.quantity);
-                  const wrap = task.lines.findIndex((l, i) => i !== idx && l.picked < l.quantity);
-                  if (next >= 0) setIdx(next);
-                  else if (wrap >= 0) setIdx(wrap);
-                  else toast.info("No other open lines");
-                }}
+                onClick={() => skipLine()}
               >
                 <SkipForward /> Skip line
               </Button>

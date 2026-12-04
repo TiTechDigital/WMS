@@ -9,6 +9,9 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { REFERENCE_NOW } from "@/lib/constants";
 import { formatCurrency, formatNumber } from "@/lib/format";
+import { useLocalStorage } from "@/hooks/use-local-storage";
+import { Button } from "@/components/ui/button";
+import { DEFAULT_WIDGETS, WIDGETS, moveWidget, normalizeWidgets, type WidgetId } from "@/lib/domain/widgets";
 import { evaluateAlerts, expiryBuckets, type Alert } from "@/lib/domain/alerts";
 
 const TONE: Record<Alert["severity"], BadgeTone> = { critical: "danger", warning: "warning", info: "primary" };
@@ -23,13 +26,49 @@ export function InsightsView() {
   const cycleHrs = shipped.length ? shipped.reduce((t, o) => t + (new Date(o.shippedAt!).getTime() - new Date(o.createdAt).getTime()) / 3600000, 0) / shipped.length : 0;
   const received = inbound.filter((s) => s.arrivedAt && s.completedAt);
   const dockToStock = received.length ? received.reduce((t, s) => t + (new Date(s.completedAt!).getTime() - new Date(s.arrivedAt!).getTime()) / 3600000, 0) / received.length : 0;
+  const [stored, setStored] = useLocalStorage<unknown>("wms.insights.widgets", DEFAULT_WIDGETS);
+  const [editing, setEditing] = React.useState(false);
+  const layout = normalizeWidgets(stored);
+  const toggle = (id: WidgetId) => setStored(layout.includes(id) ? layout.filter((x) => x !== id) : [...layout, id]);
   const revenue = shipped.reduce((t, o) => t + o.lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0), 0);
 
   return (
     <div className="space-y-4">
       <PageHeader title="Insights & Alerts" description={`Exceptions that need attention and operational KPIs · ${warehouse.name}. Thresholds come from Warehouse Rules.`} />
+      <div className="flex justify-end">
+        <Button variant="outline" size="sm" onClick={() => setEditing((e) => !e)} aria-expanded={editing}>{editing ? "Done" : "Customize"}</Button>
+      </div>
+      {editing && (
+        <section aria-label="Customize widgets" className="rounded-lg border bg-surface p-4 shadow-card">
+          <h2 className="text-sm font-semibold">Show and order widgets</h2>
+          <ul className="mt-2 space-y-1.5">
+            {[...layout, ...WIDGETS.map((w) => w.id).filter((id) => !layout.includes(id))].map((id) => {
+              const w = WIDGETS.find((x) => x.id === id)!;
+              const on = layout.includes(id);
+              return (
+                <li key={id} className="flex flex-wrap items-center gap-3 text-[13px]">
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={on} onChange={() => toggle(id)} />{w.label}</label>
+                  {on && <span className="inline-flex gap-1">
+                    <Button size="sm" variant="outline" onClick={() => setStored(moveWidget(layout, id, -1))} aria-label={`Move ${w.label} up`}>Up</Button>
+                    <Button size="sm" variant="outline" onClick={() => setStored(moveWidget(layout, id, 1))} aria-label={`Move ${w.label} down`}>Down</Button>
+                  </span>}
+                </li>
+              );
+            })}
+          </ul>
+          <Button size="sm" variant="ghost" className="mt-2" onClick={() => setStored(DEFAULT_WIDGETS)}>Reset to default</Button>
+        </section>
+      )}
+      {layout.length === 0 && <p className="text-sm text-muted-foreground">No widgets selected. Use Customize to add some.</p>}
+      {layout.map((id) => (
+        <React.Fragment key={id}>
+          {id === "alerts-kpis" && (
       <Kpis items={[["Critical alerts", alerts.filter((a) => a.severity === "critical").length], ["Warnings", alerts.filter((a) => a.severity === "warning").length], ["Order cycle time (h)", cycleHrs.toFixed(1)], ["Dock-to-stock (h)", dockToStock.toFixed(1)]]} />
+          )}
+          {id === "ops-kpis" && (
       <Kpis items={[["Shipped orders", formatNumber(shipped.length)], ["Shipped value", formatCurrency(revenue)], ["Open returns", returns.filter((r) => r.status !== "closed" && r.status !== "rejected").length], ["Stock value", formatCurrency(total)]]} />
+          )}
+          {id === "shelf-life" && (
       <section aria-label="Stock value by shelf life" className="space-y-2">
         <h2 className="text-sm font-semibold">Stock value by shelf life</h2>
         <MiniTable caption="Stock value by time to expiry" head={["Bucket", { label: "Value", right: true }, { label: "Share", right: true }]}>
@@ -42,6 +81,8 @@ export function InsightsView() {
           ))}
         </MiniTable>
       </section>
+          )}
+          {id === "alerts" && (
       <section aria-label="Alerts" className="space-y-2">
         <h2 className="text-sm font-semibold">Alerts</h2>
         {alerts.length === 0 ? <EmptyState title="All clear" description="Nothing exceeds your alert thresholds." /> : (
@@ -57,6 +98,9 @@ export function InsightsView() {
           </MiniTable>
         )}
       </section>
+          )}
+        </React.Fragment>
+      ))}
     </div>
   );
 }

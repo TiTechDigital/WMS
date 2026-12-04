@@ -14,6 +14,7 @@ import { REFERENCE_NOW, WAREHOUSES, type WarehouseId } from "@/lib/constants";
 import { stockStatus } from "@/data/warehouse";
 import type {
   DockAppointment,
+  SerialUnit,
   StoredDocument,
   LedgerEntry,
   Invoice,
@@ -63,7 +64,9 @@ import { allocateOrder, applyReservations, consumeReservations } from "@/lib/dom
 import { canMoveLpn, lpnsForReceipt, mergeLpns as mergeLpnList, nextLpnNumber, reconcileLpns, splitLpn as splitLpnLine } from "@/lib/domain/lpn";
 import { isExpired } from "@/lib/domain/expiry";
 import { DEFAULT_RULES, validateRules } from "@/lib/domain/rules";
-import { backorderChild, sequenceByPath } from "@/lib/domain/planning";
+import { backorderChild } from "@/lib/domain/planning";
+import { optimizePath } from "@/lib/domain/path";
+import { canTransition, parseSerials, serialCapacity } from "@/lib/domain/serials";
 
 export { CURRENT_USER };
 
@@ -120,6 +123,9 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   setRateCard: "billing.manage",
   importProducts: "catalog.edit",
   modifyOrderLines: "order.release",
+  recallLot: "stock.hold",
+  registerSerials: "lpn.manage",
+  setSerialStatus: "lpn.manage",
   addDocument: "doc.upload",
   deleteDocument: "doc.delete",
 };
@@ -174,6 +180,7 @@ function useStoreValue() {
   const [appointments, setAppointments] = React.useState<DockAppointment[]>(() =>
     seedAppointments(seed.inbound, Object.fromEntries(WAREHOUSES.map((w) => [w.id, seed.locations.filter((l) => l.warehouseId === w.id && l.type === "dock").map((l) => l.code)])))
   );
+  const [serials, setSerials] = React.useState<SerialUnit[]>([]);
   const [documents, setDocuments] = React.useState<StoredDocument[]>([]);
   const [ledger, setLedger] = React.useState<LedgerEntry[]>([]);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
@@ -418,7 +425,7 @@ function useStoreValue() {
             status: "queued",
             createdAt: nowIso(),
             dueAt: o.requestedShipAt,
-            lines: sequenceByPath(lines).map((l) => ({ sku: l.sku, productName: l.productName, locationCode: l.locationCode, quantity: l.quantity, picked: 0, uom: products.find((p) => p.id === l.productId)?.uom ?? "EA" })),
+            lines: optimizePath(lines).map((l) => ({ sku: l.sku, productName: l.productName, locationCode: l.locationCode, quantity: l.quantity, picked: 0, uom: products.find((p) => p.id === l.productId)?.uom ?? "EA" })),
           },
           ...prev,
         ]);
@@ -991,6 +998,61 @@ function useStoreValue() {
     [documents, log]
   );
 
+  /* ───────── Traceability and serials ───────── */
+  /** Quarantine every on-hand record of a lot at this site. Returns how many records were held. */
+  const recallLot = React.useCallback(
+    (lot: string, reason: string): number => {
+      const key = lot.trim().toUpperCase();
+      const ids = inventory.filter((r) => r.warehouseId === warehouseId && r.lot.toUpperCase() === key && r.total > 0 && r.hold !== "quarantine").map((r) => r.id);
+      if (!ids.length) return 0;
+      const set = new Set(ids);
+      setInventory((prev) => prev.map((x) => (set.has(x.id) ? { ...x, hold: "quarantine", updatedAt: nowIso() } : x)));
+      log({ module: "Inventory", action: "Lot recalled", entity: key, details: `${ids.length} record${ids.length === 1 ? "" : "s"} quarantined${reason ? ` · ${reason}` : ""}`, severity: "critical" });
+      return ids.length;
+    },
+    [inventory, warehouseId, log]
+  );
+
+  /** Register serial numbers against stock that is on hand. Returns the problems, or none on success. */
+  const registerSerials = React.useCallback(
+    (productId: string, locationCode: string, lot: string, text: string): string[] => {
+      const product = products.find((p) => p.id === productId);
+      if (!product) return ["Choose a product."];
+      const onHand = inventory.filter((r) => r.warehouseId === warehouseId && r.productId === productId).reduce((t, r) => t + r.total, 0);
+      if (!inventory.some((r) => r.warehouseId === warehouseId && r.productId === productId && r.locationCode === locationCode && r.total > 0)) return ["That product has no stock at the chosen location."];
+      const { serials: list, errors } = parseSerials(text);
+      if (errors.length) return errors;
+      if (!list.length) return ["Enter at least one serial number."];
+      const taken = new Set(serials.map((u) => u.serial));
+      const dup = list.filter((x) => taken.has(x));
+      if (dup.length) return dup.map((d) => `${d}: already registered.`);
+      const room = serialCapacity(serials, warehouseId, productId, onHand);
+      if (list.length > room) return [`Only ${room} more serial${room === 1 ? "" : "s"} can be registered: ${onHand} units on hand.`];
+      const at = nowIso();
+      setSerials((prev) => [...list.map((serial): SerialUnit => ({ serial, warehouseId, productId, sku: product.sku, lot: lot || undefined, locationCode, status: "in_stock", history: [{ at, status: "in_stock", by: CURRENT_USER.name }] })), ...prev]);
+      log({ module: "Inventory", action: "Serial numbers registered", entity: product.sku, details: `${list.length} serial${list.length === 1 ? "" : "s"} at ${locationCode}`, severity: "info" });
+      return [];
+    },
+    [products, inventory, serials, warehouseId, log]
+  );
+  const setSerialStatus = React.useCallback(
+    (serial: string, status: SerialUnit["status"], ref?: string): string | null => {
+      const u = serials.find((x) => x.serial === serial);
+      if (!u) return "Unknown serial number.";
+      if (!canTransition(u.status, status)) return `A ${u.status.replace("_", " ")} unit cannot become ${status.replace("_", " ")}.`;
+      if (status === "shipped") {
+        const o = orders.find((x) => x.id === ref);
+        if (!o) return "Enter the order this unit ships on.";
+        if (!["packing", "ready_to_ship", "shipped"].includes(o.status)) return `${o.id} is not ready to ship.`;
+        if (!o.lines.some((l) => l.productId === u.productId)) return `${o.id} has no line for ${u.sku}.`;
+      }
+      setSerials((prev) => prev.map((x) => (x.serial === serial ? { ...x, status, orderId: status === "shipped" ? ref : status === "returned" || status === "in_stock" ? undefined : x.orderId, history: [...x.history, { at: nowIso(), status, by: CURRENT_USER.name, ref }] } : x)));
+      log({ module: "Inventory", action: `Serial ${status.replace("_", " ")}`, entity: serial, details: `${u.sku}${ref ? ` · ${ref}` : ""}`, severity: status === "scrapped" ? "warning" : "info" });
+      return null;
+    },
+    [serials, orders, log]
+  );
+
   const setRules = React.useCallback(
     (next: WmsRules): string[] => {
       const errs = validateRules(next);
@@ -1061,6 +1123,7 @@ function useStoreValue() {
     notifications,
     rules,
     kits,
+    serials: serials.filter((x) => x.warehouseId === warehouseId),
     ledger,
     invoices,
     rateCard,
@@ -1115,6 +1178,9 @@ function useStoreValue() {
       setRateCard,
       importProducts,
       modifyOrderLines,
+      recallLot,
+      registerSerials,
+      setSerialStatus,
       addDocument,
       deleteDocument,
       setEmployeeStatus,

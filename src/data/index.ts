@@ -25,8 +25,18 @@ function buildSeed() {
   const HOLDS = ["qc_hold", "quarantine", "damaged"] as const;
   const inventory = generated.inventory.map((r, i) => (r.total > 0 && i % 37 === 11 ? { ...r, hold: HOLDS[i % 3] } : r));
   const lpns = buildLpns(inventory, locations, products);
-  const inbound = generateInbound(products, suppliers, inventory);
-  const orders = generateOrders(products, customers, inventory);
+  const inboundRaw = generateInbound(products, suppliers, inventory);
+  const ordersRaw = generateOrders(products, customers, inventory);
+  // Give historical documents the lot they would have carried, so lot traceability has real links to follow.
+  const lotsBy = new Map<string, string[]>();
+  for (const r of inventory) if (r.total > 0) lotsBy.set(`${r.warehouseId}|${r.productId}`, [...(lotsBy.get(`${r.warehouseId}|${r.productId}`) ?? []), r.lot]);
+  const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const pickLot = (wh: string, productId: string, key: string) => {
+    const l = lotsBy.get(`${wh}|${productId}`);
+    return l?.length ? l[hash(key) % l.length] : undefined;
+  };
+  const inbound = inboundRaw.map((s) => ({ ...s, lines: s.lines.map((l) => (s.status === "completed" || s.status === "putaway" ? { ...l, lot: pickLot(s.warehouseId, l.productId, s.id + l.sku) } : l)) }));
+  const orders = ordersRaw.map((o) => ({ ...o, lines: o.lines.map((l) => (["picking", "packing", "ready_to_ship", "shipped", "delivered"].includes(o.status) && !l.lot ? { ...l, lot: pickLot(o.warehouseId, l.productId, o.id + l.sku) } : l)) }));
   const pickTasks = generatePickTasks(orders, employees, products);
   const transfers = generateTransfers(inventory, employees);
   const adjustments = generateAdjustments(inventory, products, employees);

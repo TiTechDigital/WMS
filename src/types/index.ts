@@ -172,6 +172,8 @@ export interface InboundLine {
   expected: number;
   received: number;
   damaged: number;
+  /** Supplier lot received (recorded on completion). */
+  lot?: string;
 }
 
 export interface InboundShipment {
@@ -621,4 +623,20 @@ export interface StoredDocument {
   url: string; // object URL, valid for this session only
   uploadedBy: string;
   createdAt: ISODate;
+}
+
+/* ───────────────────────────── Serial numbers ───────────────────────────── */
+
+export type SerialStatus = "in_stock" | "shipped" | "returned" | "scrapped";
+export interface SerialEvent { at: ISODate; status: SerialStatus; by: string; ref?: string }
+export interface SerialUnit {
+  serial: string;
+  warehouseId: WarehouseId;
+  productId: ID;
+  sku: string;
+  lot?: string;
+  locationCode: string;
+  status: SerialStatus;
+  orderId?: ID;
+  history: SerialEvent[];
 }

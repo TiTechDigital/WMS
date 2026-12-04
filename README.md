@@ -42,11 +42,13 @@ Next.js 15 (App Router) · TypeScript · Tailwind CSS · shadcn/ui-style compone
 | | `/dock`, `/quality`, `/kitting` | Door appointments with conflict checks and cross-dock matching; sampling inspections and damage reports that hold stock; kit builds that consume components |
 | | `/ledger` | Every on-hand change with its cause, filterable, plus a case/pallet/unit converter |
 | | `/documents` | Upload proof of delivery, certificates and photos (type and size checked), link to an order or receipt, download, delete |
+| | `/traceability`, `/serials` | Trace a lot from receipt to stock to customer, recall it (quarantine) and export affected orders; register serial numbers against stock on hand and follow each unit through ship, return and scrap |
+| | `/simulation` | Try different allocation, wave and replenishment rules on today's open orders and stock, side by side with the current rules, before applying anything |
 | System | `/insights`, `/billing`, `/import` | Threshold alerts and shelf-life value; rate card and customer invoices; CSV product import with a checked preview |
 | Management | `/orders`, `/suppliers`, `/customers`, `/employees` | Order management with drawer and new-order entry; partner and workforce directories with detail drawers and add dialogs |
 | System | `/reports`, `/activity`, `/settings` | Reports that generate real CSVs from live data, plus scheduling; full audit log; organization, sites, roles, notifications, integrations and profile settings |
 
-Also: **order changes** before picking (quantities, releasing reserved stock), a **display time zone** setting, directed **putaway suggestions** in the inbound drawer (compatible location type, existing-SKU consolidation, same zone, tightest fit), **camera barcode scanning** in the pick console, **sign-in with roles**, and an installable **PWA** with an offline fallback.
+Also: **order changes** before picking (quantities, releasing reserved stock), a **display time zone** setting, directed **putaway suggestions** in the inbound drawer (compatible location type, existing-SKU consolidation, same zone, tightest fit), **camera barcode scanning** and **hands-free voice picking** (browser speech recognition; Chrome and Android) in the pick console, a **route optimiser** for pick sequences, customisable Insights widgets, **sign-in with roles**, and an installable **PWA** with an offline fallback.
 
 Global features: site switcher (Atlanta, Dallas, Reno; all data is scoped per site), command palette (`⌘K`, also accepts scanner input), notifications panel, user menu, keyboard shortcuts (`?`, `[`, `g d`, `g i`, …), collapsible sidebar, and a responsive layout down to phone width.
 
