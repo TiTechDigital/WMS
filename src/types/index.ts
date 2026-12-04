@@ -607,3 +607,18 @@ export interface LedgerEntry {
   ref: string; // entity of that activity (order, ASN, count…)
   actor: string;
 }
+
+/* ───────────────────────────── Documents ───────────────────────────── */
+
+export interface StoredDocument {
+  id: ID; // DOC-xxxxx
+  warehouseId: WarehouseId;
+  name: string;
+  mime: string;
+  size: number;
+  kind: "BOL" | "POD" | "Invoice" | "Certificate" | "Photo" | "Other";
+  ref: string; // order, ASN, return, count…
+  url: string; // object URL, valid for this session only
+  uploadedBy: string;
+  createdAt: ISODate;
+}

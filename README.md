@@ -41,6 +41,7 @@ Next.js 15 (App Router) · TypeScript · Tailwind CSS · shadcn/ui-style compone
 | | `/shipping` | Cartonization, sample-rate shopping, labels (Code 128 on screen, ZPL download), packing slips, carrier manifests, BOL, void |
 | | `/dock`, `/quality`, `/kitting` | Door appointments with conflict checks and cross-dock matching; sampling inspections and damage reports that hold stock; kit builds that consume components |
 | | `/ledger` | Every on-hand change with its cause, filterable, plus a case/pallet/unit converter |
+| | `/documents` | Upload proof of delivery, certificates and photos (type and size checked), link to an order or receipt, download, delete |
 | System | `/insights`, `/billing`, `/import` | Threshold alerts and shelf-life value; rate card and customer invoices; CSV product import with a checked preview |
 | Management | `/orders`, `/suppliers`, `/customers`, `/employees` | Order management with drawer and new-order entry; partner and workforce directories with detail drawers and add dialogs |
 | System | `/reports`, `/activity`, `/settings` | Reports that generate real CSVs from live data, plus scheduling; full audit log; organization, sites, roles, notifications, integrations and profile settings |
@@ -70,6 +71,9 @@ src/
 
 ### Integrating a backend later
 
+The step-by-step plan (in Italian) is in [`docs/BACKEND_PLAN.md`](docs/BACKEND_PLAN.md).
+
+
 - **All mutations go through store actions** (`useWms().actions.*`). Pages never edit data directly. To connect an API, keep the action signatures and implement them with fetch, server actions or React Query mutations.
 - **Reads are already scoped**: `useWms()` exposes site-filtered collections. These can become query hooks per module, one module at a time.
 - **The seed data is deterministic** (seeded PRNG plus a fixed reference time in `lib/constants.ts`), so server and client renders match. When live data arrives, replace `REFERENCE_NOW` with the real clock.
@@ -81,6 +85,7 @@ src/
 Sign in at `/login` and pick a role: Viewer, Operator, Supervisor, Manager or Admin. The rules live in `src/lib/domain/permissions.ts` (one table: permission → minimum role). They are applied twice:
 
 - **Screens** disable or explain controls the role cannot use.
+- **Separation of duties:** nobody can approve their own stock adjustment or sign off a cycle count they counted; a second person must.
 - **The store** refuses the action (`withPermissions` in `src/store/wms-store.tsx`), so a screen that forgets to disable a button still cannot change data.
 
 > This is a **demo session in the browser**. Anyone can open dev tools and change their role, so it demonstrates the model and keeps honest users in their lane; it is not security. The backend must authenticate users and repeat every check.
@@ -122,7 +127,7 @@ Frontend-side:
 - **Hardware**: camera scanning relies on the browser's `BarcodeDetector` (Chrome and Android; not Safari or Firefox), where it falls back to a message and the keyboard-wedge path. No native RF-gun app, no direct printer integration (labels are downloadable ZPL files; "Print LPNs" only logs), and nothing for conveyors, sorters or AS/RS.
 - **Carriers and customs**: rates come from a built-in sample table, not live carrier quotes, and no carrier account is contacted. No customs filing or hazmat declarations beyond a surcharge.
 - **Billing**: invoices cover picks, units, cartons and freight. Storage billing and multi-tenant isolation need per-customer stock ownership (backend).
-- **Still missing**: a persisted ledger (the Stock Ledger shows this session's movements only), pallet-size data per product for unit conversion (the converter asks for cases per pallet), approval workflows beyond adjustments and counts, document management, a configurable workflow engine, labor standards and engineered time, and slotting optimisation beyond velocity-based suggestions.
+- **Still missing**: a persisted ledger (the Stock Ledger shows this session's movements only), pallet-size data per product for unit conversion (the converter asks for cases per pallet), a configurable workflow engine, engineered labor standards beyond the current per-role targets, persistent document storage, and slotting optimisation beyond velocity-based suggestions.
 - **i18n**: English only (the profile language list shows only what exists). Dates can be shown in a chosen time zone (Settings, My profile); entry forms such as dock appointments still take UTC.
 - **Server-side paging**: tables page on the client.
 

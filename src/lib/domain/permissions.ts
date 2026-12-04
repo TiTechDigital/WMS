@@ -22,7 +22,9 @@ export type Permission =
   | "dock.manage"
   | "qc.inspect"
   | "kit.build"
-  | "billing.manage";
+  | "billing.manage"
+  | "doc.upload"
+  | "doc.delete";
 
 /** Minimum role required for each permission. Ranks follow the order of `ROLES`. */
 const MIN_ROLE: Record<Permission, AppRole> = {
@@ -47,6 +49,8 @@ const MIN_ROLE: Record<Permission, AppRole> = {
   "qc.inspect": "Operator",
   "kit.build": "Operator",
   "billing.manage": "Manager",
+  "doc.upload": "Operator",
+  "doc.delete": "Supervisor",
 };
 
 export const roleRank = (r: AppRole) => ROLES.indexOf(r);

@@ -45,8 +45,8 @@ export function AdjustmentsView() {
   const data = tab === "pending" ? pending : rows;
 
   const review = (ids: string[], d: "approved" | "rejected") => {
-    ids.forEach((id) => actions.reviewAdjustment(id, d));
-    toast.success(`${ids.length} adjustment${ids.length === 1 ? "" : "s"} ${d === "approved" ? "approved & posted" : "rejected"}`);
+    const done = ids.filter((id) => actions.reviewAdjustment(id, d) === null).length;
+    if (done > 0) toast.success(`${done} adjustment${done === 1 ? "" : "s"} ${d === "approved" ? "approved & posted" : "rejected"}`);
   };
 
   const columns: ColumnDef<Row, unknown>[] = [

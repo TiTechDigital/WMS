@@ -1,3 +1,4 @@
+import { CURRENT_USER } from "@/lib/session";
 import { describe, expect, it } from "vitest";
 import { act } from "@testing-library/react";
 import { renderStore, total } from "./store-helpers";
@@ -116,7 +117,12 @@ describe("cycle counts", () => {
     act(() => void result.current.actions.submitCycleCount(c.id));
     expect(result.current.cycleCounts.find((x) => x.id === c.id)!.status).toBe("review");
     expect(result.current.all.inventory.find((r) => r.id === lines[0].inventoryId)!.total).toBe(before[0]);
+    // The counter cannot sign off their own count: it stays in review until a second person approves.
     act(() => void result.current.actions.approveCycleCount(c.id));
+    expect(result.current.cycleCounts.find((x) => x.id === c.id)!.status).toBe("review");
+    const me = CURRENT_USER.name;
+    CURRENT_USER.name = "Second Approver";
+    try { act(() => void result.current.actions.approveCycleCount(c.id)); } finally { CURRENT_USER.name = me; }
     expect(result.current.cycleCounts.find((x) => x.id === c.id)!.status).toBe("completed");
     expect(result.current.adjustments.length).toBe(adjBefore + 2);
     expect(result.current.all.inventory.find((r) => r.id === lines[0].inventoryId)!.total).toBe(Math.max(0, before[0] - 1));
@@ -183,5 +189,21 @@ describe("site scoping", () => {
     expect(result.current.orders.every((o) => o.warehouseId === "WH-DAL")).toBe(true);
     expect(result.current.cycleCounts.every((c) => c.warehouseId === "WH-DAL")).toBe(true);
     expect(result.current.returns.every((r) => r.warehouseId === "WH-DAL")).toBe(true);
+  });
+});
+
+describe("separation of duties", () => {
+  it("nobody can approve their own adjustment, but can withdraw it; others still can approve", () => {
+    const { result } = renderStore();
+    const base = result.current.adjustments.find((x) => x.status === "pending")!;
+    const mine = { ...base, id: "ADJ-SELF-1", requestedBy: CURRENT_USER.name, status: "pending" as const };
+    act(() => result.current.actions.createAdjustment(mine));
+    const t0 = total(result.current.all.inventory, wh, mine.productId);
+    act(() => { expect(result.current.actions.reviewAdjustment(mine.id, "approved")).toMatch(/second person/); });
+    expect(result.current.adjustments.find((x) => x.id === mine.id)!.status).toBe("pending");
+    expect(total(result.current.all.inventory, wh, mine.productId)).toBe(t0);
+    act(() => { expect(result.current.actions.reviewAdjustment(mine.id, "rejected")).toBeNull(); });
+    expect(result.current.adjustments.find((x) => x.id === mine.id)!.status).toBe("rejected");
+    act(() => { expect(result.current.actions.reviewAdjustment(base.id, "approved")).toBeNull(); });
   });
 });

@@ -29,6 +29,7 @@ import {
   Receipt,
   Upload,
   BookOpenText,
+  FolderOpen,
   BellRing,
   type LucideIcon,
 } from "lucide-react";
@@ -91,6 +92,7 @@ export const NAVIGATION: NavSection[] = [
     items: [
       { title: "Insights & Alerts", href: "/insights", icon: BellRing, description: "Exceptions, shelf-life value and cycle times" },
       { title: "Billing", href: "/billing", icon: Receipt, description: "Rate card and customer invoices" },
+      { title: "Documents", href: "/documents", icon: FolderOpen, description: "POD, certificates and photos linked to orders" },
       { title: "Bulk Import", href: "/import", icon: Upload, description: "CSV import with validated preview" },
       { title: "Reports", href: "/reports", icon: FileBarChart, description: "Scheduled and on-demand reports" },
       { title: "Activity Logs", href: "/activity", icon: History, description: "Audit trail of every transaction" },

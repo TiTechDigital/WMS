@@ -14,6 +14,7 @@ import { REFERENCE_NOW, WAREHOUSES, type WarehouseId } from "@/lib/constants";
 import { stockStatus } from "@/data/warehouse";
 import type {
   DockAppointment,
+  StoredDocument,
   LedgerEntry,
   Invoice,
   RateCard,
@@ -54,6 +55,7 @@ import { trackingNumber } from "@/lib/domain/shipping";
 import { holdFor, judge, samplingPlan } from "@/lib/domain/quality";
 import { seedAppointments, validateAppointment, type CrossDockMatch } from "@/lib/domain/dock";
 import { DEFAULT_RATE_CARD, billableOrders, buildInvoice, validateRateCard } from "@/lib/domain/billing";
+import { safeFileName, validateDocument } from "@/lib/domain/documents";
 import { diffInventory, toEntries } from "@/lib/domain/ledger";
 import { planBuild, seedKits } from "@/lib/domain/kitting";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
@@ -118,6 +120,8 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   setRateCard: "billing.manage",
   importProducts: "catalog.edit",
   modifyOrderLines: "order.release",
+  addDocument: "doc.upload",
+  deleteDocument: "doc.delete",
 };
 
 /**
@@ -170,6 +174,7 @@ function useStoreValue() {
   const [appointments, setAppointments] = React.useState<DockAppointment[]>(() =>
     seedAppointments(seed.inbound, Object.fromEntries(WAREHOUSES.map((w) => [w.id, seed.locations.filter((l) => l.warehouseId === w.id && l.type === "dock").map((l) => l.code)])))
   );
+  const [documents, setDocuments] = React.useState<StoredDocument[]>([]);
   const [ledger, setLedger] = React.useState<LedgerEntry[]>([]);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
   const [rateCard, setRateCardState] = React.useState<RateCard>(DEFAULT_RATE_CARD);
@@ -534,10 +539,16 @@ function useStoreValue() {
   const reviewAdjustment = React.useCallback(
     (id: string, decision: "approved" | "rejected") => {
       const a = adjustments.find((x) => x.id === id);
-      if (!a || a.status !== "pending") return;
+      if (!a || a.status !== "pending") return "This adjustment is no longer pending.";
+      // Separation of duties: nobody approves their own request (rejecting it, i.e. withdrawing, is fine).
+      if (decision === "approved" && a.requestedBy === CURRENT_USER.name) {
+        toast.error("Needs a second person", { description: `${id} was requested by you. Another approver must post it.` });
+        return "Requested by you: a second person must approve it.";
+      }
       setAdjustments((prev) => prev.map((x) => (x.id === id ? { ...x, status: decision, approvedBy: decision === "approved" ? CURRENT_USER.name : undefined } : x)));
       if (decision === "approved") applyStockDelta(a.warehouseId, a.productId, a.after - a.before, a.locationCode);
       log({ module: "Adjustments", action: decision === "approved" ? "Adjustment posted" : "Adjustment rejected", entity: id, details: `${a.sku} ${a.after - a.before >= 0 ? "+" : ""}${a.after - a.before}`, severity: decision === "approved" ? "success" : "warning" });
+      return null;
     },
     [adjustments, applyStockDelta, log]
   );
@@ -587,6 +598,10 @@ function useStoreValue() {
     (id: string) => {
       const c = cycleCounts.find((x) => x.id === id);
       if (!c || c.status !== "review") return 0;
+      if (c.assignedTo && c.assignedTo === CURRENT_USER.name) {
+        toast.error("Needs a second person", { description: `${id} was counted by you. Another approver must sign it off.` });
+        return 0;
+      }
       const variances = c.lines.filter((l) => lineVariance(l) !== 0);
       const stamp = nowIso();
       const adjs: StockAdjustment[] = variances.map((l, i) => ({
@@ -953,6 +968,29 @@ function useStoreValue() {
     [orders, log]
   );
 
+  /* ───────── Documents ───────── */
+  const addDocument = React.useCallback(
+    (file: File, kind: StoredDocument["kind"], ref: string): string | null => {
+      const err = validateDocument(file);
+      if (err) return err;
+      const doc: StoredDocument = { id: `DOC-${String(10000 + documents.length + 1)}`, warehouseId, name: safeFileName(file.name), mime: file.type, size: file.size, kind, ref: ref.trim().slice(0, 40), url: URL.createObjectURL(file), uploadedBy: CURRENT_USER.name, createdAt: nowIso() };
+      setDocuments((prev) => [doc, ...prev]);
+      log({ module: "System", action: "Document uploaded", entity: doc.id, details: `${doc.kind} · ${doc.name}${doc.ref ? ` · ${doc.ref}` : ""}`, severity: "info" });
+      return null;
+    },
+    [documents.length, warehouseId, log]
+  );
+  const deleteDocument = React.useCallback(
+    (id: string) => {
+      const d = documents.find((x) => x.id === id);
+      if (!d) return;
+      URL.revokeObjectURL(d.url);
+      setDocuments((prev) => prev.filter((x) => x.id !== id));
+      log({ module: "System", action: "Document deleted", entity: id, details: d.name, severity: "warning" });
+    },
+    [documents, log]
+  );
+
   const setRules = React.useCallback(
     (next: WmsRules): string[] => {
       const errs = validateRules(next);
@@ -1000,6 +1038,7 @@ function useStoreValue() {
       lpns: w(lpns),
       cycleCounts: w(cycleCounts),
       returns: w(returns),
+      documents: w(documents),
       shipments: w(shipments),
       appointments: w(appointments),
       inspections: w(inspections),
@@ -1009,7 +1048,7 @@ function useStoreValue() {
       zones: seed.zones.filter((z) => z.warehouseId === warehouseId),
       metrics: seed.metrics[warehouseId],
     };
-  }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, lpns, cycleCounts, returns, shipments, appointments, inspections, kitBuilds, activity, employees, seed]);
+  }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, lpns, cycleCounts, returns, documents, shipments, appointments, inspections, kitBuilds, activity, employees, seed]);
 
   return {
     warehouse,
@@ -1076,6 +1115,8 @@ function useStoreValue() {
       setRateCard,
       importProducts,
       modifyOrderLines,
+      addDocument,
+      deleteDocument,
       setEmployeeStatus,
       upsertEmployee,
       markNotificationRead,

@@ -1,0 +1,77 @@
+# Piano backend, passo dopo passo
+
+Obiettivo: rendere reale quello che il frontend già fa (dati salvati, utenti veri, più operatori insieme) senza riscrivere la logica di dominio.
+
+## Scelte da confermare prima di partire (Passo 0)
+
+| Decisione | Proposta | Perché |
+|---|---|---|
+| Linguaggio e API | TypeScript, Node 22, Fastify, validazione con Zod | La logica di dominio in `src/lib/domain` si riusa così com'è |
+| Database | PostgreSQL 16 | Transazioni e blocchi di riga: servono per la giacenza |
+| Accesso ai dati | Drizzle ORM con migrazioni SQL | Schema chiaro e tipi condivisi con il frontend |
+| Multi-cliente (3PL) | Decidere ora: `tenant_id` su ogni tabella | Aggiungerlo dopo costa molto di più |
+| Hosting | Da decidere (un'unica regione, backup giornalieri) | Serve per la CI e per il pilota |
+| Sito pilota | Un solo magazzino con dati reali | Sposta le priorità in base all'uso vero |
+
+Uscita del passo: scelte scritte in questo file.
+
+## Passo 1: struttura del progetto
+- Monorepo: `packages/domain` (la logica pura spostata da `src/lib/domain`), `apps/api`, `apps/web` (l'attuale frontend).
+- `docker-compose` con Postgres, comandi `dev`, `test`, `migrate`, CI che esegue lint, tipi, test unitari e e2e.
+- Uscita: l'attuale suite (152 unitari, 117 e2e) passa invariata dopo lo spostamento.
+
+## Passo 2: schema dati e migrazioni
+Tabelle: tenant, sito, utente, ruolo, prodotto, ubicazione, giacenza, **movimenti (ledger)**, LPN, ASN e righe, ordine e righe e prenotazioni, task di picking, trasferimenti, rettifiche, inventari ciclici, resi, spedizioni e colli, appuntamenti, ispezioni, kit e costruzioni, fatture, documenti, registro attività.
+- Vincoli nel database: giacenza mai negativa, riservato ≤ totale, somma LPN ≤ giacenza, ID univoci per sito.
+- Script di seed che riproduce i dati di prova di oggi.
+- Uscita: migrazioni applicabili e annullabili, seed funzionante, test sui vincoli.
+
+## Passo 3: autenticazione e autorizzazione
+- Login con password (Argon2) e sessioni con cookie sicuri, scadenza e logout; opzionale SSO più avanti.
+- La tabella `MIN_ROLE` viene applicata **sul server** a ogni richiesta, insieme all'isolamento per tenant e per sito.
+- Registro attività scritto dal server, non dal client.
+- Uscita: test che provano che un ruolo basso non riesce a fare l'azione anche chiamando l'API a mano.
+
+## Passo 4: nucleo giacenza e ledger (il passo più delicato)
+- Una sola funzione transazionale `postMovement` che aggiorna giacenza e scrive il movimento append-only nello stesso commit.
+- Blocchi di riga e chiavi di idempotenza, così due operatori o un doppio click non duplicano nulla.
+- Test di concorrenza: molte prenotazioni in parallelo sulla stessa merce non superano mai la disponibilità; i movimenti sommati riproducono sempre il saldo.
+- Uscita: i test del ledger e della concorrenza passano su Postgres vero.
+
+## Passo 5: i flussi, uno alla volta (ognuno con API, test e collegamento al frontend)
+1. Anagrafiche (prodotti, ubicazioni, fornitori, clienti) e import CSV.
+2. Ricevimento e putaway (ASN, LPN).
+3. Ordini, allocazione FEFO/FIFO, prenotazioni, modifica e annullamento.
+4. Picking, packing e spedizione.
+5. Resi, inventari ciclici e rettifiche con la regola dei due approvatori.
+6. Trasferimenti, riassortimenti, pianificazione ondate e regole.
+7. Qualità, kit, appuntamenti baia e cross-dock.
+8. Fatturazione e documenti (file su object storage, non nel database).
+- Uscita per ogni flusso: i test unitari del dominio e gli e2e esistenti passano contro l'API vera.
+
+## Passo 6: collegare il frontend
+- Sostituire lo store in memoria con un client API (TanStack Query): caricamenti, errori, aggiornamenti ottimistici dove sicuri.
+- Il confine esiste già: le azioni dello store diventano chiamate API con lo stesso nome e le stesse regole di errore.
+- Uscita: gli e2e girano su un database di test con i dati del seed.
+
+## Passo 7: tempo reale e offline
+- Aggiornamenti in diretta (SSE o WebSocket) per code di picking, ricevimenti e allarmi.
+- Coda di scritture offline per i terminali RF con risoluzione dei conflitti.
+
+## Passo 8: integrazioni
+- Corrieri veri (tariffe, etichette, tracking) tramite un provider; stampa ZPL su stampanti di rete.
+- ERP, EDI e webhook in uscita. Ognuna dietro un'interfaccia, con un finto per i test.
+
+## Passo 9: sicurezza e operatività
+- Backup e ripristino provati, log strutturati, metriche e allarmi, limiti di frequenza, gestione dei segreti, politica di conservazione dati.
+- Prova di carico con il volume del sito pilota; revisione di sicurezza.
+
+## Passo 10: pilota e go-live
+- Un solo sito, in parallelo al sistema attuale (modalità ombra) per qualche settimana, poi passaggio.
+- Le funzioni successive si decidono sui problemi trovati lì.
+
+## Cosa serve da te
+1. Conferma dello stack e dell'hosting (o dimmi se hai vincoli).
+2. Multi-cliente sì o no da subito.
+3. Il sito pilota e un esempio di dati reali (prodotti, ubicazioni).
+4. Quali integrazioni sono davvero necessarie per il pilota (corriere, ERP, stampanti).

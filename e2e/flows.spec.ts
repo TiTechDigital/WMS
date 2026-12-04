@@ -42,6 +42,21 @@ test.describe("cycle counts", () => {
     // Review reveals system quantities and variances.
     await expect(sheet.getByRole("columnheader", { name: "System" })).toBeVisible();
 
+    // The person who counted cannot sign off their own count.
+    await sheet.getByRole("button", { name: "Approve and post" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Approve and post" }).click();
+    await expect(toast(page, "Needs a second person")).toBeVisible();
+    await expect(sheet.getByText("Variance review")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // A second person signs in (the in-memory data stays, as it would on a server) and approves.
+    await page.getByRole("button", { name: /Test Manager/ }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.getByLabel(/Full name/).fill("Second Approver");
+    await page.getByLabel(/Work email/).fill("second@example.com");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await goto(page, /Cycle Counts/);
+    await page.getByRole("row").filter({ hasText: id }).first().click();
     await sheet.getByRole("button", { name: "Approve and post" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Approve and post" }).click();
     await expect(toast(page, /3 adjustments posted/)).toBeVisible();
