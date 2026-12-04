@@ -822,12 +822,12 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[] }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[] }) => {
     prevInventory.current = d.inventory;
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
     // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
     setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
-    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
+    setOrders(d.orders); setPickTasks([]); setTransfers(d.transfers); setAdjustments(d.adjustments); setCycleCounts(d.counts); setShipments(d.shipments); setAppointments(d.appointments); setInspections(d.inspections); setReturns(d.returns); setLpns([]); setActivity([]); setNotifications([]);
   }, []);
 
   const setInventoryHold = React.useCallback(
@@ -963,10 +963,18 @@ function useStoreValue() {
   /* ───────── Dock, quality, kitting ───────── */
   const scheduleAppointment = React.useCallback(
     (a: Omit<DockAppointment, "id" | "status">): string[] => {
-      const full: DockAppointment = { ...a, id: `APT-${String(1000 + appointments.length + 1)}`, status: "scheduled" };
+      let n = appointments.length + 1;
+      if (API_MODE) while (appointments.some((x) => x.id === `APT-${String(1000 + n)}`)) n++;
+      const full: DockAppointment = { ...a, id: `APT-${String(1000 + n)}`, status: "scheduled" };
       const doors = locations.filter((l) => l.warehouseId === a.warehouseId && l.type === "dock").map((l) => l.code);
       const errs = validateAppointment(appointments, full, doors);
       if (errs.length) return errs;
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(a.warehouseId), door = (apiSession.locationIds.get(a.warehouseId) ?? []).find((x) => x.code === a.door);
+        if (!sid || !door) return ["Unknown dock door."];
+        void runServer(`Appointment ${full.id} booked`, () => api.bookAppointment(sid, { number: full.id, doorId: door.id, direction: a.direction, carrier: a.carrier, ref: a.ref, start: a.start, end: a.end }));
+        return [];
+      }
       setAppointments((prev) => [full, ...prev]);
       log({ module: "Inbound", action: "Dock appointment booked", entity: full.id, details: `${full.door} · ${full.carrier} · ${full.start.slice(11, 16)}–${full.end.slice(11, 16)}`, severity: "info" });
       return [];
@@ -977,6 +985,12 @@ function useStoreValue() {
     (id: string, status: DockAppointment["status"]) => {
       const a = appointments.find((x) => x.id === id);
       if (!a || a.status === "completed" || a.status === "cancelled") return;
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(a.warehouseId), aid = apiSession.appointmentIds.get(id);
+        if (!sid || !aid || status === "scheduled") return;
+        void runServer(`${id}: ${status.replace("_", " ")}`, () => api.appointmentStatus(sid, aid, status));
+        return;
+      }
       setAppointments((prev) => prev.map((x) => (x.id === id ? { ...x, status } : x)));
       log({ module: "Inbound", action: `Dock appointment ${status.replace("_", " ")}`, entity: id, details: `${a.door} · ${a.carrier}`, severity: status === "no_show" ? "warning" : "info" });
     },
@@ -997,10 +1011,18 @@ function useStoreValue() {
       const r = inventory.find((x) => x.id === inventoryId);
       if (!r || r.total <= 0 || inspections.some((i) => i.inventoryId === inventoryId && i.status === "pending")) return null;
       const plan = samplingPlan(r.total);
-      const base = { id: `QC-${String(1000 + inspections.length + 1)}`, warehouseId: r.warehouseId, kind, inventoryId, sku: r.sku, lot: r.lot, locationCode: r.locationCode, lotSize: r.total, sampleSize: plan.sampleSize, acceptNumber: plan.acceptNumber, notes, createdAt: nowIso() };
+      let n = inspections.length + 1;
+      if (API_MODE) while (inspections.some((x) => x.id === `QC-${String(1000 + n)}`)) n++;
+      const base = { id: `QC-${String(1000 + n)}`, warehouseId: r.warehouseId, kind, inventoryId, sku: r.sku, lot: r.lot, locationCode: r.locationCode, lotSize: r.total, sampleSize: plan.sampleSize, acceptNumber: plan.acceptNumber, notes, createdAt: nowIso() };
       const ins: Inspection = kind === "damage"
         ? { ...base, defects: 0, critical: true, status: "failed", disposition: "quarantine", inspector: CURRENT_USER.name }
         : { ...base, defects: 0, critical: false, status: "pending" };
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(r.warehouseId);
+        if (!sid) return null;
+        void runServer(kind === "damage" ? "Damage reported" : "QC inspection opened", () => api.openInspection(sid, { number: ins.id, inventoryId, kind, notes }));
+        return ins;
+      }
       setInspections((prev) => [ins, ...prev]);
       const hold = kind === "damage" ? "damaged" : "qc_hold";
       setInventory((prev) => prev.map((x) => (x.id === inventoryId ? { ...x, hold, updatedAt: nowIso() } : x)));
@@ -1016,6 +1038,12 @@ function useStoreValue() {
       let verdict;
       try { verdict = judge(ins.sampleSize, ins.acceptNumber, defects, critical); } catch (e) { return (e as Error).message; }
       const hold = holdFor(verdict.disposition, "qc");
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(ins.warehouseId), nid = apiSession.inspectionIds.get(id);
+        if (!sid || !nid) return "Inspection is not open.";
+        void runServer(verdict.passed ? "QC passed, stock released" : `QC failed, stock ${verdict.disposition}`, () => api.recordInspection(sid, nid, { defects, critical, notes }));
+        return null;
+      }
       setInspections((prev) => prev.map((x) => (x.id === id ? { ...x, defects, critical, notes: notes ?? x.notes, status: verdict.passed ? "passed" : "failed", disposition: verdict.disposition, inspector: CURRENT_USER.name } : x)));
       setInventory((prev) => prev.map((x) => (x.id === ins.inventoryId ? { ...x, hold: hold === "available" ? undefined : hold, updatedAt: nowIso() } : x)));
       log({ module: "Inventory", action: verdict.passed ? "QC passed, stock released" : `QC failed, stock ${verdict.disposition}`, entity: id, details: `${ins.sku} · ${defects}/${ins.sampleSize} defects (accept ≤ ${ins.acceptNumber})${critical ? " · critical" : ""}`, severity: verdict.passed ? "success" : "warning" });

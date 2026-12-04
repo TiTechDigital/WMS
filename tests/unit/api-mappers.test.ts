@@ -75,3 +75,11 @@ it("maps shipments and copies live labels onto their orders", () => {
   expect(b.trackingNumber).toBeUndefined();
   expect(withShipments([o], [{ ...s, status: "voided" }])[0].trackingNumber).toBeUndefined();
 });
+
+import { toAppointment, toInspection } from "@/lib/api-mappers";
+it("maps dock appointments and inspections", () => {
+  expect(toAppointment({ number: "APT-1", door: "D-01", direction: "outbound", carrier: "UPS", start: "2026-12-10T09:00:00Z", end: "2026-12-10T10:00:00Z", status: "checked_in" }, "WH-ATL")).toMatchObject({ id: "APT-1", door: "D-01", direction: "outbound", status: "checked_in", start: "2026-12-10T09:00:00.000Z" });
+  expect(toAppointment({ number: "A", status: "??", start: NOW, end: NOW }, "WH-ATL").status).toBe("scheduled");
+  const i = toInspection({ number: "QC-1", kind: "damage", inventoryId: "i", sku: "S", lot: "L", locationCode: "A", lotSize: 100, sampleSize: 8, acceptNumber: 1, defects: 2, critical: true, status: "failed", disposition: "quarantine", createdAt: NOW, inspector: "Ann" }, "WH-ATL");
+  expect(i).toMatchObject({ id: "QC-1", kind: "damage", status: "failed", disposition: "quarantine", critical: true, inspector: "Ann", defects: 2 });
+});

@@ -65,6 +65,12 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     shipments: (siteId: string) => call<{ shipments: Record<string, unknown>[] }>("GET", `${site(siteId)}/shipments`),
     createShipment: (siteId: string, b: { number: string; orderId: string; carrier: string; service: string; cost: number; transitDays: number; cartons: { cartonCode: string; weightKg: number; tracking: string; items: { productId: string; quantity: number }[] }[] }) => call<{ id: string }>("POST", `${site(siteId)}/shipments`, b),
     voidShipment: (siteId: string, id: string) => call("POST", `${site(siteId)}/shipments/${id}/void`),
+    appointments: (siteId: string) => call<{ appointments: Record<string, unknown>[] }>("GET", `${site(siteId)}/dock-appointments`),
+    bookAppointment: (siteId: string, b: { number: string; doorId: string; direction: string; carrier: string; ref?: string; start: string; end: string }) => call<{ id: string }>("POST", `${site(siteId)}/dock-appointments`, b),
+    appointmentStatus: (siteId: string, id: string, status: string) => call("POST", `${site(siteId)}/dock-appointments/${id}/status`, { status }),
+    inspections: (siteId: string) => call<{ inspections: Record<string, unknown>[] }>("GET", `${site(siteId)}/inspections`),
+    openInspection: (siteId: string, b: { number: string; inventoryId: string; kind: string; notes?: string }) => call<{ id: string }>("POST", `${site(siteId)}/inspections`, b),
+    recordInspection: (siteId: string, id: string, b: { defects: number; critical: boolean; notes?: string }) => call("POST", `${site(siteId)}/inspections/${id}/record`, b),
     adjustments: (siteId: string) => call<{ adjustments: Record<string, unknown>[] }>("GET", `${site(siteId)}/adjustments`),
     decideAdjustment: (siteId: string, id: string, approve: boolean) => call("POST", `${site(siteId)}/adjustments/${id}/${approve ? "approve" : "reject"}`),
   };

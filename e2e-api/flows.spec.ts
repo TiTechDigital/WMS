@@ -175,6 +175,45 @@ test("shipping: buy a label for a picked order and void it", async ({ page }) =>
   expect(after.status).toBe("voided");
 });
 
+test("dock: book a door, refuse a double booking, check in", async ({ page }) => {
+  await signIn(page, "Supervisor");
+  await go(page, /^Dock/);
+  const carrier = uniq("CARRIER");
+  await page.getByLabel("Carrier").fill(carrier);
+  await page.getByLabel("Door").selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Book appointment" }).click();
+  await expectToast(page, /Appointment APT-\d+ booked/);
+  const sup = await api("Supervisor");
+  const list = () => sup.get<{ appointments: { number: string; carrier: string; status: string }[] }>(`/sites/${sup.siteId}/dock-appointments`).then((r) => r.appointments);
+  const mine = (await list()).find((a) => a.carrier === carrier)!;
+  expect(mine.status).toBe("scheduled");
+  // the same door and time again is refused with the reason
+  await expect(page.getByText(mine.number).first()).toBeVisible();
+  await page.getByLabel("Carrier").fill(`${carrier}-2`);
+  await page.getByLabel("Door").selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Book appointment" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /already booked/ })).toBeVisible();
+  await page.getByRole("button", { name: `Check in ${mine.number}` }).click();
+  await expectToast(page, `${mine.number}: checked in`);
+  expect((await list()).find((a) => a.number === mine.number)?.status).toBe("checked_in");
+});
+
+test("quality: a critical defect fails the lot and the stock goes on hold on the server", async ({ page }) => {
+  const op = await api("Operator");
+  await signIn(page, "Operator");
+  await go(page, /^Quality/);
+  await page.getByRole("button", { name: /^Inspect / }).first().click();
+  await expectToast(page, /QC inspection opened/);
+  const row = page.getByRole("table", { name: "Inspections" }).getByRole("row").nth(1);
+  await row.getByLabel(/^Critical defect/).check();
+  await row.getByRole("button", { name: /^Record result/ }).click();
+  await expectToast(page, /QC failed/);
+  const failed = (await op.get<{ inspections: { number: string; status: string; inventoryId: string }[] }>(`/sites/${op.siteId}/inspections`)).inspections.find((i) => i.status === "failed")!;
+  expect(failed).toBeTruthy();
+  const held = (await op.get<{ inventory: { id: string; hold: string | null }[] }>(`/sites/${op.siteId}/inventory`)).inventory.find((r) => r.id === failed.inventoryId)!;
+  expect(held.hold).not.toBeNull();
+});
+
 test("realtime: a change made in one session appears in another without reloading", async ({ page, browser }) => {
   const sup = await api("Supervisor");
   const stock = await freeStock(sup);

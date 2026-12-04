@@ -149,3 +149,24 @@ export function withShipments(orders: Order[], shipments: Shipment[]): Order[] {
     return s ? { ...o, carrier: s.carrier, service: s.service, trackingNumber: s.cartons[0]?.tracking, cartons: s.cartons.length, weightKg: Math.round(s.cartons.reduce((t, c) => t + c.weightKg, 0) * 100) / 100 } : o;
   });
 }
+
+import type { DockAppointment, Inspection } from "@/types";
+
+export function toAppointment(r: Row, warehouseId: WarehouseId): DockAppointment {
+  const status = str(r.status);
+  return {
+    id: str(r.number), warehouseId, door: str(r.door), direction: str(r.direction) === "outbound" ? "outbound" : "inbound", carrier: str(r.carrier), ref: str(r.ref) || undefined,
+    start: new Date(str(r.start)).toISOString(), end: new Date(str(r.end)).toISOString(),
+    status: (["scheduled", "checked_in", "completed", "cancelled", "no_show"].includes(status) ? status : "scheduled") as DockAppointment["status"],
+  };
+}
+
+export function toInspection(r: Row, warehouseId: WarehouseId): Inspection {
+  const status = str(r.status), disp = str(r.disposition);
+  return {
+    id: str(r.number), warehouseId, kind: str(r.kind) === "damage" ? "damage" : "qc", inventoryId: str(r.inventoryId), sku: str(r.sku), lot: str(r.lot), locationCode: str(r.locationCode),
+    lotSize: num(r.lotSize), sampleSize: num(r.sampleSize), acceptNumber: num(r.acceptNumber), defects: num(r.defects), critical: r.critical === true, notes: str(r.notes) || undefined,
+    status: (["pending", "passed", "failed"].includes(status) ? status : "pending") as Inspection["status"],
+    disposition: (["release", "quarantine", "reject"].includes(disp) ? disp : undefined) as Inspection["disposition"], createdAt: new Date(str(r.createdAt)).toISOString(), inspector: str(r.inspector) || undefined,
+  };
+}
