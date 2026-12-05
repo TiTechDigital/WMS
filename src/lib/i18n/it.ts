@@ -2010,4 +2010,10 @@ export const it: Record<string, string> = {
   "Wave W-1106-02 released": "Ondata W-1106-02 rilasciata",
   "Receipt discrepancy": "Discrepanza di ricezione",
   "Scheduled maintenance tonight": "Manutenzione programmata stanotte",
+  "Scanner simulator": "Simulatore scanner",
+  "Test scanning without a scanner. The code is typed the way a handheld scanner types it.": "Prova la scansione senza uno scanner. Il codice viene digitato come lo digita uno scanner manuale.",
+  "SKU, barcode, order or location": "SKU, codice a barre, ordine o ubicazione",
+  "Code to scan": "Codice da scansionare",
+  "Scan": "Scansiona",
+  "With a field in focus (for example the pick console scan box) the code goes there. Otherwise it opens the search, like a real scan.": "Se un campo è in primo piano (ad esempio la casella di scansione del prelievo) il codice va lì. Altrimenti apre la ricerca, come una scansione reale.",
 };

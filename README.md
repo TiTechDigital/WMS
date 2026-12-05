@@ -80,7 +80,7 @@ The step-by-step plan (in Italian) is in [`docs/BACKEND_PLAN.md`](docs/BACKEND_P
 - **Reads are already scoped**: `useWms()` exposes site-filtered collections. These can become query hooks per module, one module at a time.
 - **The seed data is deterministic** (seeded PRNG plus a fixed reference time in `lib/constants.ts`), so server and client renders match. When live data arrives, replace `REFERENCE_NOW` with the real clock.
 - **The domain types in `src/types`** map directly to future database tables and API DTOs.
-- **Barcode scanning**: the pick console and command palette already handle keyboard-wedge scanner input (scan then Enter), so hardware scanners work without extra integration.
+- **Barcode scanning**: the pick console and command palette already handle keyboard-wedge scanner input (scan then Enter), so hardware scanners work without extra integration. A scan with no field in focus opens the search with the code. To try it without a scanner, use the **Scanner simulator** button in the top bar: it types a code like a scanner does, into the focused field or onto the page.
 
 ## Stokka AI
 
@@ -134,7 +134,7 @@ Frontend-side:
 - **Carriers and customs**: rates come from a built-in sample table, not live carrier quotes, and no carrier account is contacted. No customs filing or hazmat declarations beyond a surcharge.
 - **Billing**: invoices cover picks, units, cartons and freight. Storage billing and multi-tenant isolation need per-customer stock ownership (backend).
 - **Still missing**: a persisted ledger (the Stock Ledger shows this session's movements only), pallet-size data per product for unit conversion (the converter asks for cases per pallet), a configurable workflow engine, engineered labor standards beyond the current per-role targets, persistent document storage, and slotting optimisation beyond velocity-based suggestions.
-- **i18n**: English only (the profile language list shows only what exists). Dates can be shown in a chosen time zone (Settings, My profile); entry forms such as dock appointments still take UTC.
+- **i18n**: English, Italian and Albanian (see Languages). Dates can be shown in a chosen time zone (Settings, My profile); entry forms such as dock appointments still take UTC.
 - **Server-side paging**: tables page on the client.
 
 Needs the backend:

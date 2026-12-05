@@ -16,7 +16,7 @@ import { t, tx } from "@/lib/i18n";
 
 type Result = { id: string; group: string; title: string; subtitle?: string; href: string; icon: React.ElementType; meta?: React.ReactNode };
 
-export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+export function CommandPalette({ open, onOpenChange, initialQuery = "" }: { open: boolean; onOpenChange: (v: boolean) => void; initialQuery?: string }) {
   const router = useRouter();
   const { products, orders, inbound, locations } = useWms();
   const [q, setQ] = React.useState("");
@@ -25,10 +25,10 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
   React.useEffect(() => {
     if (open) {
-      setQ("");
+      setQ(initialQuery);
       setActive(0);
     }
-  }, [open]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { canSee } = useAuth();
   const results = React.useMemo<Result[]>(() => {

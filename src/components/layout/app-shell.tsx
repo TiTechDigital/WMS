@@ -4,6 +4,7 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar, SidebarNav, WarehouseSwitcher } from "./sidebar";
 import { Topbar } from "./topbar";
+import { createWedgeDetector, isEditable } from "@/lib/wedge";
 import { CommandPalette } from "./command-palette";
 import { LogoMark, PRODUCT_NAME } from "./logo";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -34,6 +35,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [collapsed, setCollapsed] = useLocalStorage("wms.sidebar.collapsed", false);
   const [searchOpen, setSearchOpen] = React.useState(false);
+  const [scanned, setScanned] = React.useState("");
+  // A scanner used while no field has focus: open the lookup with what it read.
+  React.useEffect(() => {
+    const det = createWedgeDetector({ onScan: (code) => { setScanned(code); setSearchOpen(true); } });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditable(document.activeElement)) { det.reset(); return; }
+      if (det.key(e.key)) e.preventDefault();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const [mobileNav, setMobileNav] = React.useState(false);
   const [shortcuts, setShortcuts] = React.useState(false);
   const { signOut } = useAuth();
@@ -122,7 +134,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
+      <CommandPalette open={searchOpen} onOpenChange={(v) => { setSearchOpen(v); if (!v) setScanned(""); }} initialQuery={scanned} />
 
       <Dialog open={shortcuts} onOpenChange={setShortcuts}>
         <DialogContent size="sm">

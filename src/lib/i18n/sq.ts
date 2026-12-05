@@ -2010,4 +2010,10 @@ export const sq: Record<string, string> = {
   "Wave W-1106-02 released": "Vala W-1106-02 u lëshua",
   "Receipt discrepancy": "Mospërputhje në pranim",
   "Scheduled maintenance tonight": "Mirëmbajtje e planifikuar sonte",
+  "Scanner simulator": "Simulatori i skanerit",
+  "Test scanning without a scanner. The code is typed the way a handheld scanner types it.": "Provo skanimin pa skaner. Kodi shkruhet ashtu si e shkruan një skaner dore.",
+  "SKU, barcode, order or location": "SKU, barkod, porosi ose vendndodhje",
+  "Code to scan": "Kodi për t'u skanuar",
+  "Scan": "Skano",
+  "With a field in focus (for example the pick console scan box) the code goes there. Otherwise it opens the search, like a real scan.": "Nëse një fushë është në fokus (p.sh. kutia e skanimit të marrjes), kodi shkon aty. Përndryshe hap kërkimin, si një skanim i vërtetë.",
 };

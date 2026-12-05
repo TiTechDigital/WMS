@@ -36,6 +36,7 @@ import { NAVIGATION } from "@/lib/navigation";
 import { CURRENT_USER, useWms } from "@/store/wms-store";
 import { NotificationsPanel } from "./notifications";
 import { LanguageSwitcher } from "./language-switcher";
+import { ScannerSimulator } from "./scanner-simulator";
 import { formatTime, getDisplayTimeZone } from "@/lib/format";
 import { REFERENCE_NOW } from "@/lib/constants";
 import { t, tx } from "@/lib/i18n";
@@ -127,6 +128,7 @@ export function Topbar({
         <Button variant="ghost" size="icon" onClick={onOpenShortcuts} aria-label={t("Keyboard shortcuts")} className="hidden sm:inline-flex">
           <HelpCircle />
         </Button>
+        <ScannerSimulator />
         <LanguageSwitcher />
         <NotificationsPanel />
 
