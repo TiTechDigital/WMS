@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import { ArrowUp, History, Loader2, MessageSquarePlus, Settings2, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowUp, ClipboardCheck, History, Loader2, MessageSquarePlus, Settings2, Sparkles, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
@@ -16,7 +16,7 @@ import { Answer, Sources } from "./ai-message";
 import { ActionCard } from "./ai-action-card";
 
 interface Msg { key: string; role: "user" | "assistant"; text: string; sources: AiSource[]; toolsUsed: number; actionIds: string[]; error?: string; pending?: boolean }
-type View = "chat" | "history" | "settings";
+type View = "chat" | "history" | "settings" | "approvals";
 
 const ERRORS: Record<string, string> = {
   rate_limited: "You're sending messages too quickly. Wait a moment and try again.",
@@ -103,7 +103,11 @@ export function AiAssistant() {
   async function decide(a: AiActionRow, confirm: boolean) {
     setBusyAction(a.id);
     try {
-      if (confirm) { await api.aiConfirm(a.id); await apiSession.refresh(); toast.success("Done — recorded in the audit log"); }
+      if (confirm) {
+        const r = await api.aiConfirm(a.id);
+        if (r.status === "executed") { await apiSession.refresh(); toast.success("Done — recorded in the audit log"); }
+        else toast.success("Sent to an Admin for approval");
+      }
       else await api.aiCancel(a.id);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "That didn't go through. Nothing was changed.");
@@ -144,11 +148,18 @@ export function AiAssistant() {
             <h2 className="flex-1 text-sm font-semibold">Stokka AI</h2>
             <Button variant="ghost" size="icon" aria-label="New chat" title="New chat" onClick={newChat}><MessageSquarePlus className="size-4" /></Button>
             <Button variant="ghost" size="icon" aria-label="History" title="History" onClick={() => setView(view === "history" ? "chat" : "history")}><History className="size-4" /></Button>
+            {status.canManage && (
+              <Button variant="ghost" size="icon" className="relative" aria-label={`Approvals${status.pendingApprovals ? `, ${status.pendingApprovals} waiting` : ""}`} title="Approvals" onClick={() => setView(view === "approvals" ? "chat" : "approvals")}>
+                <ClipboardCheck className="size-4" />
+                {status.pendingApprovals > 0 && <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] font-semibold text-white" data-testid="ai-approvals-count">{status.pendingApprovals}</span>}
+              </Button>
+            )}
             {status.canManage && <Button variant="ghost" size="icon" aria-label="Assistant settings" title="Settings" onClick={() => setView(view === "settings" ? "chat" : "settings")}><Settings2 className="size-4" /></Button>}
             <Button variant="ghost" size="icon" aria-label="Close" onClick={() => setOpen(false)}><X className="size-4" /></Button>
           </header>
 
           {view === "history" && <History_ onOpen={openConversation} />}
+          {view === "approvals" && <ApprovalsPane onChanged={() => { void loadStatus(); }} />}
           {view === "settings" && <SettingsPane status={status} onChanged={loadStatus} />}
           {view === "chat" && !status.enabled && (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-[13px]">
@@ -176,7 +187,7 @@ export function AiAssistant() {
                     {m.pending && m.text && tool && <p className="flex items-center gap-2 text-2xs text-muted-foreground"><Loader2 className="size-3 animate-spin" aria-hidden />{toolLabel(tool)}…</p>}
                     {m.error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">{m.error}</p>}
                     {!m.pending && m.text && <Sources sources={m.sources} toolsUsed={m.toolsUsed} />}
-                    {m.actionIds.map((id) => actions[id] ? <ActionCard key={id} action={actions[id]} busy={busyAction === id} onConfirm={() => void decide(actions[id], true)} onCancel={() => void decide(actions[id], false)} /> : null)}
+                    {m.actionIds.map((id) => actions[id] ? <ActionCard key={id} action={actions[id]} isAdmin={status.canManage} busy={busyAction === id} onConfirm={() => void decide(actions[id], true)} onCancel={() => void decide(actions[id], false)} /> : null)}
                   </div>
                 ))}
                 <div ref={endRef} />
@@ -228,6 +239,32 @@ function History_({ onOpen }: { onOpen: (id: string) => void }) {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function ApprovalsPane({ onChanged }: { onChanged: () => void }) {
+  const [list, setList] = React.useState<Awaited<ReturnType<typeof api.aiApprovals>>["approvals"] | null>(null);
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const load = React.useCallback(() => api.aiApprovals().then((r) => setList(r.approvals)).catch(() => setList([])), []);
+  React.useEffect(() => { void load(); }, [load]);
+  async function decide(id: string, approve: boolean) {
+    setBusy(id);
+    try {
+      if (approve) { await api.aiApprove(id); await apiSession.refresh(); toast.success("Approved and made — recorded in the audit log"); }
+      else { await api.aiReject(id); toast.success("Declined. Nothing was changed."); }
+    } catch (err) { toast.error(err instanceof ApiError ? err.message : "That didn't go through. Nothing was changed."); }
+    finally { setBusy(null); await load(); onChanged(); }
+  }
+  return (
+    <div className="flex-1 space-y-3 overflow-y-auto p-3" data-testid="ai-approvals">
+      <p className="text-xs text-muted-foreground">Changes that people asked Stokka AI to prepare. Nothing happens until you approve it.</p>
+      {list === null ? <p className="text-[13px] text-muted-foreground">Loading…</p> : list.length === 0 ? <p className="text-[13px] text-muted-foreground">Nothing is waiting for approval.</p> : list.map((a) => (
+        <div key={a.id} data-testid="ai-approval">
+          <p className="mb-1 text-2xs text-muted-foreground">Requested by {a.requestedBy} · {a.site} · {new Date(a.submittedAt).toLocaleString()}</p>
+          <ActionCard action={{ id: a.id, kind: a.kind, summary: a.summary, preview: a.preview, status: "proposed", result: null, error: null, createdAt: a.submittedAt }} busy={busy === a.id} isAdmin approveLabel="Approve" cancelLabel="Decline" onConfirm={() => void decide(a.id, true)} onCancel={() => void decide(a.id, false)} />
+        </div>
+      ))}
     </div>
   );
 }

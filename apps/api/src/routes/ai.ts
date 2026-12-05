@@ -10,7 +10,7 @@ import type { AuthUser } from "../auth/sessions.js";
 import { effectiveModules, moduleOfPath, type ModuleKey } from "@/lib/domain/modules";
 import type { ChatMessage, LlmProvider } from "../ai/types.js";
 import { runChat } from "../ai/orchestrator.js";
-import { cancelAction, confirmAction } from "../ai/actions.js";
+import { approveAction, cancelAction, confirmAction, listApprovals, rejectAction } from "../ai/actions.js";
 import { cleanText, type SiteInfo } from "../ai/tools/registry.js";
 
 const Id = z.string().uuid();
@@ -63,7 +63,7 @@ export function aiRoutes(app: FastifyInstance, db: Db, o: AiOptions) {
   app.get("/ai/status", async (req) => {
     const u = requireAuth(req);
     const s = await tenantSettings(db, u.tenantId);
-    return { available: o.provider.configured, enabled: s.enabled, model: s.model, models: config.aiModels, canManage: u.role === "Admin", dailyTokenBudget: s.budget, usedToday: await usedToday(db, u.tenantId, now()) };
+    return { available: o.provider.configured, enabled: s.enabled, model: s.model, models: config.aiModels, canManage: u.role === "Admin", dailyTokenBudget: s.budget, usedToday: await usedToday(db, u.tenantId, now()), pendingApprovals: u.role === "Admin" ? (await db.query("SELECT count(*)::int AS n FROM ai_actions WHERE tenant_id = $1 AND status = 'pending_approval'", [u.tenantId])).rows[0].n : 0 };
   });
 
   app.put("/ai/settings", async (req) => {
@@ -102,7 +102,7 @@ export function aiRoutes(app: FastifyInstance, db: Db, o: AiOptions) {
     const c = (await db.query("SELECT id, title FROM ai_conversations WHERE id = $1 AND tenant_id = $2 AND user_id = $3", [id, u.tenantId, u.id])).rows[0];
     if (!c) throw notFound("Conversation");
     const messages = (await db.query("SELECT id, role, content, tools, sources, created_at AS \"createdAt\" FROM ai_messages WHERE conversation_id = $1 ORDER BY id", [id])).rows;
-    const actions = (await db.query("SELECT id, kind, summary, preview, status, result, error, created_at AS \"createdAt\" FROM ai_actions WHERE conversation_id = $1 AND user_id = $2 ORDER BY created_at", [id, u.id])).rows;
+    const actions = (await db.query("SELECT id, kind, summary, preview, status, result, error, decision_note AS \"note\", created_at AS \"createdAt\" FROM ai_actions WHERE conversation_id = $1 AND user_id = $2 ORDER BY created_at", [id, u.id])).rows;
     return { conversation: c, messages, actions };
   });
 
@@ -118,6 +118,18 @@ export function aiRoutes(app: FastifyInstance, db: Db, o: AiOptions) {
     const u = requireAuth(req);
     const { id } = z.object({ id: Id }).parse(req.params);
     return confirmAction(db, u, id);
+  });
+  app.get("/ai/approvals", async (req) => listApprovals(db, requireAuth(req)));
+  app.post("/ai/actions/:id/approve", async (req) => {
+    const u = requireAuth(req);
+    const { id } = z.object({ id: Id }).parse(req.params);
+    return approveAction(db, u, id);
+  });
+  app.post("/ai/actions/:id/reject", async (req) => {
+    const u = requireAuth(req);
+    const { id } = z.object({ id: Id }).parse(req.params);
+    const { note } = z.object({ note: z.string().max(300).optional() }).parse(req.body ?? {});
+    return rejectAction(db, u, id, note);
   });
   app.post("/ai/actions/:id/cancel", async (req) => {
     const u = requireAuth(req);

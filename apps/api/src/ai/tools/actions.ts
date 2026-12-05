@@ -4,7 +4,7 @@ import { proposePurchaseDraft, proposeTransfer } from "../actions.js";
 
 const Items = z.array(z.object({ sku: z.string().trim().min(1).max(40), quantity: z.number().int().min(1).max(1_000_000) })).min(1).max(20);
 const Site = z.string().trim().max(40).optional().describe("Warehouse code. Needed when the person works in more than one.");
-const NOTE = "This only PREPARES a proposal. Nothing changes until the person reviews the card shown to them and confirms it. You cannot confirm it yourself; tell the person to review it.";
+const NOTE = "This only PREPARES a proposal. Nothing changes until the person reviews the card shown to them and sends it on, and then an Admin approves it (an Admin's own request needs only their confirmation). You cannot confirm or approve anything yourself; tell the person to review it.";
 
 const ack = (r: { id: string; summary: string; kind: string }) => ({
   data: { proposalId: r.id, status: "awaiting_user_confirmation", summary: r.summary, note: NOTE },

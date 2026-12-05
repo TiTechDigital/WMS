@@ -22,6 +22,10 @@ export function createScriptedProvider(script: Step): LlmProvider & { calls: Cha
 export function createMockProvider(): LlmProvider {
   return createScriptedProvider((req) => {
     const last = req.messages[req.messages.length - 1];
+    // Browser tests ask for a change with `propose-transfer {json}`; the stand-in turns it into the tool call a real model would make.
+    const proposal = last.role === "user" ? /propose-transfer (\{.*\})\s*$/s.exec(last.content ?? "")?.[1] : undefined;
+    if (proposal) return [{ type: "tool_calls", calls: [{ id: "call_p", name: "propose_transfer", arguments: proposal }] }, { type: "usage", input: 90, output: 20 }];
+    if (last.role === "tool" && /awaiting_user_confirmation/.test(last.content ?? "")) return [{ type: "text", text: "I prepared the transfer. Please review it below." }, { type: "usage", input: 100, output: 15 }];
     if (last.role === "tool") {
       const n = (() => { try { return (JSON.parse(last.content ?? "{}") as { data?: { products?: unknown[] } }).data?.products?.length ?? 0; } catch { return 0; } })();
       return [{ type: "text", text: `I found ${n} matching product${n === 1 ? "" : "s"} in your catalogue.\n[[suggestion]]Check their stock levels before the next wave.[[/suggestion]]` }, { type: "usage", input: 120, output: 30 }];

@@ -11,9 +11,9 @@ export interface ApiOptions { baseUrl?: string; fetch?: Fetch }
 
 export interface ApiUser { id: string; email: string; name: string; role: string; siteIds: string[]; extraModules?: string[]; hiddenModules?: string[] }
 export interface ManagedUser { id: string; email: string; name: string; role: string; active: boolean; passwordSet: boolean; siteIds: string[]; extraModules: string[]; hiddenModules: string[]; createdAt: string }
-export interface AiStatus { available: boolean; enabled: boolean; model: string; models: string[]; canManage: boolean; dailyTokenBudget: number; usedToday: number }
+export interface AiStatus { available: boolean; enabled: boolean; model: string; models: string[]; canManage: boolean; dailyTokenBudget: number; usedToday: number; pendingApprovals: number }
 export interface AiSource { type: string; label: string; module: string }
-export interface AiActionRow { id: string; kind: string; summary: string; preview: AiPreview; status: "proposed" | "executed" | "cancelled" | "failed"; result: { number?: string } | null; error: string | null; createdAt: string }
+export interface AiActionRow { id: string; kind: string; summary: string; preview: AiPreview; status: "proposed" | "pending_approval" | "executed" | "cancelled" | "failed" | "rejected"; result: { number?: string } | null; error: string | null; note?: string | null; createdAt: string }
 export interface AiPreview { site?: string; effect?: string; supplier?: string; lines?: { sku: string; name?: string; quantity: number; source?: { location: string; before: number; after: number }; destination?: { location: string; before: number; after: number } }[] }
 export interface AiStoredMessage { id: number; role: "user" | "assistant"; content: string; tools: { name: string; ok: boolean }[]; sources: AiSource[] }
 export type AiEvent =
@@ -67,7 +67,10 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     aiConversations: () => call<{ conversations: { id: string; title: string; updatedAt: string }[] }>("GET", "/ai/conversations"),
     aiConversation: (id: string) => call<{ conversation: { id: string; title: string }; messages: AiStoredMessage[]; actions: AiActionRow[] }>("GET", `/ai/conversations/${id}`),
     aiDeleteConversation: (id: string) => call<{ ok: boolean }>("DELETE", `/ai/conversations/${id}`),
-    aiConfirm: (id: string) => call<{ ok: boolean; result: { number?: string; kind: string } }>("POST", `/ai/actions/${id}/confirm`),
+    aiConfirm: (id: string) => call<{ ok: boolean; status: "pending_approval" | "executed"; result?: { number?: string; kind: string } }>("POST", `/ai/actions/${id}/confirm`),
+    aiApprovals: () => call<{ approvals: { id: string; kind: string; summary: string; preview: AiPreview; submittedAt: string; requestedBy: string; site: string }[] }>("GET", "/ai/approvals"),
+    aiApprove: (id: string) => call<{ ok: boolean; result: { number?: string } }>("POST", `/ai/actions/${id}/approve`),
+    aiReject: (id: string, note?: string) => call<{ ok: boolean }>("POST", `/ai/actions/${id}/reject`, { note }),
     aiCancel: (id: string) => call<{ ok: boolean }>("POST", `/ai/actions/${id}/cancel`),
     /** Sends a question and reports each server-sent event as it arrives. Resolves when the stream ends. */
     aiChat: async (body: AiChatBody, onEvent: (e: AiEvent) => void, signal?: AbortSignal): Promise<void> => {

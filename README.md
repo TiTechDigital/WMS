@@ -84,7 +84,7 @@ The step-by-step plan (in Italian) is in [`docs/BACKEND_PLAN.md`](docs/BACKEND_P
 
 ## Stokka AI
 
-An assistant panel on every screen (button bottom-right, `⌘J`), backed by Groq. It answers questions about stock, orders, movements and planning by calling read-only tools that respect the person's company, sites, role and visible screens, shows which records an answer came from, and keeps advice visually separate from facts. It can *prepare* a stock transfer, replenishment or purchase-order draft; nothing changes until the same person presses Confirm, and every step is audited. Off by default per company (Admin switch); needs `GROQ_API_KEY` on the API. Details in `docs/OPERATIONS.md`. Covered by API tests (`apps/api/test/ai-*.test.ts`), unit tests and browser tests with a scripted model.
+An assistant panel on every screen (button bottom-right, `⌘J`), backed by Groq. It answers questions about stock, orders, movements and planning by calling read-only tools that respect the person's company, sites, role and visible screens, shows which records an answer came from, and keeps advice visually separate from facts. It can *prepare* a stock transfer, replenishment or purchase-order draft; nothing changes until the person sends it on and an Admin approves it (an Admin's own request needs only their confirmation), and every step is audited. Off by default per company (Admin switch); needs `GROQ_API_KEY` on the API. Details in `docs/OPERATIONS.md`. Covered by API tests (`apps/api/test/ai-*.test.ts`), unit tests and browser tests with a scripted model.
 
 ## Roles and permissions
 
