@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 import type { Db } from "../db.js";
 import { audit } from "../audit.js";
 import { requireAuth, requirePermission } from "../plugins/auth.js";
+import { bindSessionToDevice, deleteDeviceSessions } from "../auth/sessions.js";
 import { conflict, HttpError, notFound } from "../errors.js";
 import { LABEL_KINDS, validateTemplate, type LabelKind } from "@/lib/label-template";
 
@@ -107,6 +108,7 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
       `UPDATE devices SET name = COALESCE($3, name), site_id = CASE WHEN $4::boolean THEN $5 ELSE site_id END, active = COALESCE($6, active), host = COALESCE($7, host), port = COALESCE($8, port),
          agent_id = CASE WHEN $9::boolean AND kind = 'printer' THEN $10 ELSE agent_id END WHERE id = $1 AND tenant_id = $2`,
       [id, u.tenantId, b.name ?? null, "siteId" in b, b.siteId ?? null, b.active ?? null, b.host ?? null, b.port ?? null, "agentId" in b, b.agentId ?? null]);
+    if (b.active === false) await deleteDeviceSessions(db, id);
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: b.active === false ? "device.disabled" : "device.updated", entity: id, details: {} });
     return { ok: true };
   });
@@ -118,6 +120,7 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
     const code = newCode();
     const r = await db.query("UPDATE devices SET enrollment_code_hash = $3, enrollment_expires_at = now() + make_interval(mins => $4), token_hash = NULL, enrolled_at = NULL WHERE id = $1 AND tenant_id = $2 AND kind IN ('handheld','agent')", [id, u.tenantId, sha(code), ENROLL_MINUTES]);
     if (!r.rowCount) throw notFound("Device");
+    await deleteDeviceSessions(db, id);
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: "device.reenroll", entity: id, details: {} });
     return { enrollmentCode: code, expiresInMinutes: ENROLL_MINUTES };
   });
@@ -126,7 +129,7 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
     const u = requirePermission(req, "settings.edit");
     const { id } = z.object({ id: Id }).parse(req.params);
     const r = await db.query("DELETE FROM devices WHERE id = $1 AND tenant_id = $2", [id, u.tenantId]);
-    if (!r.rowCount) throw notFound("Device");
+    if (!r.rowCount) throw notFound("Device"); // the sessions opened on it went with it (ON DELETE CASCADE)
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: "device.deleted", entity: id, details: {} });
     return { ok: true };
   });
@@ -140,6 +143,8 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
       `UPDATE devices SET token_hash = $3, enrolled_at = now(), last_seen_at = now(), enrollment_code_hash = NULL, enrollment_expires_at = NULL
        WHERE tenant_id = $1 AND kind = 'handheld' AND enrollment_code_hash = $2 AND enrollment_expires_at > now() AND active RETURNING id, name`, [u.tenantId, sha(code), sha(token)]);
     if (!r.rowCount) throw new HttpError(422, "bad_code", "This code is not valid or has expired. Ask an Admin for a new one.");
+    // The session that enrolled the handheld becomes bound to it: from now on it works only from this device.
+    await bindSessionToDevice(db, u.sessionId, r.rows[0].id);
     return { deviceId: r.rows[0].id as string, name: r.rows[0].name as string, token };
   });
 
@@ -249,15 +254,15 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
   /** Whether handheld writes must come from an enrolled device. Anyone signed in can read it (the handheld screen needs to know). */
   app.get("/device-policy", async (req) => {
     const u = requireAuth(req);
-    const r = (await db.query("SELECT require_enrolled_handhelds AS r, handheld_rules AS rules FROM tenants WHERE id = $1", [u.tenantId])).rows[0];
-    return { requireEnrolledHandhelds: !!r?.r, rules: { ...DEFAULT_RULES, ...(r?.rules ?? {}) } };
+    const r = (await db.query("SELECT require_enrolled_handhelds AS r, operators_need_device AS o, handheld_rules AS rules FROM tenants WHERE id = $1", [u.tenantId])).rows[0];
+    return { requireEnrolledHandhelds: !!r?.r, operatorsNeedDevice: !!r?.o, rules: { ...DEFAULT_RULES, ...(r?.rules ?? {}) } };
   });
   app.put("/device-policy", async (req) => {
     const u = requirePermission(req, "settings.edit");
-    const b = z.object({ requireEnrolledHandhelds: z.boolean().optional(), rules: Rules.partial().strict().optional() }).strict().parse(req.body);
+    const b = z.object({ requireEnrolledHandhelds: z.boolean().optional(), operatorsNeedDevice: z.boolean().optional(), rules: Rules.partial().strict().optional() }).strict().parse(req.body);
     await db.query(
-      "UPDATE tenants SET require_enrolled_handhelds = COALESCE($2, require_enrolled_handhelds), handheld_rules = handheld_rules || $3::jsonb WHERE id = $1",
-      [u.tenantId, b.requireEnrolledHandhelds ?? null, JSON.stringify(b.rules ?? {})]);
+      "UPDATE tenants SET require_enrolled_handhelds = COALESCE($2, require_enrolled_handhelds), operators_need_device = COALESCE($4, operators_need_device), handheld_rules = handheld_rules || $3::jsonb WHERE id = $1",
+      [u.tenantId, b.requireEnrolledHandhelds ?? null, JSON.stringify(b.rules ?? {}), b.operatorsNeedDevice ?? null]);
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: "device.policy", entity: "handhelds", details: b });
     return { ok: true };
   });

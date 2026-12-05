@@ -7,7 +7,7 @@ import { userForToken, type AuthUser } from "../auth/sessions.js";
 import { can, requiredRole, type Permission } from "@/lib/domain/permissions";
 
 declare module "fastify" {
-  interface FastifyRequest { auth: AuthUser | null; clientIp: string; viaEdge: boolean }
+  interface FastifyRequest { auth: AuthUser | null; clientIp: string; viaEdge: boolean; internal: boolean }
 }
 
 /** Reads the session cookie on every request and attaches the signed-in user (or null). */
@@ -31,22 +31,34 @@ export function authPlugin(app: FastifyInstance, db: Db) {
   });
 
   app.addHook("onRequest", async (req) => {
+    if (req.internal) return;
     const path = req.url.split("?")[0].replace(/\/{2,}/g, "/");
     if (path.startsWith("/auth/") || path.startsWith("/agent/") || path === "/devices/enroll" || path === "/devices/heartbeat" || path === "/health") return;
     const id = req.headers["x-device-id"], key = req.headers["x-device-token"];
     let enrolled = false;
     if (typeof id === "string" && typeof key === "string" && id) {
-      const d = /^[0-9a-f-]{36}$/.test(id) ? (await db.query("SELECT tenant_id, active, token_hash FROM devices WHERE id = $1 AND kind = 'handheld'", [id])).rows[0] : null;
-      const given = Buffer.from(createHash("sha256").update(key).digest("hex")), have = Buffer.from(d?.token_hash ?? "");
-      const ok = d && d.token_hash && d.active && given.length === have.length && timingSafeEqual(given, have) && (!req.auth || d.tenant_id === req.auth.tenantId);
-      if (!ok) throw new HttpError(403, "device_locked", "This device is switched off or no longer enrolled. Ask an Admin.");
+      if (!(await deviceCredentialsValid(db, id, key, req.auth?.tenantId))) throw new HttpError(403, "device_locked", "This device is switched off or no longer enrolled. Ask an Admin.");
       enrolled = true;
+    }
+    if (req.auth?.deviceId) {
+      // A session opened on a handheld works only from that handheld. The binding is read from the server's own session row, never from a header.
+      if (!enrolled || id !== req.auth.deviceId) throw new HttpError(403, "device_locked", "This session belongs to an enrolled device. Sign in again on it.");
+    } else if (req.auth && req.auth.role === "Operator" && path !== "/device-policy") {
+      const r = (await db.query("SELECT operators_need_device AS r FROM tenants WHERE id = $1", [req.auth.tenantId])).rows[0];
+      if (r?.r) throw new HttpError(403, "device_required", "Operators in this company work only from an enrolled handheld. Enrol this device first.");
     }
     if (!enrolled && req.auth && req.headers["x-client"] === "handheld" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
       const r = (await db.query("SELECT require_enrolled_handhelds AS r FROM tenants WHERE id = $1", [req.auth.tenantId])).rows[0];
       if (r?.r) throw new HttpError(403, "device_required", "This company only allows changes from enrolled handhelds. Enrol this device first.");
     }
   });
+}
+
+/** True when the id/key pair is an active, enrolled handheld (of the given company, when one is known). Constant-time on the key. */
+export async function deviceCredentialsValid(db: Db, id: string, key: string, tenantId?: string): Promise<boolean> {
+  const d = /^[0-9a-f-]{36}$/.test(id) ? (await db.query("SELECT tenant_id, active, token_hash FROM devices WHERE id = $1 AND kind = 'handheld'", [id])).rows[0] : null;
+  const given = Buffer.from(createHash("sha256").update(key).digest("hex")), have = Buffer.from(d?.token_hash ?? "");
+  return !!(d && d.token_hash && d.active && given.length === have.length && timingSafeEqual(given, have) && (!tenantId || d.tenant_id === tenantId));
 }
 
 export function requireAuth(req: FastifyRequest): AuthUser {

@@ -5,6 +5,7 @@ import { config } from "../config.js";
 import { audit } from "../audit.js";
 import { DUMMY_HASH, verifyPassword } from "../auth/password.js";
 import { createSession, deleteSession } from "../auth/sessions.js";
+import { deviceCredentialsValid } from "../plugins/auth.js";
 import { HttpError } from "../errors.js";
 import { createHash, randomBytes } from "node:crypto";
 import { localeOf } from "../i18n.js";
@@ -39,7 +40,14 @@ export function authRoutes(app: FastifyInstance, db: Db) {
       throw INVALID;
     }
     await db.query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1", [u.id]);
-    const { token, expiresAt } = await createSession(db, u.id, req.headers["user-agent"]);
+    // Signing in from an enrolled handheld binds the session to it. Credentials that do not check out are refused, not ignored.
+    const devId = req.headers["x-device-id"], devKey = req.headers["x-device-token"];
+    let deviceId: string | null = null;
+    if (typeof devId === "string" && typeof devKey === "string" && devId) {
+      if (!(await deviceCredentialsValid(db, devId, devKey, u.tenant_id))) throw new HttpError(403, "device_locked", "This device is switched off or no longer enrolled. Ask an Admin.");
+      deviceId = devId;
+    }
+    const { token, expiresAt } = await createSession(db, u.id, req.headers["user-agent"], deviceId);
     await audit(db, { tenantId: u.tenant_id, userId: u.id, action: "login.ok", entity: email });
     reply.setCookie(config.cookieName, token, { httpOnly: true, sameSite: "lax", secure: config.secureCookies, path: "/", expires: expiresAt });
     return { ok: true };

@@ -34,11 +34,14 @@ describe("handheld enrollment", () => {
 
     // Switching it off locks it from the server side.
     await call("PATCH", `/devices/${deviceId}`, admin, { active: false });
-    expect((await call("POST", "/devices/heartbeat", op, { deviceId, token })).json()).toMatchObject({ active: false, reason: "disabled" });
+    // The sessions opened on it are ended at once, so the old cookie no longer works at all.
+    expect((await call("POST", "/devices/heartbeat", op, { deviceId, token })).statusCode).toBe(401);
+    const op2 = await as("Operator");
+    expect((await call("POST", "/devices/heartbeat", op2, { deviceId, token })).json()).toMatchObject({ active: false, reason: "disabled" });
     await call("PATCH", `/devices/${deviceId}`, admin, { active: true });
     // A new code cuts the old token off.
     const again = (await call("POST", `/devices/${deviceId}/enrollment`, admin)).json();
-    expect((await call("POST", "/devices/heartbeat", op, { deviceId, token })).json().active).toBe(false);
+    expect((await call("POST", "/devices/heartbeat", op2, { deviceId, token })).json().active).toBe(false);
     expect(again.enrollmentCode).toMatch(/^[A-Z0-9]{8}$/);
   });
 
@@ -135,13 +138,15 @@ describe("print agent and device enforcement", () => {
     expect((await ctx.app.inject({ method: "POST", url: "/devices/enroll", headers: { cookie: op, "x-client": "handheld" }, payload: { code: "ZZZZZZZZ" } })).statusCode).toBe(422); // enrolling stays possible
     const blocked = await ctx.app.inject({ method: "POST", url: "/devices", headers: { cookie: admin, "x-client": "handheld" }, payload: { kind: "handheld", name: "RF-X" } });
     expect(blocked.json()).toMatchObject({ error: "device_required" });
-    expect((await ctx.app.inject({ method: "GET", url: "/device-policy", headers: { cookie: op, "x-client": "handheld" } })).json()).toMatchObject({ requireEnrolledHandhelds: true });
+    expect((await ctx.app.inject({ method: "GET", url: "/device-policy", headers: { ...withDev, "x-client": "handheld" } })).json()).toMatchObject({ requireEnrolledHandhelds: true });
     expect((await write({})).statusCode).toBe(200);
 
     // Switching the device off locks it everywhere, even with the right key.
     await call("PATCH", `/devices/${deviceId}`, admin, { active: false });
-    expect((await ctx.app.inject({ method: "GET", url: "/auth/me", headers: withDev })).statusCode).toBe(200); // auth routes stay open so the screen can show the lock
-    expect((await ctx.app.inject({ method: "GET", url: "/devices", headers: withDev })).json()).toMatchObject({ error: "device_locked" });
+    expect((await ctx.app.inject({ method: "GET", url: "/auth/me", headers: withDev })).statusCode).toBe(401); // the session opened on it ended with it
+    const fresh = await as("Operator");
+    expect((await ctx.app.inject({ method: "GET", url: "/auth/me", headers: { cookie: fresh, "x-device-id": deviceId, "x-device-token": token } })).statusCode).toBe(200); // auth routes stay open so the screen can show the lock
+    expect((await ctx.app.inject({ method: "GET", url: "/devices", headers: { cookie: fresh, "x-device-id": deviceId, "x-device-token": token } })).json()).toMatchObject({ error: "device_locked" });
   });
 });
 

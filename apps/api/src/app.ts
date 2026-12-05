@@ -102,10 +102,12 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   const edgeEnforce = (opts.edgeEnforce ?? config.edgeEnforce) && edgeSecrets.length > 0;
   app.decorateRequest("clientIp", "");
   app.decorateRequest("viaEdge", false);
+  app.decorateRequest("internal", false);
   // First hook: decide what to believe about where the request came from. Everything later (throttling, diagnostics) uses req.clientIp, never a header.
   app.addHook("onRequest", async (req) => {
     const e = edgeSecrets.length ? resolveEdge(req.headers, req.socket.remoteAddress ?? "unknown", edgeSecrets) : { viaEdge: false, ip: req.ip };
     req.clientIp = e.ip; req.viaEdge = e.viaEdge;
+    req.internal = req.headers["x-internal-sync"] === syncSecret; // an in-process sub-request of a /sync call that was already checked
     const path = req.url.split("?")[0];
     if (edgeEnforce && !e.viaEdge && path !== "/health" && path !== "/ping" && req.headers["x-internal-sync"] !== syncSecret) {
       throw new HttpError(403, "edge_required", "This API is reached through the web app only.");

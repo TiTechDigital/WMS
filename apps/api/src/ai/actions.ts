@@ -118,7 +118,7 @@ async function currentUser(db: Db, tenantId: string, userId: string): Promise<Au
        FROM users u LEFT JOIN user_sites us ON us.user_id = u.id WHERE u.id = $1 AND u.tenant_id = $2 AND u.active GROUP BY u.id`, [userId, tenantId]);
   const r = rows[0];
   if (r?.portal_customer) return null; // a customer-portal login never acts on the company's stock
-  return r ? { id: r.id, tenantId: r.tenant_id, email: r.email, name: r.name, role: r.role, siteIds: r.site_ids, extraModules: r.extra_modules ?? [], hiddenModules: r.hidden_modules ?? [], portalCustomer: null } : null;
+  return r ? { id: r.id, tenantId: r.tenant_id, email: r.email, name: r.name, role: r.role, siteIds: r.site_ids, extraModules: r.extra_modules ?? [], hiddenModules: r.hidden_modules ?? [], portalCustomer: null, sessionId: "", deviceId: null } : null;
 }
 
 /** Runs the change through the same business logic as the screens, checks the result and records it. `actor` is who it is made for; `approver` is who allowed it (the same person when an Admin asked). */

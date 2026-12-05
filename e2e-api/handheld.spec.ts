@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { api, freeStock, signIn, uniq } from "./helpers";
+import { api, email, freeStock, PASSWORD, signIn, uniq } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -79,7 +79,15 @@ test("device enrolment: a code binds a handheld once, and switching it off locks
   const id = list.find((d) => d.name === name)!.id;
   await admin.ctx.patch(`/devices/${id}`, { data: { active: false } });
   await page.reload();
-  await expect(page.getByTestId("device-locked")).toContainText("switched off");
+  // Switching the handheld off ends the sessions opened on it: the cookie is dead, so the person is signed out...
+  await expect(page).toHaveURL(/\/login/);
+  // ...and signing in again from that handheld is refused, because its device key is no longer accepted.
+  await page.getByLabel("Company").fill("demo");
+  await page.getByLabel("Work email").fill(email("Operator"));
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator("[role=alert]").first()).toContainText(/switched off|no longer enrolled/);
+  expect(page.url()).toMatch(/\/login/);
   admin.dispose();
 });
 
