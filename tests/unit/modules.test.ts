@@ -65,3 +65,17 @@ describe("screens per role", () => {
     expect(titles(false, admin)).not.toContain("Users & Access");
   });
 });
+
+import { matchesNav } from "@/lib/navigation";
+describe("search for a screen", () => {
+  const find = (q: string) => ALL_NAV_ITEMS.filter((i) => matchesNav(i, q)).map((i) => i.title);
+  it("finds lots, users and people by the words people use", () => {
+    expect(find("lots")).toContain("Lot Traceability");
+    expect(find("lot")).toContain("Lot Traceability");
+    expect(find("users")).toContain("Users & Access");
+    expect(find("people")).toContain("Users & Access");
+    expect(find("batch recall")).toContain("Lot Traceability");
+    expect(find("zzzz")).toEqual([]);
+    expect(find("").length).toBe(ALL_NAV_ITEMS.length);
+  });
+});

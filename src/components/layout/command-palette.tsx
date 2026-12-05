@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ArrowRight, ClipboardList, CornerDownLeft, MapPin, Package, PackageOpen, Search } from "lucide-react";
-import { visibleNavigation } from "@/lib/navigation";
+import { matchesNav, visibleNavigation } from "@/lib/navigation";
 import { API_MODE } from "@/lib/api-mode";
 import { useAuth } from "@/store/auth";
 import { useWms } from "@/store/wms-store";
@@ -32,7 +32,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { canSee } = useAuth();
   const results = React.useMemo<Result[]>(() => {
     const term = q.trim().toLowerCase();
-    const pages: Result[] = visibleNavigation(canSee, API_MODE).flatMap((s) => s.items).filter((i) => !term || i.title.toLowerCase().includes(term) || i.description.toLowerCase().includes(term)).map((i) => ({
+    const pages: Result[] = visibleNavigation(canSee, API_MODE).flatMap((s) => s.items).filter((i) => matchesNav(i, term)).map((i) => ({
       id: i.href,
       group: "Navigate",
       title: i.title,
