@@ -18,7 +18,13 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
           BACKUP_AGE_RECIPIENTS: ${{ secrets.BACKUP_AGE_RECIPIENTS }}
-          BACKUP_UPLOAD_CMD: ${{ secrets.BACKUP_UPLOAD_CMD }}
+          # Cloudflare R2 through the S3 protocol (the aws CLI is on the runner). Set BACKUP_UPLOAD_CMD only to use another provider instead.
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          BACKUP_UPLOAD_CMD: ${{ secrets.BACKUP_UPLOAD_CMD || 'aws s3 cp "$1" "s3://$R2_BUCKET/$(basename "$1")" --endpoint-url "$R2_ENDPOINT" --only-show-errors' }}
           BACKUP_DIR: ${{ runner.temp }}/backups
         run: apps/api/scripts/backup-encrypted.sh
       - name: Alert on failure

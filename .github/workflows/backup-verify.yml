@@ -26,8 +26,22 @@ jobs:
       - run: npm ci
         working-directory: apps/api
       - name: Fetch the latest backup
-        env: { BACKUP_FETCH_CMD: "${{ secrets.BACKUP_FETCH_CMD }}", BACKUP_DIR: "${{ runner.temp }}/backups" }
-        run: mkdir -p "$BACKUP_DIR" && bash -c "$BACKUP_FETCH_CMD"
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          BACKUP_FETCH_CMD: ${{ secrets.BACKUP_FETCH_CMD }}
+          BACKUP_DIR: ${{ runner.temp }}/backups
+        run: |
+          mkdir -p "$BACKUP_DIR"
+          if [ -n "$BACKUP_FETCH_CMD" ]; then bash -c "$BACKUP_FETCH_CMD"; exit 0; fi
+          # Newest backup and its manifest from the R2 bucket.
+          latest="$(aws s3 ls "s3://$R2_BUCKET/" --endpoint-url "$R2_ENDPOINT" | awk '{print $4}' | grep -E '^wms-.*\.dump\.age$' | sort | tail -1)"
+          [ -n "$latest" ] || { echo "no backup found in the bucket" >&2; exit 1; }
+          aws s3 cp "s3://$R2_BUCKET/$latest" "$BACKUP_DIR/$latest" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          aws s3 cp "s3://$R2_BUCKET/${latest%.dump.age}.manifest.json" "$BACKUP_DIR/" --endpoint-url "$R2_ENDPOINT" --only-show-errors
       - name: Restore and verify
         env:
           BACKUP_DIR: ${{ runner.temp }}/backups
