@@ -18,10 +18,19 @@ export function toProduct(r: Row, now: string): Product {
   };
 }
 
+/** The zone code in a location name: SITE-ZONE-... (demo), SITE-DOCK-nn, or ZONEn-bay-level (racks drawn on the floor plan). */
+export function zoneOfCode(code: string): string {
+  let m: RegExpExecArray | null;
+  if (/^[A-Z]+-DOCK-/.test(code)) return "DK";
+  if ((m = /^[A-Z]+-([A-Z]+)-/.exec(code))) return m[1];
+  if ((m = /^([A-Z]+)\d*-\d+-\d+$/.exec(code))) return m[1];
+  return code.split("-")[0] ?? "";
+}
+
 export function toLocation(r: Row, warehouseId: WarehouseId, occupied: number, now: string): Location {
   const code = str(r.code), parts = code.split("-");
   return {
-    id: str(r.id), code, warehouseId, zone: parts[0] ?? "", aisle: parts[1] ?? "", rack: parts[2] ?? "", shelf: parts[3] ?? "", bin: parts[4] ?? "",
+    id: str(r.id), code, warehouseId, zone: zoneOfCode(code), aisle: parts[1] ?? "", rack: parts[2] ?? "", shelf: parts[3] ?? "", bin: parts[4] ?? "",
     type: str(r.type, "pallet") as LocationType, capacity: num(r.capacity), occupied, status: str(r.status, "active") as LocationStatus, productIds: [], lastCountedAt: now,
   };
 }
@@ -34,6 +43,19 @@ export function toInventory(r: Row, warehouseId: WarehouseId, product: Product |
     hold: HOLDS.includes(hold) ? hold : undefined, available: Math.max(0, total - reserved), reserved, total,
     status: stockStatus(total, product?.minStock ?? 0, product?.maxStock ?? 0), updatedAt: now,
   };
+}
+
+/**
+ * Minimum and maximum belong to the product, not to one location: a product kept in five places is low only
+ * when the five together are below the minimum. Out of stock stays per row (nothing in that place).
+ */
+export function withProductStatus(rows: InventoryRecord[], products: Map<string, Product>): InventoryRecord[] {
+  const total = new Map<string, number>();
+  for (const r of rows) total.set(r.productId, (total.get(r.productId) ?? 0) + r.total);
+  return rows.map((r) => {
+    const p = products.get(r.productId);
+    return { ...r, status: r.total <= 0 ? "out_of_stock" : stockStatus(total.get(r.productId) ?? r.total, p?.minStock ?? 0, p?.maxStock ?? 0) };
+  });
 }
 
 import type { InboundShipment, Order, OrderStatus } from "@/types";

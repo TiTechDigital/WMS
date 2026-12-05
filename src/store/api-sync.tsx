@@ -3,7 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { api, apiSession, API_MODE } from "@/lib/api-session";
-import { toAdjustment, toAppointment, toCycleCount, toInbound, toInspection, toInventory, toLocation, toOrder, toProduct, customersFromOrders, mergeCustomers, toLpn, toPickTask, toDocument, toInvoice, toKit, toKitBuild, toRateCard, toReturn, toSerial, toShipment, toTransfer, withShipments } from "@/lib/api-mappers";
+import { toAdjustment, toAppointment, toCycleCount, toInbound, toInspection, toInventory, toLocation, toOrder, toProduct, customersFromOrders, mergeCustomers, toLpn, toPickTask, toDocument, toInvoice, toKit, toKitBuild, toRateCard, toReturn, toSerial, toShipment, toTransfer, withShipments, withProductStatus } from "@/lib/api-mappers";
 import { useAuth } from "@/store/auth";
 import { useWms } from "@/store/wms-store";
 import type { Employee, LedgerEntry, Supplier, WarehouseId } from "@/types";
@@ -59,7 +59,7 @@ export function ApiSync() {
       const wid = s.code as WarehouseId;
       const onHand = new Map<string, number>();
       for (const r of inv.inventory) onHand.set(String(r.locationId), (onHand.get(String(r.locationId)) ?? 0) + Number(r.total));
-      inventory.push(...inv.inventory.map((r) => toInventory(r, wid, byId.get(String(r.productId)), now)));
+      inventory.push(...withProductStatus(inv.inventory.map((r) => toInventory(r, wid, byId.get(String(r.productId)), now)), byId));
       locations.push(...loc.locations.map((r) => toLocation(r, wid, onHand.get(String(r.id)) ?? 0, now)));
       fresh.locationIds.set(s.code, loc.locations.map((r) => ({ id: String(r.id), code: String(r.code), type: String(r.type) })));
       for (const r of ord.orders) { fresh.orderIds.set(String(r.number), String(r.id)); ((r.lines ?? []) as Record<string, unknown>[]).forEach((l, i) => fresh.orderLineIds.set(`${String(r.number)}|${i}`, String(l.id))); orders.push(toOrder(r, wid, now)); }

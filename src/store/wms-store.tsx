@@ -61,6 +61,7 @@ import { safeFileName, validateDocument } from "@/lib/domain/documents";
 import { diffInventory, toEntries } from "@/lib/domain/ledger";
 import { API_MODE, api, apiSession, CONNECTED_ACTIONS, runServer } from "@/lib/api-session";
 import { packReason } from "@/lib/api-mappers";
+import { zonesFor } from "@/lib/domain/zones";
 import { planBuild, seedKits } from "@/lib/domain/kitting";
 import { isReceiptComplete, refundValue, stockMovements } from "@/lib/domain/returns";
 import { allocateOrder, applyReservations, consumeReservations } from "@/lib/domain/allocation";
@@ -1441,7 +1442,7 @@ function useStoreValue() {
       kitBuilds: w(kitBuilds),
       activity: w(activity),
       employees: w(employees),
-      zones: seed.zones.filter((z) => z.warehouseId === warehouseId),
+      zones: zonesFor(seed.zones.filter((z) => z.warehouseId === warehouseId), locations, warehouseId),
       metrics: seed.metrics[warehouseId],
     };
   }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, lpns, cycleCounts, returns, documents, shipments, appointments, inspections, kitBuilds, activity, employees, seed]);
