@@ -114,10 +114,11 @@ async function checkIntact(db: Db, a: ActionRow, from: string, who: AuthUser) {
 /** The person the change is for, as they are right now (role, sites, still active): an approval never lends them more than they have. */
 async function currentUser(db: Db, tenantId: string, userId: string): Promise<AuthUser | null> {
   const { rows } = await db.query(
-    `SELECT u.id, u.tenant_id, u.email, u.name, u.role, u.extra_modules, u.hidden_modules, COALESCE(array_agg(us.site_id) FILTER (WHERE us.site_id IS NOT NULL), '{}') AS site_ids
+    `SELECT u.id, u.tenant_id, u.email, u.name, u.role, u.extra_modules, u.hidden_modules, u.portal_customer, COALESCE(array_agg(us.site_id) FILTER (WHERE us.site_id IS NOT NULL), '{}') AS site_ids
        FROM users u LEFT JOIN user_sites us ON us.user_id = u.id WHERE u.id = $1 AND u.tenant_id = $2 AND u.active GROUP BY u.id`, [userId, tenantId]);
   const r = rows[0];
-  return r ? { id: r.id, tenantId: r.tenant_id, email: r.email, name: r.name, role: r.role, siteIds: r.site_ids, extraModules: r.extra_modules ?? [], hiddenModules: r.hidden_modules ?? [] } : null;
+  if (r?.portal_customer) return null; // a customer-portal login never acts on the company's stock
+  return r ? { id: r.id, tenantId: r.tenant_id, email: r.email, name: r.name, role: r.role, siteIds: r.site_ids, extraModules: r.extra_modules ?? [], hiddenModules: r.hidden_modules ?? [], portalCustomer: null } : null;
 }
 
 /** Runs the change through the same business logic as the screens, checks the result and records it. `actor` is who it is made for; `approver` is who allowed it (the same person when an Admin asked). */

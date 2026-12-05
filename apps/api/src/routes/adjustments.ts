@@ -5,6 +5,7 @@ import { audit } from "../audit.js";
 import { postMovement } from "../services/ledger.js";
 import { requireAuth, requirePermission, requireSite } from "../plugins/auth.js";
 import { conflict, forbidden, HttpError, notFound } from "../errors.js";
+import { enforceWorkflows } from "../services/workflow.js";
 
 const Id = z.string().uuid();
 const Site = z.object({ siteId: Id });
@@ -33,8 +34,10 @@ export function adjustmentRoutes(app: FastifyInstance, db: Db) {
     requireSite(u, siteId);
     const b = Req.parse(req.body);
     const id = await withTx(db, async (tx) => {
-      const inv = (await tx.query("SELECT total FROM inventory WHERE id = $1 AND tenant_id = $2 AND site_id = $3", [b.inventoryId, u.tenantId, siteId])).rows[0];
+      const inv = (await tx.query("SELECT i.total, p.unit_cost FROM inventory i JOIN products p ON p.id = i.product_id WHERE i.id = $1 AND i.tenant_id = $2 AND i.site_id = $3", [b.inventoryId, u.tenantId, siteId])).rows[0];
       if (!inv) throw notFound("Stock record");
+      const units = Math.abs(b.kind === "adjustment" ? b.delta : b.countedQty - inv.total);
+      await enforceWorkflows(tx, u, "adjustment.request", { units, value: Math.round(units * Number(inv.unit_cost) * 100) / 100, kind: b.kind, reason: b.reason }, b.inventoryId);
       const r = await tx.query(
         "INSERT INTO adjustments(tenant_id, site_id, kind, inventory_id, delta, counted_qty, system_qty, reason, requested_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",
         [u.tenantId, siteId, b.kind, b.inventoryId, b.kind === "adjustment" ? b.delta : null, b.kind === "count" ? b.countedQty : null, inv.total, b.reason, u.id]);
@@ -54,6 +57,10 @@ export function adjustmentRoutes(app: FastifyInstance, db: Db) {
       if (a.status !== "pending") throw conflict("already_decided", `This request is already ${a.status}.`);
       if (a.requested_by === u.id) throw forbidden("You cannot approve your own request.");
       if (approve) {
+        const cost = Number((await tx.query("SELECT p.unit_cost FROM inventory i JOIN products p ON p.id = i.product_id WHERE i.id = $1", [a.inventory_id])).rows[0].unit_cost);
+        const now = (await tx.query("SELECT total FROM inventory WHERE id = $1", [a.inventory_id])).rows[0].total as number;
+        const units = Math.abs(a.kind === "count" ? a.counted_qty - now : a.delta);
+        await enforceWorkflows(tx, u, "adjustment.approve", { units, value: Math.round(units * cost * 100) / 100, kind: a.kind, reason: a.reason }, id);
         const inv = (await tx.query("SELECT product_id, location_id, lot, total FROM inventory WHERE id = $1 FOR UPDATE", [a.inventory_id])).rows[0];
         // A count corrects to what was found, measured against the stock as it is now.
         const delta = a.kind === "count" ? a.counted_qty - inv.total : a.delta;

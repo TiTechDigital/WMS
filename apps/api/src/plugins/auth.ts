@@ -22,6 +22,14 @@ export function authPlugin(app: FastifyInstance, db: Db) {
    * A handheld that sends its device key is checked on every request: a switched-off or re-issued device is refused by the server,
    * not just by its own screen. A company can also require that writes from the handheld screens come from an enrolled device.
    */
+  // A customer-portal login may use the portal and sign in or out, and nothing else: every other route refuses it by default.
+  app.addHook("onRequest", async (req) => {
+    if (!req.auth?.portalCustomer) return;
+    const path = req.url.split("?")[0].replace(/\/{2,}/g, "/");
+    if (path.startsWith("/portal/") || path.startsWith("/auth/") || path === "/health") return;
+    throw new HttpError(403, "portal_only", "This login is for the customer portal only.");
+  });
+
   app.addHook("onRequest", async (req) => {
     const path = req.url.split("?")[0].replace(/\/{2,}/g, "/");
     if (path.startsWith("/auth/") || path.startsWith("/agent/") || path === "/devices/enroll" || path === "/devices/heartbeat" || path === "/health") return;

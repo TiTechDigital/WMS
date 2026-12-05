@@ -109,6 +109,6 @@ export function authRoutes(app: FastifyInstance, db: Db) {
 
   app.get("/auth/me", async (req) => {
     const u = requireAuth(req);
-    return { id: u.id, name: u.name, email: u.email, role: u.role, siteIds: u.siteIds, extraModules: u.extraModules, hiddenModules: u.hiddenModules };
+    return { id: u.id, name: u.name, email: u.email, role: u.role, siteIds: u.siteIds, extraModules: u.extraModules, hiddenModules: u.hiddenModules, portalCustomer: u.portalCustomer };
   });
 }

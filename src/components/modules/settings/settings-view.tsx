@@ -15,6 +15,9 @@ import { Avatar } from "@/components/ui/avatar";
 import { TIME_ZONES, TZ_STORAGE_KEY, getDisplayTimeZone } from "@/lib/format";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AutomationCard } from "./automation-card";
+import { WorkflowCard } from "./workflow-card";
+import { API_MODE } from "@/lib/api-session";
 import { Field } from "@/components/shared/form-field";
 import { DevicesPanel } from "./devices-panel";
 import { useLocalStorage } from "@/hooks/use-local-storage";
@@ -101,6 +104,7 @@ export function SettingsView() {
           <TabsTrigger value="notifications">{tr("Notifications")}</TabsTrigger>
           <TabsTrigger value="integrations">{tr("Integrations")}</TabsTrigger>
           <TabsTrigger value="devices">{tr("Devices & printing")}</TabsTrigger>
+          {API_MODE && <TabsTrigger value="automation">{tr("Automation & workflows")}</TabsTrigger>}
           <TabsTrigger value="profile">{tr("My profile")}</TabsTrigger>
         </TabsList>
 
@@ -238,6 +242,7 @@ export function SettingsView() {
         </TabsContent>
 
         <TabsContent value="devices"><DevicesPanel /></TabsContent>
+        {API_MODE && <TabsContent value="automation" className="mt-4 max-w-4xl space-y-4"><AutomationCard /><WorkflowCard /></TabsContent>}
 
         <TabsContent value="integrations" className="mt-4">
 <fieldset disabled={!canEdit} className="contents">

@@ -18,7 +18,7 @@ import { feedback, feedbackPrefs, setFeedbackPrefs } from "@/lib/feedback";
 import { scannerConfig, setScannerConfig, type ScannerConfig } from "@/lib/scanner-config";
 import { DEFAULT_RULES, saveHandheldRules, useHandheldRules, type HandheldRules } from "@/lib/handheld-rules";
 import { LabelDesigner } from "./label-designer";
-import { AutomationCard } from "./automation-card";
+
 import { printConfig, setPrintConfig, type PrintConfig } from "@/lib/print";
 import { createWedgeDetector } from "@/lib/wedge";
 import { detectScanner, type Detected, type KeyEvt } from "@/lib/scanner-detect";
@@ -37,7 +37,6 @@ export function DevicesPanel() {
       <RulesCard />
       <LabelDesigner />
       {API_MODE && <RegistryCard />}
-      {API_MODE && <AutomationCard />}
     </div>
   );
 }

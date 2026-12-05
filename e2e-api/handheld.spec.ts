@@ -195,7 +195,7 @@ test("an Admin adds an automation endpoint, refused unsafe addresses, and sees i
   try {
     await signIn(page, "Admin");
     await page.goto("/settings");
-    await page.getByRole("tab", { name: /Devices/ }).click();
+    await page.getByRole("tab", { name: /Automation/ }).click();
     await page.getByRole("button", { name: "Add endpoint" }).click();
     await page.getByPlaceholder("PTL-ZONE-A").fill(name);
     await page.getByPlaceholder("https://controller.example.com/stokka").fill("http://127.0.0.1:9/stokka"); // refused on purpose: loopback is not allowed
@@ -210,6 +210,32 @@ test("an Admin adds an automation endpoint, refused unsafe addresses, and sees i
   } finally {
     const list = await admin.get<{ endpoints: { id: string; name: string }[] }>("/automation/endpoints");
     for (const e of list.endpoints.filter((x) => x.name === name)) await admin.ctx.delete(`/automation/endpoints/${e.id}`);
+    admin.dispose();
+  }
+});
+
+test("an Admin adds a workflow in Settings, it is saved on the server, and can be switched off", async ({ page }) => {
+  const admin = await api("Admin");
+  const name = uniq("WF");
+  try {
+    await signIn(page, "Admin");
+    await page.goto("/settings");
+    await page.getByRole("tab", { name: /Automation/ }).click();
+    await page.getByRole("button", { name: "Add workflow" }).click();
+    await page.getByPlaceholder("Large write-offs").fill(name);
+    await page.getByRole("button", { name: "Add condition" }).click();
+    await page.getByRole("dialog").getByRole("spinbutton", { name: "Value" }).fill("999999999");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByTestId("workflow-row").filter({ hasText: name })).toBeVisible();
+    const list = await admin.get<{ workflows: { id: string; name: string; event: string }[] }>("/workflows");
+    const mine = list.workflows.find((w) => w.name === name)!;
+    expect(mine.event).toBe("adjustment.approve");
+    // Switch it off again from the screen.
+    await page.getByTestId("workflow-row").filter({ hasText: name }).getByRole("button", { name: "Switch off" }).click();
+    await expect.poll(async () => (await admin.get<{ workflows: { name: string; active: boolean }[] }>("/workflows")).workflows.find((w) => w.name === name)?.active).toBe(false);
+  } finally {
+    const list = await admin.get<{ workflows: { id: string; name: string }[] }>("/workflows");
+    for (const w of list.workflows.filter((x) => x.name === name)) await admin.ctx.delete(`/workflows/${w.id}`);
     admin.dispose();
   }
 });

@@ -11,6 +11,11 @@ import { deviceRoutes } from "./routes/devices.js";
 import { HttpError } from "./errors.js";
 import { authPlugin } from "./plugins/auth.js";
 import { automationRoutes } from "./routes/automation.js";
+import { workflowRoutes } from "./routes/workflows.js";
+import { reportRoutes } from "./routes/reports.js";
+import { clientRoutes } from "./routes/clients.js";
+import { portalRoutes } from "./routes/portal.js";
+import { catchUpSnapshots } from "./services/reporting.js";
 import { dispatchDue, type Post } from "./services/automation.js";
 import { authRoutes } from "./routes/auth.js";
 import { stockRoutes } from "./routes/stock.js";
@@ -40,7 +45,7 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; automationWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
+export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; automationWorker?: boolean; snapshotWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
 
 export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   const app = Fastify({
@@ -56,7 +61,15 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   // Sends queued automation events (conveyors, robots, pick-to-light) every few seconds. Off in tests, which drive it by hand.
   let sender: ReturnType<typeof setInterval> | null = null;
   app.addHook("onReady", async () => { if (opts.automationWorker) sender = setInterval(() => { dispatchDue(db).catch((e) => app.log.error(e, "automation dispatch failed")); }, 3000); });
-  app.addHook("onClose", async () => { if (sender) clearInterval(sender); await hub.close(); });
+  // Records yesterday's end-of-day stock (and any missed days) at start and then every 30 minutes; it does nothing when all days exist.
+  let snapper: ReturnType<typeof setInterval> | null = null;
+  app.addHook("onReady", async () => {
+    if (!opts.snapshotWorker) return;
+    const run = () => { catchUpSnapshots(db).catch((e) => app.log.error(e, "stock snapshot failed")); };
+    setTimeout(run, 5000).unref();
+    snapper = setInterval(run, 30 * 60 * 1000);
+  });
+  app.addHook("onClose", async () => { if (sender) clearInterval(sender); if (snapper) clearInterval(snapper); await hub.close(); });
 
   // Basic hardening on every response; API answers are never cached.
   app.addHook("onSend", async (req, reply) => {
@@ -132,6 +145,10 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     userRoutes(scope, db);
     deviceRoutes(scope, db, { send: opts.printerSend });
     automationRoutes(scope, db, { post: opts.automationPost, lookup: opts.automationLookup });
+    workflowRoutes(scope, db);
+    reportRoutes(scope, db);
+    clientRoutes(scope, db);
+    portalRoutes(scope, db);
     pickTaskRoutes(scope, db);
     aiRoutes(scope, db, { provider: opts.aiProvider ?? (config.aiProvider === "mock" && process.env.NODE_ENV !== "production" ? createMockProvider() : createGroqProvider()), messagesPerMinute: opts.aiMessagesPerMinute, sleep: opts.aiSleep });
 

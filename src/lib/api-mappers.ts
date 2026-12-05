@@ -221,7 +221,7 @@ export function toInvoice(r: Row): Invoice {
   };
 }
 export function toRateCard(r: Row): RateCard {
-  return { perPickLine: num(r.perPickLine), perUnit: num(r.perUnit), perCarton: num(r.perCarton), freightMarkupPct: num(r.freightMarkupPct), taxPct: num(r.taxPct), minimumCharge: num(r.minimumCharge) };
+  return { perPickLine: num(r.perPickLine), perUnit: num(r.perUnit), perCarton: num(r.perCarton), freightMarkupPct: num(r.freightMarkupPct), taxPct: num(r.taxPct), minimumCharge: num(r.minimumCharge), storagePerPalletDay: num(r.storagePerPalletDay), storagePerUnitDay: num(r.storagePerUnitDay) };
 }
 /** The server keeps the customer as the name on the order; billing groups by that name. */
 export function customersFromOrders(orders: { customerName: string }[]): Customer[] {

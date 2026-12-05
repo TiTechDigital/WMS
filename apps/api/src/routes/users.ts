@@ -21,10 +21,11 @@ const Fields = {
   extraModules: Mods,
   hiddenModules: Mods,
 };
-const Create = z.object({ email: z.string().trim().toLowerCase().email().max(200), ...Fields, extraModules: Fields.extraModules.default([]), hiddenModules: Fields.hiddenModules.default([]) }).strict();
-const Patch = z.object({ ...Fields, active: z.boolean() }).partial().strict();
+const Portal = z.string().trim().min(1).max(200);
+const Create = z.object({ email: z.string().trim().toLowerCase().email().max(200), ...Fields, extraModules: Fields.extraModules.default([]), hiddenModules: Fields.hiddenModules.default([]), portalCustomer: Portal.optional() }).strict();
+const Patch = z.object({ ...Fields, active: z.boolean(), portalCustomer: Portal.nullable() }).partial().strict();
 
-const COLUMNS = `u.id, u.email, u.name, u.role, u.active, u.password_set AS "passwordSet", u.extra_modules AS "extraModules", u.hidden_modules AS "hiddenModules", u.created_at AS "createdAt",
+const COLUMNS = `u.id, u.email, u.name, u.role, u.active, u.password_set AS "passwordSet", u.extra_modules AS "extraModules", u.hidden_modules AS "hiddenModules", u.portal_customer AS "portalCustomer", u.created_at AS "createdAt",
   COALESCE((SELECT array_agg(us.site_id) FROM user_sites us WHERE us.user_id = u.id), '{}') AS "siteIds"`;
 
 /** Mints a one-time link that lets the person choose their password. Any older unused link is cancelled. */
@@ -50,6 +51,7 @@ export function userRoutes(app: FastifyInstance, db: Db) {
   app.post("/users", async (req, reply) => {
     const u = requirePermission(req, "users.manage");
     const b = Create.parse(req.body);
+    if (b.portalCustomer && b.role !== "Viewer") throw new HttpError(422, "portal_role", "A customer-portal login must have the Viewer role.");
     await ownSites(db, u.tenantId, b.siteIds);
     const company = (await db.query("SELECT name, slug FROM tenants WHERE id = $1", [u.tenantId])).rows[0] as { name: string; slug: string };
     let id = "", link = "";
@@ -58,8 +60,8 @@ export function userRoutes(app: FastifyInstance, db: Db) {
         // Nobody knows this password: the person chooses theirs from the invitation link.
         const hash = await hashPassword(randomBytes(24).toString("hex"));
         id = (await tx.query(
-          `INSERT INTO users(tenant_id, email, name, role, password_hash, password_set, extra_modules, hidden_modules, created_by) VALUES ($1,$2,$3,$4,$5,false,$6,$7,$8) RETURNING id`,
-          [u.tenantId, b.email, b.name, b.role, hash, b.extraModules, b.hiddenModules, u.id])).rows[0].id;
+          `INSERT INTO users(tenant_id, email, name, role, password_hash, password_set, extra_modules, hidden_modules, created_by, portal_customer) VALUES ($1,$2,$3,$4,$5,false,$6,$7,$8,$9) RETURNING id`,
+          [u.tenantId, b.email, b.name, b.role, hash, b.extraModules, b.hiddenModules, u.id, b.portalCustomer ?? null])).rows[0].id;
         await tx.query("INSERT INTO user_sites(user_id, site_id) SELECT $1, unnest($2::uuid[])", [id, b.siteIds]);
         link = await issueLink(tx, id, config.inviteTtlHours);
         await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "user.created", entity: b.email, details: { role: b.role, sites: b.siteIds.length, extra: b.extraModules, hidden: b.hiddenModules } });
@@ -76,12 +78,13 @@ export function userRoutes(app: FastifyInstance, db: Db) {
     const u = requirePermission(req, "users.manage");
     const id = Id.parse((req.params as { id: string }).id);
     const b = Patch.parse(req.body);
-    const target = (await db.query("SELECT id, email, role, active, password_set FROM users WHERE id = $1 AND tenant_id = $2", [id, u.tenantId])).rows[0];
+    const target = (await db.query("SELECT id, email, role, active, password_set, portal_customer FROM users WHERE id = $1 AND tenant_id = $2", [id, u.tenantId])).rows[0];
     if (!target) throw notFound("User");
     // Only an Admin gets here, and never edits themselves out of it: so the company always keeps an Admin who can sign in.
     const demotes = (b.role !== undefined && b.role !== "Admin") || b.active === false;
     if (id === u.id && demotes) throw conflict("own_account", "You cannot remove your own Admin access or deactivate yourself. Ask another Admin.");
     if (b.siteIds) await ownSites(db, u.tenantId, b.siteIds);
+    if ((b.portalCustomer === undefined ? target.portal_customer : b.portalCustomer) && (b.role ?? target.role) !== "Viewer") throw new HttpError(422, "portal_role", "A customer-portal login must have the Viewer role.");
     await withTx(db, async (tx) => {
       const sets: string[] = [], vals: unknown[] = [id, u.tenantId];
       const set = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
@@ -90,6 +93,7 @@ export function userRoutes(app: FastifyInstance, db: Db) {
       if (b.active !== undefined) set("active", b.active);
       if (b.extraModules !== undefined) set("extra_modules", b.extraModules);
       if (b.hiddenModules !== undefined) set("hidden_modules", b.hiddenModules);
+      if (b.portalCustomer !== undefined) set("portal_customer", b.portalCustomer);
       if (sets.length) await tx.query(`UPDATE users SET ${sets.join(", ")} WHERE id = $1 AND tenant_id = $2`, vals);
       if (b.siteIds) {
         await tx.query("DELETE FROM user_sites WHERE user_id = $1", [id]);

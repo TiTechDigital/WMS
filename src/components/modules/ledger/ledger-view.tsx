@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { convertUnits } from "@/lib/domain/ledger";
 import { t as tr, tx } from "@/lib/i18n";
+import { API_MODE } from "@/lib/api-mode";
+import { ReportsPanel } from "./reports-panel";
 
 type Unit = "EA" | "CS" | "PLT";
 
@@ -78,6 +80,7 @@ export function LedgerView() {
           ))}
         </MiniTable>
       )}
+      {API_MODE && <ReportsPanel />}
       <Converter />
     </div>
   );

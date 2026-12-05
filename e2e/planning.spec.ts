@@ -8,6 +8,20 @@ const goto = async (page: Page, name: string | RegExp) => {
 };
 
 test.describe("planning", () => {
+  test("optimiser tab shows wave, slotting and staffing plans and a slot move creates a transfer", async ({ page }) => {
+    const errs = watchErrors(page);
+    await signInAs(page, "Supervisor");
+    await page.goto("/planning");
+    await page.getByRole("tab", { name: "Optimiser" }).click();
+    const panel = page.getByTestId("optimiser");
+    await expect(panel.getByText("Waves by aisle")).toBeVisible();
+    await expect(panel.getByText("Slotting for shorter walks")).toBeVisible();
+    await expect(panel.getByText("People needed in the next hours")).toBeVisible();
+    const create = panel.getByRole("button", { name: "Create move" }).first();
+    if (await create.count()) { await create.click(); await expect(toast(page, /Move requested/)).toBeVisible(); }
+    errs.expectClean();
+  });
+
   test("release a wave: orders are allocated or held, and the proposal disappears", async ({ page }) => {
     const errs = watchErrors(page);
     await signInAs(page, "Supervisor");

@@ -105,7 +105,7 @@ export function ApiSync() {
   React.useEffect(() => {
     if (!API_MODE) return;
     apiSession.refresh = load;
-    if (status !== "authed") return;
+    if (status !== "authed" || user?.portalCustomer) return;
     // Start from this device's copy while the server answers (or without it, when there is no connection).
     void readSnapshot().then((snap) => {
       if (!snap || apiSession.hydrated || snap.user.email !== userRef.current?.email) return;
@@ -118,11 +118,11 @@ export function ApiSync() {
     const back = () => { load().catch(() => undefined); };
     window.addEventListener("online", back);
     return () => window.removeEventListener("online", back);
-  }, [status, load, hydrate]);
+  }, [status, user?.portalCustomer, load, hydrate]);
 
   // Live updates: the server says "something changed", we reload through the normal API (so permissions still apply).
   React.useEffect(() => {
-    if (!API_MODE || status !== "authed" || typeof EventSource === "undefined") return;
+    if (!API_MODE || status !== "authed" || user?.portalCustomer || typeof EventSource === "undefined") return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const es = new EventSource("/api/events", { withCredentials: true });
     // (Re)connecting may have missed changes, so catch up once the stream is open.
@@ -132,7 +132,7 @@ export function ApiSync() {
       timer = setTimeout(() => { timer = null; load().catch(() => undefined); }, 250);
     });
     return () => { if (timer) clearTimeout(timer); es.close(); };
-  }, [status, load]);
+  }, [status, user?.portalCustomer, load]);
 
   return null;
 }

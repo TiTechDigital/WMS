@@ -15,10 +15,12 @@ import { formatCurrency } from "@/lib/format";
 import { invoiceCsv } from "@/lib/domain/billing";
 import type { Invoice, RateCard } from "@/types";
 import { t as tr, tx } from "@/lib/i18n";
+import { API_MODE } from "@/lib/api-mode";
+import { ClientsCard } from "./clients-card";
 
 const TONE: Record<Invoice["status"], BadgeTone> = { issued: "primary", paid: "success", void: "neutral" };
 const day = (d: Date) => d.toISOString().slice(0, 10);
-const FIELDS: [keyof RateCard, string][] = [["perPickLine", "Per order line"], ["perUnit", "Per unit"], ["perCarton", "Per carton"], ["freightMarkupPct", "Freight markup %"], ["taxPct", "Tax %"], ["minimumCharge", "Minimum invoice"]];
+const FIELDS: [keyof RateCard, string][] = [["perPickLine", "Per order line"], ["perUnit", "Per unit"], ["perCarton", "Per carton"], ["freightMarkupPct", "Freight markup %"], ["taxPct", "Tax %"], ["minimumCharge", "Minimum invoice"], ...(API_MODE ? ([["storagePerPalletDay", "Storage per pallet per day"], ["storagePerUnitDay", "Storage per unit per day"]] as [keyof RateCard, string][]) : [])];
 
 export function BillingView() {
   const { customers, invoices, rateCard, actions } = useWms();
@@ -27,7 +29,7 @@ export function BillingView() {
   const [customerId, setCustomerId] = React.useState("");
   const [from, setFrom] = React.useState(day(new Date(REFERENCE_NOW.getTime() - 30 * 86400000)));
   const [to, setTo] = React.useState(day(REFERENCE_NOW));
-  const [card, setCard] = React.useState<Record<keyof RateCard, string>>(() => Object.fromEntries(FIELDS.map(([k]) => [k, String(rateCard[k])])) as Record<keyof RateCard, string>);
+  const [card, setCard] = React.useState<Record<keyof RateCard, string>>(() => Object.fromEntries(FIELDS.map(([k]) => [k, String(rateCard[k] ?? 0)])) as Record<keyof RateCard, string>);
   const [cardErrors, setCardErrors] = React.useState<string[]>([]);
   const [msg, setMsg] = React.useState("");
 
@@ -53,7 +55,7 @@ export function BillingView() {
   return (
     <div className="space-y-4">
       <PageHeader title={tr("Billing")} description={tr("Activity-based invoicing for customers from shipped orders")} />
-      <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{tr("Charges cover picks, units, cartons and freight pass-through. Storage billing needs per-customer stock ownership, which arrives with the backend.")}</p>
+      <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{API_MODE ? tr("Charges cover picks, units, cartons, freight pass-through and storage (pallet-days and unit-days from the daily stock snapshots, for products the client owns).") : tr("Charges cover picks, units, cartons and freight pass-through. Storage billing needs the server, where stock has owners and daily snapshots.")}</p>
       <Kpis items={[["Invoices", live.length], ["Outstanding", formatCurrency(live.filter((i) => i.status === "issued").reduce((t, i) => t + i.total, 0), true)], ["Paid", formatCurrency(live.filter((i) => i.status === "paid").reduce((t, i) => t + i.total, 0), true)], ["Customers", customers.length]]} />
       <div className="grid gap-3 lg:grid-cols-2">
         <form onSubmit={generate} aria-label={tr("Generate invoice")} className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
@@ -80,6 +82,7 @@ export function BillingView() {
           {cardErrors.length > 0 && <ul role="alert" className="text-sm text-danger-text">{cardErrors.map((e) => <li key={e}>{e}</li>)}</ul>}
         </form>
       </div>
+      {API_MODE && allowed && <ClientsCard />}
       {invoices.length === 0 ? <EmptyState title={tr("No invoices yet")} description={tr("Generate one for a customer with shipped orders.")} /> : (
         <MiniTable caption={tr("Invoices")} head={["Invoice", "Customer", "Period", { label: "Orders", right: true }, { label: "Total", right: true }, "Status", { label: "Actions", right: true }]}>
           {invoices.map((i) => (

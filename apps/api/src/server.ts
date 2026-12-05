@@ -14,7 +14,7 @@ log(`migrations done (${applied.length} applied now)`);
 const demoPassword = process.env.SEED_DEMO_PASSWORD;
 if (demoPassword && demoPassword.length < 12) { console.error("SEED_DEMO_PASSWORD must have 12+ characters."); process.exit(1); }
 log("starting web server");
-const app = buildApp(db, { logger: true, automationWorker: true });
+const app = buildApp(db, { logger: true, automationWorker: true, snapshotWorker: true });
 await app.listen({ port: config.port, host: "0.0.0.0" });
 log("web server listening");
 if (demoPassword) {

@@ -576,7 +576,7 @@ export interface KitBuild { id: ID; warehouseId: WarehouseId; kitId: ID; quantit
 
 /* ───────────────────────────── Billing ───────────────────────────── */
 
-export interface RateCard { perPickLine: number; perUnit: number; perCarton: number; freightMarkupPct: number; taxPct: number; minimumCharge: number }
+export interface RateCard { perPickLine: number; perUnit: number; perCarton: number; freightMarkupPct: number; taxPct: number; minimumCharge: number; storagePerPalletDay?: number; storagePerUnitDay?: number }
 export interface InvoiceLine { description: string; quantity: number; rate: number; amount: number }
 export interface Invoice {
   id: ID; // INV-xxxxx

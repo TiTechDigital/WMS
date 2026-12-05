@@ -18,6 +18,7 @@ const NewProduct = z.object({
   minStock: z.number().int().min(0).default(0),
   maxStock: z.number().int().min(0).default(0),
   weightKg: z.number().min(0).max(100000).default(0),
+  owner: z.string().trim().max(200).default(""),
 }).refine((p) => p.maxStock >= p.minStock, { message: "maxStock must be at least minStock", path: ["maxStock"] });
 
 const Movement = z.object({
@@ -39,7 +40,7 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
 
   app.get("/products", async (req) => {
     const u = requireAuth(req);
-    const { rows } = await db.query("SELECT id, sku, name, barcode, uom, units_per_case AS \"unitsPerCase\", weight_kg AS \"weightKg\", unit_cost AS \"unitCost\", unit_price AS \"unitPrice\", min_stock AS \"minStock\", max_stock AS \"maxStock\", status FROM products WHERE tenant_id = $1 ORDER BY sku", [u.tenantId]);
+    const { rows } = await db.query("SELECT id, sku, name, barcode, uom, units_per_case AS \"unitsPerCase\", weight_kg AS \"weightKg\", unit_cost AS \"unitCost\", unit_price AS \"unitPrice\", min_stock AS \"minStock\", max_stock AS \"maxStock\", status, owner FROM products WHERE tenant_id = $1 ORDER BY sku", [u.tenantId]);
     return { products: rows };
   });
 
@@ -48,8 +49,8 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
     const p = NewProduct.parse(req.body);
     try {
       const { rows } = await db.query(
-        "INSERT INTO products(tenant_id, sku, name, barcode, unit_cost, unit_price, min_stock, max_stock, weight_kg) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, sku, name",
-        [u.tenantId, p.sku.toUpperCase(), p.name, p.barcode ?? null, p.unitCost, p.unitPrice, p.minStock, p.maxStock, p.weightKg]
+        "INSERT INTO products(tenant_id, sku, name, barcode, unit_cost, unit_price, min_stock, max_stock, weight_kg, owner) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, sku, name, owner",
+        [u.tenantId, p.sku.toUpperCase(), p.name, p.barcode ?? null, p.unitCost, p.unitPrice, p.minStock, p.maxStock, p.weightKg, p.owner]
       );
       await audit(db, { tenantId: u.tenantId, userId: u.id, action: "product.created", entity: rows[0].sku });
       return reply.code(201).send(rows[0]);
@@ -59,17 +60,31 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
     }
   });
 
+  /**
+   * Without `limit` the whole list comes back (the screens load it once). With `limit` it is paged in a stable
+   * order by record id: pass the last `nextCursor` back as `cursor`. `q` matches the start of a SKU or location code.
+   */
   app.get("/sites/:siteId/inventory", async (req) => {
     const u = requireAuth(req);
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
-    const { rows } = await db.query(
-      `SELECT i.id, i.product_id AS "productId", i.location_id AS "locationId", p.sku, p.name, l.code AS "locationCode", i.lot, i.expires_at AS "expiresAt", i.total, i.reserved, i.total - i.reserved AS available, i.hold
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(1000).optional(), cursor: Id.optional(), q: z.string().trim().max(60).optional(), productId: Id.optional(), onHold: z.enum(["true", "false"]).optional() }).parse(req.query);
+    const where = ["i.tenant_id = $1", "i.site_id = $2"];
+    const args: unknown[] = [u.tenantId, siteId];
+    const add = (sql: string, v: unknown) => { args.push(v); where.push(sql.replace("?", `$${args.length}`)); };
+    if (q.cursor) add("i.id > ?", q.cursor);
+    if (q.productId) add("i.product_id = ?", q.productId);
+    if (q.onHold) where.push(q.onHold === "true" ? "i.hold IS NOT NULL" : "i.hold IS NULL");
+    if (q.q) { const like = q.q.toLowerCase().replace(/[%_\\]/g, (c) => `\\${c}`) + "%"; args.push(like); where.push(`(i.product_id IN (SELECT id FROM products WHERE tenant_id = $1 AND lower(sku) LIKE $${args.length}) OR i.location_id IN (SELECT id FROM locations WHERE tenant_id = $1 AND site_id = $2 AND lower(code) LIKE $${args.length}))`); }
+    const paged = q.limit !== undefined;
+    const sql = `SELECT i.id, i.product_id AS "productId", i.location_id AS "locationId", p.sku, p.name, l.code AS "locationCode", i.lot, i.expires_at AS "expiresAt", i.total, i.reserved, i.total - i.reserved AS available, i.hold
          FROM inventory i JOIN products p ON p.id = i.product_id JOIN locations l ON l.id = i.location_id
-        WHERE i.tenant_id = $1 AND i.site_id = $2 ORDER BY p.sku, l.code, i.lot`,
-      [u.tenantId, siteId]
-    );
-    return { inventory: rows };
+        WHERE ${where.join(" AND ")} ORDER BY ${paged ? "i.id" : "p.sku, l.code, i.lot"} ${paged ? `LIMIT ${q.limit! + 1}` : ""}`;
+    const { rows } = await db.query(sql, args);
+    if (!paged) return { inventory: rows };
+    const more = rows.length > q.limit!;
+    const page = more ? rows.slice(0, q.limit!) : rows;
+    return { inventory: page, nextCursor: more ? page[page.length - 1].id : null };
   });
 
   app.post("/sites/:siteId/stock/movements", async (req, reply) => {
@@ -93,17 +108,25 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
     return { locations: rows };
   });
 
+  /** Newest first. `before` is the id of the last entry already seen; `productId` and `reason` narrow it down. */
   app.get("/sites/:siteId/ledger", async (req) => {
     const u = requireAuth(req);
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
-    const q = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100), inventoryId: Id.optional() }).parse(req.query);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100), inventoryId: Id.optional(), productId: Id.optional(), reason: z.string().trim().max(60).optional(), before: z.coerce.number().int().positive().optional() }).parse(req.query);
+    const where = ["l.tenant_id = $1", "l.site_id = $2"];
+    const args: unknown[] = [u.tenantId, siteId];
+    const add = (sql: string, v: unknown) => { args.push(v); where.push(sql.replace("?", `$${args.length}`)); };
+    if (q.inventoryId) add("l.inventory_id = ?", q.inventoryId);
+    if (q.productId) add("l.product_id = ?", q.productId);
+    if (q.reason) add("l.reason = ?", q.reason);
+    if (q.before) add("l.id < ?", q.before);
     const { rows } = await db.query(
       `SELECT l.id, l.inventory_id AS "inventoryId", p.sku, l.lot, l.delta, l.balance, l.reason, l.ref, l.created_at AS "createdAt"
          FROM ledger l JOIN products p ON p.id = l.product_id
-        WHERE l.tenant_id = $1 AND l.site_id = $2 AND ($3::uuid IS NULL OR l.inventory_id = $3) ORDER BY l.id DESC LIMIT $4`,
-      [u.tenantId, siteId, q.inventoryId ?? null, q.limit]
-    );
-    return { entries: rows };
+        WHERE ${where.join(" AND ")} ORDER BY l.id DESC LIMIT ${q.limit + 1}`, args);
+    const more = rows.length > q.limit;
+    const page = more ? rows.slice(0, q.limit) : rows;
+    return { entries: page, nextBefore: more ? page[page.length - 1].id : null };
   });
 }

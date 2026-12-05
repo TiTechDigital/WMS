@@ -89,3 +89,31 @@ Pianificare `backup.sh` ogni notte (cron o scheduler del provider) e `restore-ch
 - Privacy: handhelds keep a copy of company data in the browser (IndexedDB) for offline use; it is deleted on sign-out. Use device lock or MDM on shared terminals.
 - Task claims and skills are not enforced by the server; the hazmat rule is not enforced server-side.
 - Automation: signing secret and inbound key are shown once and stored; losing them means removing and re-adding the endpoint. The server only calls https addresses, or http addresses in private ranges, and refuses loopback, link-local and cloud metadata addresses after resolving the name.
+
+## Workflows, scale, 3PL and reporting (migrations 028–031)
+
+Le migrazioni 028–031 partono da sole all'avvio dell'API: controllare nei log di Render che arrivino alla 031.
+
+- **028 workflow**: regole configurabili dall'Admin (Impostazioni → Automation & workflows) applicate dal server su rettifiche di stock e su rilascio/spedizione ordini: richiedono un ruolo minimo, bloccano, o segnalano. Un blocco vince sui ruoli; vince il ruolo richiesto più alto. Le regole sono valutate dentro la transazione.
+- **029 indici**: indici per le liste grandi. Inventario, ordini e registro si leggono a pagine con cursore (`limit`, `cursor`/`before`, ricerca `q`); senza `limit` restituiscono ancora tutto.
+- **030 reportistica**: istantanee di fine giornata (UTC) costruite dal registro. Il processo API le crea all'avvio e ogni 30 minuti per i giorni mancanti (`snapshotWorker`); si possono forzare da Registro → Report. Stock a una data passata = ultima istantanea + movimenti successivi. Il valore usa il costo unitario attuale del prodotto. `GET /reports/reconcile` confronta il registro con lo stock attuale.
+- **031 3PL**: `products.owner` (nome cliente, uguale a `orders.customer`), `client_terms` (tariffe proprie, vuoto = listino aziendale, scadenza minima in giorni per allocare), tariffe di stoccaggio nel listino, `users.portal_customer`, `invoice_storage_days` (un giorno di stoccaggio non si fattura due volte; annullando la fattura i giorni tornano liberi).
+- **Portale clienti**: un utente con ruolo Viewer e "Customer portal login" vede solo `/portal` (merce, ordini, fatture e richiesta di ordine per i propri prodotti). Il server rifiuta ogni altra rotta (`403 portal_only`). Il cliente vede solo i propri prodotti; un ordine con prodotti di un altro cliente viene rifiutato.
+
+### Prove di carico (una macchina, un Postgres locale)
+
+`cd apps/api && npx tsx scripts/loadtest.ts --stock 100000 --orders 50000 --ledger 500000 --clients 20 --seconds 5` (database `wms_load`, una sola esecuzione per volta). Risultato misurato, 20 client in parallelo, 5 s per caso:
+
+| Caso | req/s | p50 ms | p95 ms | p99 ms | errori |
+|---|---|---|---|---|---|
+| Pagina stock (500 righe) | 400 | 48 | 75 | 98 | 0 |
+| Ricerca stock per prefisso SKU | 416 | 47 | 69 | 78 | 0 |
+| Pagina ordini (200) | 415 | 48 | 65 | 74 | 0 |
+| Ordini per stato + testo | 412 | 48 | 68 | 77 | 0 |
+| Pagina registro (100) | 876 | 22 | 33 | 38 | 0 |
+| Movimento di stock (500 righe diverse) | 851 | 23 | 31 | 38 | 0 |
+| Movimento di stock (una riga calda) | 645 | 27 | 55 | 85 | 0 |
+
+L'intera lista stock in una richiesta: 432 ms, 29,6 MB.
+
+**Cosa NON dimostra**: API, generatore di carico e Postgres stanno sulla stessa macchina, senza rete; nessuna coda di messaggi, nessun partizionamento delle tabelle, nessun failover o replica. Il rate limit resta in memoria per istanza. Il frontend carica ancora tutta la lista stock all'avvio (≈30 MB a 100.000 righe): oltre qualche decina di migliaia di righe le schermate vanno paginate. Le cifre sono un ordine di grandezza per una singola istanza, non una garanzia per milioni di righe in produzione.

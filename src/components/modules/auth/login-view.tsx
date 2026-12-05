@@ -48,8 +48,8 @@ export function LoginView() {
     setFormError("");
     setBusy(true);
     try {
-      await signInWithPassword(tenant.trim().toLowerCase(), email.trim(), password);
-      router.replace(next);
+      const who = await signInWithPassword(tenant.trim().toLowerCase(), email.trim(), password);
+      router.replace(who.portalCustomer ? "/portal" : next);
     } catch (err) {
       setFormError((err as Error).message || t("Could not sign in."));
     } finally {

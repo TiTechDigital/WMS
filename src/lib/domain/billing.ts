@@ -19,8 +19,12 @@ export function billableOrders(orders: Order[], customerId: string, from: string
   return orders.filter((o) => o.customerId === customerId && o.shippedAt && !alreadyInvoiced.has(o.id) && new Date(o.shippedAt).getTime() >= start && new Date(o.shippedAt).getTime() < end && o.status !== "cancelled");
 }
 
-export function buildInvoice(customer: Pick<Customer, "id" | "name">, orders: Order[], shipments: Shipment[], card: RateCard, from: string, to: string, id: string, now: string): Invoice | null {
-  if (orders.length === 0) return null;
+/** Goods held for a client over the days that were recorded: pallet positions and units, each summed over the days. */
+export interface StorageUse { palletDays: number; unitDays: number; days: number }
+
+export function buildInvoice(customer: Pick<Customer, "id" | "name">, orders: Order[], shipments: Shipment[], card: RateCard, from: string, to: string, id: string, now: string, storage?: StorageUse): Invoice | null {
+  const storageDue = !!storage && ((card.storagePerPalletDay ?? 0) > 0 && storage.palletDays > 0 || (card.storagePerUnitDay ?? 0) > 0 && storage.unitDays > 0);
+  if (orders.length === 0 && !storageDue) return null;
   const pickLines = orders.reduce((t, o) => t + o.lines.length, 0);
   const units = orders.reduce((t, o) => t + o.lines.reduce((s, l) => s + l.quantity, 0), 0);
   const cartons = orders.reduce((t, o) => t + Math.max(1, o.cartons), 0);
@@ -31,6 +35,9 @@ export function buildInvoice(customer: Pick<Customer, "id" | "name">, orders: Or
     { description: "Units handled", quantity: units, rate: card.perUnit, amount: money(units * card.perUnit) },
     { description: "Cartons packed", quantity: cartons, rate: card.perCarton, amount: money(cartons * card.perCarton) },
   ];
+  if (orders.length === 0) lines.length = 0; // a storage-only invoice has no handling lines
+  if (storage && (card.storagePerPalletDay ?? 0) > 0 && storage.palletDays > 0) lines.push({ description: `Pallet positions stored (pallet-days, ${storage.days} days recorded)`, quantity: storage.palletDays, rate: card.storagePerPalletDay!, amount: money(storage.palletDays * card.storagePerPalletDay!) });
+  if (storage && (card.storagePerUnitDay ?? 0) > 0 && storage.unitDays > 0) lines.push({ description: `Units stored (unit-days, ${storage.days} days recorded)`, quantity: storage.unitDays, rate: card.storagePerUnitDay!, amount: money(storage.unitDays * card.storagePerUnitDay!) });
   if (freight > 0) lines.push({ description: `Freight pass-through (+${card.freightMarkupPct}%)`, quantity: 1, rate: money(freight * (1 + card.freightMarkupPct / 100)), amount: money(freight * (1 + card.freightMarkupPct / 100)) });
   let subtotal = money(lines.reduce((t, l) => t + l.amount, 0));
   if (subtotal < card.minimumCharge) {

@@ -15,6 +15,7 @@ import { REFERENCE_NOW } from "@/lib/constants";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { proposeWaves, replenishmentNeeds, slottingSuggestions, type ReplenSuggestion, type SlotSuggestion } from "@/lib/domain/planning";
 import type { StockTransfer } from "@/types";
+import { OptimiserPanel } from "./optimiser-panel";
 import { t, t as tr, tx } from "@/lib/i18n";
 
 const mkTransfer = (warehouseId: StockTransfer["warehouseId"], type: StockTransfer["type"], s: { productId: string; sku: string; productName: string; from: string; to: string; quantity: number }, reason: string): StockTransfer => ({
@@ -63,6 +64,7 @@ export function PlanningView() {
           <TabsTrigger value="waves">{tr("Waves")}</TabsTrigger>
           <TabsTrigger value="replen">{tr("Replenishment")}</TabsTrigger>
           <TabsTrigger value="slotting">{tr("Slotting")}</TabsTrigger>
+          <TabsTrigger value="optimiser">{tr("Optimiser")}</TabsTrigger>
           <TabsTrigger value="backorders">{tr("Backorders")}</TabsTrigger>
         </TabsList>
 
@@ -120,6 +122,8 @@ export function PlanningView() {
             </MiniTable>
           )}
         </TabsContent>
+
+        <TabsContent value="optimiser" className="mt-4"><OptimiserPanel /></TabsContent>
 
         <TabsContent value="backorders" className="mt-4">
           {backorders.length === 0 ? <EmptyState title={tr("No backorders")} description={tr("Orders that could not be fully allocated appear here.")} /> : (

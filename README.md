@@ -2,7 +2,7 @@
 
 Frontend foundation for a next-generation warehouse management system: an enterprise SaaS UI for distribution centers, 3PLs and manufacturing warehouses.
 
-This phase covers the visual identity, navigation, all main modules, interactive workflows and realistic seeded data. There is no backend yet. Every screen runs on a client-side store built so an API can replace it module by module.
+This phase covers the visual identity, navigation, all main modules, interactive workflows and realistic seeded data. The app runs in two modes: a browser-only demo on a client-side store, and a real mode against the Fastify API in `apps/api` (Postgres), switched with `NEXT_PUBLIC_API_MODE=1`.
 
 ## Getting started
 
@@ -158,14 +158,14 @@ Frontend-side:
 - **Screen-reader testing** on real assistive technology (VoiceOver, NVDA) and Windows forced-colors mode. Automated checks cannot replace this.
 - **Hardware**: camera scanning relies on the browser's `BarcodeDetector` (Chrome and Android; not Safari or Firefox), where it falls back to a message and the keyboard-wedge path. The handheld web screen, print agent and device enrolment exist (see Handheld mode) but have not been run on physical devices; the Android wrapper is an uncompiled scaffold, there is no full MDM (use Android kiosk or an MDM, see above), and conveyors, sorters, robots and AS/RS are reached only through signed webhooks, never tested against real equipment.
 - **Carriers and customs**: rates come from a built-in sample table, not live carrier quotes, and no carrier account is contacted. No customs filing or hazmat declarations beyond a surcharge.
-- **Billing**: invoices cover picks, units, cartons and freight. Storage billing and multi-tenant isolation need per-customer stock ownership (backend).
-- **Still missing**: a persisted ledger (the Stock Ledger shows this session's movements only), pallet-size data per product for unit conversion (the converter asks for cases per pallet), a configurable workflow engine, engineered labor standards beyond the current per-role targets, persistent document storage, and slotting optimisation beyond velocity-based suggestions.
+- **Billing**: with the server, invoices also cover storage (pallet-days and unit-days from daily stock snapshots, per client rates and shelf-life rules, customer portal). The browser-only demo has no stock owners, so it bills picks, units, cartons and freight only. Storage uses each day's snapshot and the product's unit cost at that time; it is not validated against a real 3PL contract.
+- **Still missing**: pallet-size data per product for unit conversion (the converter asks for cases per pallet), engineered labor standards beyond the current per-role targets, and persistent document storage. The optimiser (Planning, Optimiser tab) estimates distances from location codes, not from a surveyed floor plan.
 - **i18n**: English, Italian and Albanian (see Languages). Dates can be shown in a chosen time zone (Settings, My profile); entry forms such as dock appointments still take UTC.
-- **Server-side paging**: tables page on the client.
+- **Server-side paging**: the API pages inventory, orders and the ledger (keyset cursors, searchable), but the app still loads the whole stock list at start, so screens stay comfortable only up to tens of thousands of stock rows until they page too.
+- **Scale claims**: load tests ran on one machine with one Postgres, not on a cluster. Queueing, partitioning and failover are not built or tested.
+- **Workflows and ownership** are enforced by the server. Task claims and skills are still enforced on the client only.
 
-Needs the backend:
-
-- Real authentication, server-side authorization, persistence, an append-only stock ledger with transactions, concurrent-allocation safety, and integrations (ERP, carriers, EDI).
+Still to build on the backend: integrations (ERP, carriers, EDI), true horizontal scaling and failover, and validation with real customers.
 
 ## Languages
 

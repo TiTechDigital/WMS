@@ -12,8 +12,8 @@ export class ApiError extends Error {
 export type Fetch = typeof fetch;
 export interface ApiOptions { baseUrl?: string; fetch?: Fetch }
 
-export interface ApiUser { id: string; email: string; name: string; role: string; siteIds: string[]; extraModules?: string[]; hiddenModules?: string[] }
-export interface ManagedUser { id: string; email: string; name: string; role: string; active: boolean; passwordSet: boolean; siteIds: string[]; extraModules: string[]; hiddenModules: string[]; createdAt: string }
+export interface ApiUser { id: string; email: string; name: string; role: string; siteIds: string[]; extraModules?: string[]; hiddenModules?: string[]; portalCustomer?: string | null }
+export interface ManagedUser { id: string; email: string; name: string; role: string; active: boolean; passwordSet: boolean; siteIds: string[]; extraModules: string[]; hiddenModules: string[]; portalCustomer?: string | null; createdAt: string }
 export interface AiStatus { available: boolean; enabled: boolean; model: string; models: string[]; canManage: boolean; dailyTokenBudget: number; usedToday: number; pendingApprovals: number }
 export interface AiSource { type: string; label: string; module: string }
 export interface AiActionRow { id: string; kind: string; summary: string; preview: AiPreview; status: "proposed" | "pending_approval" | "executed" | "cancelled" | "failed" | "rejected"; result: { number?: string } | null; error: string | null; note?: string | null; createdAt: string }
@@ -29,6 +29,8 @@ export type AiEvent =
   | { event: "done"; data: { usage: { input: number; output: number }; complete: boolean } };
 export interface AiChatBody { conversationId?: string; message: string; siteId?: string; path?: string; context?: { kind: string; ref: string } }
 
+export interface WorkflowRow { id: string; name: string; event: string; active: boolean; conditions: { field: string; op: string; value: string | number | (string | number)[] }[]; action: { type: "require_role"; role: string } | { type: "block"; message: string } | { type: "flag"; label: string } }
+export interface WorkflowMeta { [event: string]: { label: string; fields: Record<string, "number" | "text"> } }
 export interface AutomationEndpoint { id: string; name: string; kind: "conveyor" | "robot" | "pick_to_light" | "generic"; url: string; events: string[]; active: boolean; pending: number; failed: number }
 export interface AutomationDelivery { id: string; endpoint: string; event: string; status: "pending" | "delivered" | "failed"; attempts: number; error: string | null; createdAt: string }
 export interface PrintJobRow { id: string; printer: string; status: "queued" | "printing" | "printed" | "failed"; error: string | null; createdAt: string; finishedAt: string | null }
@@ -37,7 +39,14 @@ export interface HandheldRulesDto { confirmLocation: boolean; shortPickReason: b
 export interface DeviceConfigDto { scanner?: { suffix?: "Enter" | "Tab"; prefix?: string; maxGapMs?: number; minLength?: number }; print?: { mode?: "download" | "browser-print" | "server"; agentUrl?: string; printerId?: string | null }; feedback?: { sound?: boolean; vibrate?: boolean } }
 export type DeviceCommand = "reload" | "signout" | "wipe";
 export interface DeviceRow { config?: DeviceConfigDto; command?: DeviceCommand | null; health?: DeviceHealth | null; id: string; kind: "handheld" | "printer" | "agent"; agentId?: string | null; name: string; active: boolean; host?: string | null; port?: number | null; siteId: string | null; siteCode: string | null; enrolledAt: string | null; lastSeenAt: string | null; createdAt: string; awaitingEnrollment: boolean }
-export interface UserInput { name: string; role: string; siteIds: string[]; extraModules: string[]; hiddenModules: string[] }
+export interface UserInput { name: string; role: string; siteIds: string[]; extraModules: string[]; hiddenModules: string[]; portalCustomer?: string | null }
+export interface ClientTerms { perPickLine: number | null; perUnit: number | null; perCarton: number | null; freightMarkupPct: number | null; taxPct: number | null; minimumCharge: number | null; storagePerPalletDay: number | null; storagePerUnitDay: number | null; minShelfLifeDays: number }
+export interface ClientRow { customer: string; products: number; portalUsers: number; terms: ClientTerms | null }
+export interface PortalStock { productId: string; sku: string; name: string; onHand: number; reserved: number; available: number; lots: { lot: string; quantity: number; expiresAt: string | null; onHold: boolean }[] }
+export interface PortalOrder { id: string; number: string; status: string; createdAt: string; shippedAt: string | null; lines: { sku: string; name: string; quantity: number }[] }
+export interface PortalInvoice { number: string; from: string; to: string; lines: { description: string; quantity: number; rate: number; amount: number }[]; subtotal: number; tax: number; total: number; status: string; createdAt: string }
+export interface AsOfRow { inventoryId: string; productId: string; sku: string; name: string; locationCode: string; lot: string; total: number; value: number }
+export interface MovementRow { key: string; receipts: number; issues: number; net: number; entries: number }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
   async function send(method: string, path: string, body: unknown, locale: string): Promise<Response> {
@@ -216,6 +225,30 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     labelTemplates: () => call<{ templates: Record<string, unknown> }>("GET", "/label-templates"),
     saveLabelTemplate: (kind: string, t: unknown) => call<{ ok: boolean }>("PUT", `/label-templates/${kind}`, t),
     deleteLabelTemplate: (kind: string) => call<{ ok: boolean }>("DELETE", `/label-templates/${kind}`),
+    ledgerCsv: async (siteId: string, from: string, to: string): Promise<string> => {
+      const r = await send("GET", `${site(siteId)}/reports/ledger.csv?from=${from}&to=${to}`, undefined, getLocale());
+      if (!r.ok) { const d = (await r.json().catch(() => ({}))) as { error?: string; message?: string }; throw new ApiError(r.status, d.error ?? "error", d.message ?? r.statusText); }
+      return r.text();
+    },
+    clients: () => call<{ clients: ClientRow[] }>("GET", "/clients"),
+    client: (customer: string) => call<{ customer: string; terms: ClientTerms | null; skus: string[] }>("GET", `/clients/${encodeURIComponent(customer)}`),
+    saveClientTerms: (customer: string, b: ClientTerms) => call<{ ok: boolean }>("PUT", `/clients/${encodeURIComponent(customer)}/terms`, b),
+    removeClientTerms: (customer: string) => call<{ ok: boolean }>("DELETE", `/clients/${encodeURIComponent(customer)}/terms`),
+    setClientProducts: (customer: string, skus: string[]) => call<{ assigned: number; released: number; total: number }>("PUT", `/clients/${encodeURIComponent(customer)}/products`, { skus }),
+    portalMe: () => call<{ customer: string; name: string }>("GET", "/portal/me"),
+    portalStock: () => call<{ stock: PortalStock[] }>("GET", "/portal/stock"),
+    portalOrders: (before?: string) => call<{ orders: PortalOrder[]; nextBefore: string | null }>("GET", `/portal/orders?limit=25${before ? `&before=${encodeURIComponent(before)}` : ""}`),
+    portalPlaceOrder: (b: { reference?: string; lines: { productId: string; quantity: number }[] }) => call<{ id: string; number: string }>("POST", "/portal/orders", b),
+    portalInvoices: () => call<{ invoices: PortalInvoice[] }>("GET", "/portal/invoices"),
+    stockAsOf: (siteId: string, at: string, cursor?: string, q?: string) => call<{ rows: AsOfRow[]; nextCursor: string | null; snapshotDay: string | null }>("GET", `${site(siteId)}/reports/stock-as-of?at=${encodeURIComponent(at)}&limit=100${cursor ? `&cursor=${cursor}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
+    valuation: (siteId: string, at?: string) => call<{ at: string; units: number; value: number; skus: number; positions: number; snapshotDay: string | null; note: string }>("GET", `${site(siteId)}/reports/valuation${at ? `?at=${encodeURIComponent(at)}` : ""}`),
+    movementsReport: (siteId: string, from: string, to: string, groupBy: "day" | "reason" | "product") => call<{ rows: MovementRow[] }>("GET", `${site(siteId)}/reports/movements?from=${from}&to=${to}&groupBy=${groupBy}`),
+    reconcile: () => call<{ ok: boolean; mismatchCount: number; mismatches: { id: string; total: number; ledger: number }[]; snapshots: { latestDay: string | null; days: number } }>("GET", "/reports/reconcile"),
+    takeSnapshots: () => call<{ days: number }>("POST", "/reports/snapshots", {}),
+    workflows: () => call<{ workflows: WorkflowRow[]; events: WorkflowMeta }>("GET", "/workflows"),
+    saveWorkflow: (w: Omit<WorkflowRow, "id">, id?: string) => (id ? call<{ ok: boolean }>("PUT", `/workflows/${id}`, w) : call<{ id: string }>("POST", "/workflows", w)),
+    deleteWorkflow: (id: string) => call<{ ok: boolean }>("DELETE", `/workflows/${id}`),
+    testWorkflow: (b: { event: string; facts: Record<string, string | number>; role: string }) => call<{ matched: string[]; refused: string | null; flags: { workflow: string; label: string }[] }>("POST", "/workflows/test", b),
     automationEndpoints: () => call<{ endpoints: AutomationEndpoint[]; events: string[] }>("GET", "/automation/endpoints"),
     createAutomationEndpoint: (b: { name: string; kind: AutomationEndpoint["kind"]; url: string; events: string[] }) => call<{ id: string; secret: string; inboundKey: string }>("POST", "/automation/endpoints", b),
     updateAutomationEndpoint: (id: string, b: { active?: boolean; events?: string[]; url?: string; name?: string }) => call<{ ok: boolean }>("PATCH", `/automation/endpoints/${id}`, b),

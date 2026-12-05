@@ -33,8 +33,8 @@ const ROLE_ORDER: AppRole[] = ["Operator", "Supervisor", "Manager", "Admin", "Vi
 const TITLE = new Map(NAVIGATION.flatMap((s) => s.items).map((i) => [i.href.slice(1), i.title]));
 const GROUPS = NAVIGATION.map((s) => ({ title: s.title, items: s.items.map((i) => i.href.slice(1)).filter((m): m is ModuleKey => (MODULES as readonly string[]).includes(m)) })).filter((g) => g.items.length > 0);
 
-interface Draft { id?: string; email: string; name: string; role: AppRole; siteIds: string[]; modules: Set<string> }
-const blank = (sites: Site[]): Draft => ({ email: "", name: "", role: "Operator", siteIds: sites.slice(0, 1).map((s) => s.id), modules: new Set(ROLE_MODULES.Operator) });
+interface Draft { id?: string; email: string; name: string; role: AppRole; siteIds: string[]; modules: Set<string>; portal: string }
+const blank = (sites: Site[]): Draft => ({ email: "", name: "", role: "Operator", siteIds: sites.slice(0, 1).map((s) => s.id), modules: new Set(ROLE_MODULES.Operator), portal: "" });
 
 export function UsersView() {
   const { can, user: me } = useAuth();
@@ -60,7 +60,7 @@ export function UsersView() {
 
   const open = (u?: ManagedUser) => {
     setError("");
-    setDraft(u ? { id: u.id, email: u.email, name: u.name, role: u.role as AppRole, siteIds: u.siteIds, modules: effectiveModules(u.role as AppRole, u) } : blank(sites));
+    setDraft(u ? { id: u.id, email: u.email, name: u.name, role: u.role as AppRole, siteIds: u.siteIds, modules: effectiveModules(u.role as AppRole, u), portal: u.portalCustomer ?? "" } : blank(sites));
   };
   const pickRole = (role: AppRole) => setDraft((d) => d && { ...d, role, modules: new Set(ROLE_MODULES[role]) });
   const toggle = (m: string, on: boolean) => setDraft((d) => { if (!d) return d; const next = new Set(d.modules); if (on) next.add(m); else next.delete(m); return { ...d, modules: next }; });
@@ -73,10 +73,10 @@ export function UsersView() {
     const access = accessDiff(draft.role, draft.modules);
     try {
       if (draft.id) {
-        await api.updateUser(draft.id, { name: draft.name.trim(), role: draft.role, siteIds: draft.siteIds, ...access });
+        await api.updateUser(draft.id, { name: draft.name.trim(), role: draft.role, siteIds: draft.siteIds, ...access, portalCustomer: draft.portal.trim() || null });
         toast.success(t("Changes saved"));
       } else {
-        const r = await api.inviteUser({ email: draft.email.trim(), name: draft.name.trim(), role: draft.role, siteIds: draft.siteIds, ...access });
+        const r = await api.inviteUser({ email: draft.email.trim(), name: draft.name.trim(), role: draft.role, siteIds: draft.siteIds, ...access, ...(draft.portal.trim() ? { portalCustomer: draft.portal.trim() } : {}) });
         if (r.mailSent) toast.success(t("Invitation sent to {v0}", { v0: draft.email.trim() }));
         else toast.warning(t("Account created, but the email was not sent ({v0}). Use \"Send invitation again\" later.", { v0: r.mailProblem ?? "unknown reason" }));
       }
@@ -148,6 +148,8 @@ export function UsersView() {
                   <label className="block text-xs">{t("Full name")}<Input required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className="mt-1" /></label>
                   <label className="block text-xs">{t("Work email")}<Input required type="email" disabled={!!draft.id} value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} className="mt-1" /></label>
                 </div>
+
+                <label className="block text-xs">{t("Customer portal login (client name)")}<Input value={draft.portal} onChange={(e) => setDraft({ ...draft, portal: e.target.value, ...(e.target.value.trim() ? { role: "Viewer" as AppRole, modules: new Set(ROLE_MODULES.Viewer) } : {}) })} placeholder={t("Leave empty for a normal team member")} className="mt-1" /><span className="mt-1 block text-muted-foreground">{t("A portal login only sees that client's own stock, orders and invoices, and can place orders for its products.")}</span></label>
 
                 <fieldset className="space-y-1.5">
                   <legend className="text-xs font-medium">{t("Role")}</legend>

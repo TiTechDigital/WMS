@@ -15,6 +15,7 @@ const ProductFields = z.object({
   unitCost: z.number().min(0).max(1e7).default(0), unitPrice: z.number().min(0).max(1e7).default(0),
   minStock: z.number().int().min(0).max(1e7).default(0), maxStock: z.number().int().min(0).max(1e7).default(0),
   status: z.enum(["active", "draft", "discontinued"]).default("active"),
+  owner: z.string().trim().max(200).optional(),
 });
 const Rules = z.object({
   allocation: z.object({ strategy: z.enum(["FEFO", "FIFO"]), allowPartial: z.boolean(), minShelfLifeDays: z.number(), preferPickFace: z.boolean() }),
@@ -31,8 +32,8 @@ export function catalogRoutes(app: FastifyInstance, db: Db) {
     const p = ProductFields.parse(req.body);
     if (p.maxStock < p.minStock) throw new HttpError(422, "invalid_product", "Maximum stock must not be below minimum stock.");
     const r = await db.query(
-      `UPDATE products SET name=$3, barcode=$4, uom=$5, units_per_case=$6, weight_kg=$7, unit_cost=$8, unit_price=$9, min_stock=$10, max_stock=$11, status=$12, updated_at=now()
-        WHERE id=$1 AND tenant_id=$2 RETURNING sku`, [id, u.tenantId, p.name, p.barcode ?? null, p.uom, p.unitsPerCase, p.weightKg, p.unitCost, p.unitPrice, p.minStock, p.maxStock, p.status]);
+      `UPDATE products SET name=$3, barcode=$4, uom=$5, units_per_case=$6, weight_kg=$7, unit_cost=$8, unit_price=$9, min_stock=$10, max_stock=$11, status=$12, owner=COALESCE($13, owner), updated_at=now()
+        WHERE id=$1 AND tenant_id=$2 RETURNING sku`, [id, u.tenantId, p.name, p.barcode ?? null, p.uom, p.unitsPerCase, p.weightKg, p.unitCost, p.unitPrice, p.minStock, p.maxStock, p.status, p.owner ?? null]);
     if (!r.rowCount) throw notFound("Product");
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: "product.updated", entity: r.rows[0].sku });
     return { ok: true };
