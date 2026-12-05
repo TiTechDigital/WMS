@@ -64,7 +64,7 @@ export function OutboundView() {
     const n = active.filter((o) => o.status === "new");
     if (!n.length) return toast.info(t("No new orders to release"));
     confirm({
-      title: t("Release {length} order{v1} to picking?", { length: n.length, v1: n.length === 1 ? "" : "s" }),
+      title: t("Release {length} order{v1:|s} to picking?", { length: n.length, v1: n.length }),
       description: t("Each order is allocated and a pick task is created in the Picking console. {length} urgent.", { length: n.filter((o) => o.priority === "urgent").length }),
       items: n.map((o) => `${o.id} · ${o.customerName}`),
       confirmLabel: t("Release {length} orders", { length: n.length }),
@@ -80,14 +80,14 @@ export function OutboundView() {
   const closeManifest = (carrier: string, list: Row[]) =>
     confirm({
       title: t("Close {carrier} manifest?", { carrier: carrier }),
-      description: t("{length} shipment{v1} will be marked as shipped and handed over to {carrier}. This can't be undone from the WMS.", { length: list.length, v1: list.length === 1 ? "" : "s", carrier: carrier }),
+      description: t("{length} shipment{v1:|s} will be marked as shipped and handed over to {carrier}. This can't be undone from the WMS.", { length: list.length, v1: list.length, carrier: carrier }),
       items: list.map((o) => `${o.id} · ${o.trackingNumber ?? "label pending"}`),
       confirmLabel: t("Ship {length} with {carrier}", { length: list.length, carrier: carrier }),
       onConfirm: () => doCloseManifest(carrier, list),
     });
   const doCloseManifest = (carrier: string, list: Row[]) => {
     list.forEach((o) => actions.setOrderStatus(o.id, "shipped"));
-    toast.success(t("{carrier} manifest closed", { carrier: carrier }), { description: t("{length} shipment{v1} handed over", { length: list.length, v1: list.length === 1 ? "" : "s" }) });
+    toast.success(t("{carrier} manifest closed", { carrier: carrier }), { description: t("{length} shipment{v1:|s} handed over", { length: list.length, v1: list.length }) });
   };
 
   const columns: ColumnDef<Row, unknown>[] = [
@@ -218,7 +218,7 @@ export function OutboundView() {
     <div className="space-y-4">
       <PageHeader
         title={t("Outbound Operations")}
-        description={t("Fulfilment pipeline for {name} · {late} shipment{v2} past promise date", { name: warehouse.name, late: late, v2: late === 1 ? "" : "s" })}
+        description={t("Fulfilment pipeline for {name} · {late} shipment{v2:|s} past promise date", { name: warehouse.name, late: late, v2: late })}
         actions={
           <Button onClick={releaseWave}>
             <Send /> {t("Release wave (")}{active.filter((o) => o.status === "new").length})

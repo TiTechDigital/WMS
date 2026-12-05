@@ -89,7 +89,7 @@ export function InventoryView() {
   const scheduleCount = (items: Row[]) => {
     const locs = new Set(items.map((r) => r.locationCode));
     actions.log({ module: "Inventory", action: "Cycle count scheduled", entity: `${locs.size} locations`, details: [...locs].slice(0, 3).join(", ") + (locs.size > 3 ? "…" : ""), severity: "info" });
-    toast.success(t("Cycle count scheduled"), { description: t("{size} location{v1} added to tonight's count plan", { size: locs.size, v1: locs.size === 1 ? "" : "s" }) });
+    toast.success(t("Cycle count scheduled"), { description: t("{size} location{v1:|s} added to tonight's count plan", { size: locs.size, v1: locs.size }) });
   };
 
   const chips: { key: StockStatus; label: string }[] = [

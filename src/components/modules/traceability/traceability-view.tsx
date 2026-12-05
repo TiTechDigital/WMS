@@ -36,10 +36,10 @@ export function TraceabilityView() {
   const recall = () =>
     t && confirm({
       title: tr("Recall lot {lot}?", { lot: t.lot }),
-      description: tr("{releasable} stock record{v1} ({v2} units) go on quarantine and cannot be allocated. Units already shipped are listed below for customer notices.", { releasable: releasable, v1: releasable === 1 ? "" : "s", v2: formatNumber(t.onHand.filter((r) => r.hold !== "quarantine").reduce((s, r) => s + r.quantity, 0)) }),
+      description: tr("{releasable} stock record{v1:|s} ({v2} units) go on quarantine and cannot be allocated. Units already shipped are listed below for customer notices.", { releasable: releasable, v1: releasable, v2: formatNumber(t.onHand.filter((r) => r.hold !== "quarantine").reduce((s, r) => s + r.quantity, 0)) }),
       confirmLabel: tr("Quarantine lot"),
       tone: "danger",
-      onConfirm: () => { const n = actions.recallLot(t.lot, reason) as number; toast.warning(tr("{lot} recalled", { lot: t.lot }), { description: tr("{n} record{v1} quarantined", { n: n, v1: n === 1 ? "" : "s" }) }); },
+      onConfirm: () => { const n = actions.recallLot(t.lot, reason) as number; toast.warning(tr("{lot} recalled", { lot: t.lot }), { description: tr("{n} record{v1:|s} quarantined", { n: n, v1: n }) }); },
     });
 
   return (

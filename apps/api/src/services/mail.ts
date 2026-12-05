@@ -1,4 +1,5 @@
 import { config } from "../config.js";
+import { translate, type Locale } from "../i18n.js";
 
 export interface Mail { to: string; subject: string; text: string; html?: string }
 export interface MailResult { sent: boolean; reason?: string; id?: string }
@@ -28,18 +29,46 @@ export async function sendMail(m: Mail, log: { warn: (o: unknown, msg?: string) 
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-export function passwordResetMail(opts: { name: string; link: string; minutes: number }): Pick<Mail, "subject" | "text" | "html"> {
+type Copy = Record<Locale, string>;
+const T = (en: string, it: string, sq: string): Copy => ({ en, it, sq });
+const RESET = {
+  subject: T("Reset your Stokka password", "Reimposta la tua password Stokka", "Rivendos fjalëkalimin tënd të Stokka"),
+  hi: T("Hi {name},", "Ciao {name},", "Përshëndetje {name},"),
+  intro: T("Someone asked to reset the password for your Stokka account.", "Qualcuno ha chiesto di reimpostare la password del tuo account Stokka.", "Dikush kërkoi rivendosjen e fjalëkalimit të llogarisë tënde Stokka."),
+  textOpen: T("Open this link to choose a new one (it works once and expires in {minutes} minutes):", "Apri questo link per sceglierne una nuova (funziona una sola volta e scade tra {minutes} minuti):", "Hap këtë lidhje për të zgjedhur një të re (funksionon një herë dhe skadon pas {minutes} minutash):"),
+  htmlOpen: T("Use the button to choose a new one. It works once and expires in {minutes} minutes.", "Usa il pulsante per sceglierne una nuova. Funziona una sola volta e scade tra {minutes} minuti.", "Përdor butonin për të zgjedhur një të re. Funksionon një herë dhe skadon pas {minutes} minutash."),
+  button: T("Choose a new password", "Scegli una nuova password", "Zgjidh një fjalëkalim të ri"),
+  ignore: T("If you did not ask for this, ignore this email: your password stays as it is.", "Se non l'hai chiesto tu, ignora questa email: la tua password resta invariata.", "Nëse nuk e ke kërkuar ti, injoroje këtë email: fjalëkalimi yt mbetet siç është."),
+};
+const INVITE = {
+  subject: T("{by} invited you to Stokka", "{by} ti ha invitato su Stokka", "{by} të ftoi në Stokka"),
+  created: T("{by} created a Stokka account for you at {company} (role: {role}).", "{by} ha creato per te un account Stokka presso {company} (ruolo: {role}).", "{by} krijoi për ty një llogari Stokka te {company} (roli: {role})."),
+  textOpen: T("Open this link to choose your password (it works once and expires in {days} days):", "Apri questo link per scegliere la tua password (funziona una sola volta e scade tra {days} giorni):", "Hap këtë lidhje për të zgjedhur fjalëkalimin (funksionon një herë dhe skadon pas {days} ditësh):"),
+  code: T("To sign in afterwards you will need your company code:", "Per accedere in seguito ti servirà il codice azienda:", "Për të hyrë më pas do të të duhet kodi i kompanisë:"),
+  button: T("Choose your password", "Scegli la tua password", "Zgjidh fjalëkalimin"),
+  note: T("The link works once and expires in {days} days.", "Il link funziona una sola volta e scade tra {days} giorni.", "Lidhja funksionon një herë dhe skadon pas {days} ditësh."),
+};
+const fill = (c: Copy, l: Locale, v: Record<string, string | number> = {}) => c[l].replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
+export const TEST_MAIL = { subject: T("Stokka test email", "Email di prova Stokka", "Email provë Stokka"), text: T("Email is working. You can ignore this message.", "L'email funziona. Puoi ignorare questo messaggio.", "Email-i funksionon. Mund ta injorosh këtë mesazh.") };
+export const mailText = (c: Copy, l: Locale) => c[l];
+
+export function passwordResetMail(opts: { name: string; link: string; minutes: number; locale?: Locale }): Pick<Mail, "subject" | "text" | "html"> {
+  const l = opts.locale ?? "en";
+  const v = { name: opts.name, minutes: opts.minutes };
   return {
-    subject: "Reset your Stokka password",
-    text: `Hi ${opts.name},\n\nSomeone asked to reset the password for your Stokka account. Open this link to choose a new one (it works once and expires in ${opts.minutes} minutes):\n\n${opts.link}\n\nIf you did not ask for this, ignore this email: your password stays as it is.\n`,
-    html: `<p>Hi ${esc(opts.name)},</p><p>Someone asked to reset the password for your Stokka account. Use the button to choose a new one. It works once and expires in ${opts.minutes} minutes.</p><p><a href="${esc(opts.link)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">Choose a new password</a></p><p style="color:#666;font-size:13px">If you did not ask for this, ignore this email: your password stays as it is.</p>`,
+    subject: fill(RESET.subject, l),
+    text: `${fill(RESET.hi, l, v)}\n\n${fill(RESET.intro, l)} ${fill(RESET.textOpen, l, v)}\n\n${opts.link}\n\n${fill(RESET.ignore, l)}\n`,
+    html: `<p>${esc(fill(RESET.hi, l, v))}</p><p>${fill(RESET.intro, l)} ${fill(RESET.htmlOpen, l, v)}</p><p><a href="${esc(opts.link)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">${fill(RESET.button, l)}</a></p><p style="color:#666;font-size:13px">${fill(RESET.ignore, l)}</p>`,
   };
 }
 
-export function inviteMail(opts: { name: string; invitedBy: string; company: string; companyCode: string; role: string; link: string; days: number }): Pick<Mail, "subject" | "text" | "html"> {
+export function inviteMail(opts: { name: string; invitedBy: string; company: string; companyCode: string; role: string; link: string; days: number; locale?: Locale }): Pick<Mail, "subject" | "text" | "html"> {
+  const l = opts.locale ?? "en";
+  const role = translate(opts.role, l);
+  const v = { by: opts.invitedBy, company: opts.company, role, days: opts.days, name: opts.name };
   return {
-    subject: `${opts.invitedBy} invited you to Stokka`,
-    text: `Hi ${opts.name},\n\n${opts.invitedBy} created a Stokka account for you at ${opts.company} (role: ${opts.role}).\n\nOpen this link to choose your password (it works once and expires in ${opts.days} days):\n\n${opts.link}\n\nTo sign in afterwards you will need your company code: ${opts.companyCode}\n`,
-    html: `<p>Hi ${esc(opts.name)},</p><p>${esc(opts.invitedBy)} created a Stokka account for you at <b>${esc(opts.company)}</b> (role: ${esc(opts.role)}).</p><p><a href="${esc(opts.link)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">Choose your password</a></p><p style="color:#666;font-size:13px">The link works once and expires in ${opts.days} days. To sign in afterwards you will need your company code: <b>${esc(opts.companyCode)}</b></p>`,
+    subject: fill(INVITE.subject, l, v),
+    text: `${fill(RESET.hi, l, v)}\n\n${fill(INVITE.created, l, v)}\n\n${fill(INVITE.textOpen, l, v)}\n\n${opts.link}\n\n${fill(INVITE.code, l)} ${opts.companyCode}\n`,
+    html: `<p>${esc(fill(RESET.hi, l, v))}</p><p>${esc(fill(INVITE.created, l, { ...v, by: "\u0001", company: "\u0002" })).replace("\u0001", esc(opts.invitedBy)).replace("\u0002", `<b>${esc(opts.company)}</b>`)}</p><p><a href="${esc(opts.link)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">${fill(INVITE.button, l)}</a></p><p style="color:#666;font-size:13px">${fill(INVITE.note, l, v)} ${fill(INVITE.code, l)} <b>${esc(opts.companyCode)}</b></p>`,
   };
 }

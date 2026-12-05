@@ -53,7 +53,7 @@ export function ExceptionsStrip() {
           {t("Needs attention")}
         </h2>
         <span className="text-xs text-muted-foreground">
-          {total === 0 ? t("All clear for this shift") : t("{total} open exception{v1}", { total: total, v1: total === 1 ? "" : "s" })}
+          {total === 0 ? t("All clear for this shift") : t("{total} open exception{v1:|s}", { total: total, v1: total })}
         </span>
       </div>
       <ul className="grid grid-cols-2 gap-px bg-border sm:grid-cols-3 xl:grid-cols-6">

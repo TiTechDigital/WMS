@@ -2,6 +2,7 @@
  * Typed client for the Stokka API (apps/api). Requests go to the same origin under /api (Next.js proxies them),
  * so the session cookie is first-party and never readable by scripts.
  */
+import { getLocale } from "@/lib/i18n";
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
@@ -32,7 +33,7 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await f(`${baseUrl}${path}`, {
       method, credentials: "include",
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
+      headers: body === undefined ? { "x-locale": getLocale() } : { "content-type": "application/json", "x-locale": getLocale() },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
@@ -74,7 +75,7 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     aiCancel: (id: string) => call<{ ok: boolean }>("POST", `/ai/actions/${id}/cancel`),
     /** Sends a question and reports each server-sent event as it arrives. Resolves when the stream ends. */
     aiChat: async (body: AiChatBody, onEvent: (e: AiEvent) => void, signal?: AbortSignal): Promise<void> => {
-      const res = await f(`${baseUrl}/ai/chat`, { method: "POST", credentials: "include", signal, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const res = await f(`${baseUrl}/ai/chat`, { method: "POST", credentials: "include", signal, headers: { "content-type": "application/json", "x-locale": getLocale() }, body: JSON.stringify(body) });
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => ({} as { error?: string; message?: string }));
         throw new ApiError(res.status, data.error ?? "error", data.message ?? res.statusText);

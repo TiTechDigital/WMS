@@ -47,7 +47,7 @@ export function PlanningView() {
       onConfirm: () => {
         let held = 0;
         w.orderIds.forEach((id) => { if (actions.advanceOrder(id) === "on_hold") held++; });
-        toast.success(tr("{label} released", { label: w.label }), { description: tr("{v0} allocated{v1}", { v0: w.orderIds.length - held, v1: held ? `, ${held} held for stock` : "" }) });
+        toast.success(tr("{label} released", { label: w.label }), { description: (held ? tr("{n} allocated, {held} held for stock", { n: w.orderIds.length - held, held }) : tr("{n} allocated", { n: w.orderIds.length })) });
       },
     });
 

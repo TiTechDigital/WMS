@@ -81,7 +81,7 @@ export function ItemEditor({ item, saved, busy, onChange, onDelete, onDuplicate,
           <Button variant="outline" size="sm" className="w-full" onClick={() => prop({ bays: Math.max(1, Math.round(Math.max(item.w, item.h) / info.bayW)) })}>{tr("Fit bays to length (")}{info.bayW} {tr("m each)")}</Button>
           {onRepeat && <Button variant="outline" size="sm" className="w-full" onClick={onRepeat}>{tr("Repeat as rows…")}</Button>}
           <div className="rounded-md border bg-subtle p-2.5 text-xs text-muted-foreground">
-            <p>{bays} {tr("bays ×")} {levels} {tr("level")}{levels === 1 ? "" : "s"} = <span className="font-semibold text-foreground">{bays * levels}</span> {tr("locations, named")} <span className="font-mono">{String(item.props.prefix)}-01-01</span> {tr("to")} <span className="font-mono">{String(item.props.prefix)}-{String(bays).padStart(2, "0")}-{String(levels).padStart(2, "0")}</span>.</p>
+            <p>{tr("{bays} bays × {levels} level{levels:|s} = {total} locations, named {first} to {last}.", { bays, levels, total: bays * levels, first: `${String(item.props.prefix)}-01-01`, last: `${String(item.props.prefix)}-${String(bays).padStart(2, "0")}-${String(levels).padStart(2, "0")}` })}</p>
             <Button size="sm" className="mt-2 w-full" disabled={!saved || busy} onClick={onGenerate}><Layers /> {tr("Create the locations")}</Button>
             {!saved && <p className="mt-1.5">{tr("Save the plan first, then create the locations.")}</p>}
             {saved && <p className="mt-1.5">{tr("Only missing locations are created; existing ones are left alone. Save any changes to this rack first.")}</p>}
@@ -134,7 +134,7 @@ export function PlanSettingsEditor({ settings, onChange, problems, unplacedCount
       )}
       {unplacedCount > 0 && (
         <div className="rounded-md border bg-subtle p-2.5 text-xs text-muted-foreground">
-          <p><span className="font-semibold text-foreground">{formatNumber(unplacedCount)}</span> {tr("location")}{unplacedCount === 1 ? tr(" is") : tr("s are")} {tr("not on the plan yet.")}</p>
+          <p>{tr("{n} location{n: is|s are} not on the plan yet.", { n: formatNumber(unplacedCount) })}</p>
           <p className="mt-1 font-mono">{unplaced.slice(0, 6).join(", ")}{unplacedCount > 6 ? "…" : ""}</p>
           <p className="mt-1">{tr("Draw a rack whose code matches their names (for example a rack coded A01 adopts A01-01-01) and press “Create the locations”: existing ones are placed, not duplicated.")}</p>
         </div>

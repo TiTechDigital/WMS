@@ -150,8 +150,8 @@ export function OrdersView() {
                 const skipped = sel.length - ok.length;
                 if (!ok.length) return toast.info(t("None of the selected orders can be advanced"), { description: t("They are closed or on hold.") });
                 confirm({
-                  title: t("Advance {length} order{v1} to the next stage?", { length: ok.length, v1: ok.length === 1 ? "" : "s" }),
-                  description: t("Each order moves one step through fulfillment (e.g. New → Allocated).{v0}", { v0: skipped ? ` ${skipped} selected order${skipped === 1 ? " is" : "s are"} closed or on hold and will be skipped.` : "" }),
+                  title: t("Advance {length} order{v1:|s} to the next stage?", { length: ok.length, v1: ok.length }),
+                  description: t("Each order moves one step through fulfillment (e.g. New → Allocated).") + (skipped ? " " + t("{skipped} selected order{skipped: is|s are} closed or on hold and will be skipped.", { skipped }) : ""),
                   items: ok.map((o) => `${o.id} · ${ORDER_STATUS[o.status].label} → next`),
                   confirmLabel: t("Advance {length}", { length: ok.length }),
                   onConfirm: () => {
@@ -171,7 +171,7 @@ export function OrdersView() {
                 const ok = sel.filter((o) => OPEN_STATUSES.includes(o.status) && o.status !== "on_hold");
                 if (!ok.length) return toast.info(t("None of the selected orders can be put on hold"));
                 confirm({
-                  title: t("Put {length} order{v1} on hold?", { length: ok.length, v1: ok.length === 1 ? "" : "s" }),
+                  title: t("Put {length} order{v1:|s} on hold?", { length: ok.length, v1: ok.length }),
                   description: t("Held orders stop at their current stage and won't be released to picking until the hold is removed."),
                   items: ok.map((o) => `${o.id} · ${o.customerName}`),
                   confirmLabel: t("Hold {length}", { length: ok.length }),

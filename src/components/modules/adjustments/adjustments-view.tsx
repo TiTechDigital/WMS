@@ -47,7 +47,7 @@ export function AdjustmentsView() {
 
   const review = (ids: string[], d: "approved" | "rejected") => {
     const done = ids.filter((id) => actions.reviewAdjustment(id, d) === null).length;
-    if (done > 0) toast.success(t("{done} adjustment{v1} {v2}", { done: done, v1: done === 1 ? "" : "s", v2: d === "approved" ? "approved & posted" : "rejected" }));
+    if (done > 0) toast.success(t("{done} adjustment{v1:|s} {v2}", { done: done, v1: done, v2: d === "approved" ? "approved & posted" : "rejected" }));
   };
 
   const columns: ColumnDef<Row, unknown>[] = [
@@ -156,7 +156,7 @@ export function AdjustmentsView() {
                   const list = sel.filter((s) => s.status === "pending");
                   const value = list.reduce((a, r) => a + r.valueImpact, 0);
                   confirm({
-                    title: t("Post {length} adjustment{v1} to inventory?", { length: ids.length, v1: ids.length === 1 ? "" : "s" }),
+                    title: t("Post {length} adjustment{v1:|s} to inventory?", { length: ids.length, v1: ids.length }),
                     description: t("Stock on hand changes immediately. Net value impact {v0}.", { v0: formatCurrency(value, true) }),
                     items: list.map((r) => `${r.id} · ${r.sku} ${r.delta > 0 ? "+" : ""}${r.delta} at ${r.locationCode}`),
                     confirmLabel: t("Approve & post {length}", { length: ids.length }),
@@ -175,7 +175,7 @@ export function AdjustmentsView() {
                 disabled={!ids.length || !canApprove}
                 onClick={() =>
                   confirm({
-                    title: t("Reject {length} adjustment{v1}?", { length: ids.length, v1: ids.length === 1 ? "" : "s" }),
+                    title: t("Reject {length} adjustment{v1:|s}?", { length: ids.length, v1: ids.length }),
                     description: t("Stock stays unchanged. The requesters see the rejection in the activity log."),
                     confirmLabel: t("Reject {length}", { length: ids.length }),
                     tone: "danger",

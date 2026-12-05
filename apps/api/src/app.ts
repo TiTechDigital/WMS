@@ -6,6 +6,7 @@ import type { Db } from "./db.js";
 import { config } from "./config.js";
 import { createHub } from "./realtime.js";
 import { createLimiter } from "./rate-limit.js";
+import { localeOf, translate } from "./i18n.js";
 import { HttpError } from "./errors.js";
 import { authPlugin } from "./plugins/auth.js";
 import { authRoutes } from "./routes/auth.js";
@@ -83,13 +84,14 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     }
   });
 
-  app.setErrorHandler((err, _req, reply) => {
-    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.code, message: err.message });
-    if (err instanceof ZodError) return reply.code(400).send({ error: "invalid_request", message: "The request is not valid.", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
+  app.setErrorHandler((err, req, reply) => {
+    const loc = localeOf(req);
+    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.code, message: translate(err.message, loc) });
+    if (err instanceof ZodError) return reply.code(400).send({ error: "invalid_request", message: translate("The request is not valid.", loc), issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
     const fe = err as { statusCode?: number; code?: string };
-    if (fe.statusCode && fe.statusCode < 500) return reply.code(fe.statusCode).send({ error: fe.code ?? "bad_request", message: (err as Error).message });
+    if (fe.statusCode && fe.statusCode < 500) return reply.code(fe.statusCode).send({ error: fe.code ?? "bad_request", message: translate((err as Error).message, loc) });
     app.log.error(err);
-    return reply.code(500).send({ error: "internal_error", message: "Something went wrong." });
+    return reply.code(500).send({ error: "internal_error", message: translate("Something went wrong.", loc) });
   });
 
   // Answers without touching the database, so an uptime monitor can keep a sleeping host awake without also waking (and billing) the database.

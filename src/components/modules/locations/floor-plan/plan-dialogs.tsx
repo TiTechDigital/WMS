@@ -49,7 +49,7 @@ export function RepeatDialog({ open, onOpenChange, source, items, bounds, onAppl
             <span>{tr("Back to back")}<span className="block text-2xs text-muted-foreground">{tr("Rows come in pairs that touch, with the aisle between pairs. This is how most warehouses are laid out and saves floor space.")}</span></span>
           </label>
           <div className="rounded-md border bg-subtle p-2.5 text-xs" data-testid="repeat-preview">
-            <p><span className="font-semibold">{result.created.length.toLocaleString("en-US")}</span> {tr("new rack")}{result.created.length === 1 ? "" : "s"}{tr(", about")} <span className="font-semibold">{slots.toLocaleString("en-US")}</span> {tr("more locations once you create them.")}</p>
+            <p>{tr("{n} new rack{n:|s}, about {slots} more locations once you create them.", { n: result.created.length, slots: slots.toLocaleString("en-US") })}</p>
             {result.skipped > 0 && <p className="mt-1 text-warning-text">{result.skipped} {tr("would fall outside the plan and are left out. Make the plan bigger, or use fewer rows.")}</p>}
           </div>
         </DialogBody>
@@ -140,7 +140,7 @@ export function MultiEditor({ items, saved, busy, onAlign, onDistribute, onDupli
       {onRepeat && <Button variant="outline" size="sm" className="w-full" onClick={onRepeat}><Rows3 /> {tr("Repeat as rows…")}</Button>}
       {racks.length > 0 && (
         <div className="rounded-md border bg-subtle p-2.5 text-xs text-muted-foreground">
-          <p><span className="font-semibold text-foreground">{racks.length.toLocaleString("en-US")}</span> {tr("rack")}{racks.length === 1 ? "" : "s"} {tr("selected,")} <span className="font-semibold text-foreground">{slots.toLocaleString("en-US")}</span> {tr("locations.")}</p>
+          <p>{tr("{n} rack{n:|s} selected, {slots} locations.", { n: racks.length, slots: slots.toLocaleString("en-US") })}</p>
           <Button size="sm" className="mt-2 w-full" disabled={!saved || busy} onClick={onGenerate}><Layers /> {tr("Create locations for all")}</Button>
           <p className="mt-1.5">{saved ? tr("Only missing locations are created.") : tr("Save the plan first, then create the locations.")}</p>
         </div>

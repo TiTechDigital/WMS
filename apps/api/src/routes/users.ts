@@ -7,6 +7,7 @@ import { audit } from "../audit.js";
 import { hashPassword } from "../auth/password.js";
 import { requirePermission } from "../plugins/auth.js";
 import { conflict, HttpError, notFound } from "../errors.js";
+import { localeOf, translate } from "../i18n.js";
 import { inviteMail, passwordResetMail, sendMail } from "../services/mail.js";
 import { MODULES, isModule } from "@/lib/domain/modules";
 import { ROLES } from "@/lib/domain/permissions";
@@ -67,8 +68,8 @@ export function userRoutes(app: FastifyInstance, db: Db) {
       if ((e as { code?: string }).code === "23505") throw conflict("email_taken", "Someone with this email already has an account.");
       throw e;
     }
-    const mail = await sendMail({ to: b.email, ...inviteMail({ name: b.name, invitedBy: u.name, company: company.name, companyCode: company.slug, role: b.role, link, days: config.inviteTtlHours / 24 }) }, req.log);
-    return reply.code(201).send({ id, mailSent: mail.sent, ...(mail.sent ? {} : { mailProblem: mail.reason }) });
+    const mail = await sendMail({ to: b.email, ...inviteMail({ name: b.name, invitedBy: u.name, company: company.name, companyCode: company.slug, role: b.role, link, days: config.inviteTtlHours / 24, locale: localeOf(req) }) }, req.log);
+    return reply.code(201).send({ id, mailSent: mail.sent, ...(mail.sent ? {} : { mailProblem: translate(mail.reason ?? "", localeOf(req)) }) });
   });
 
   app.patch("/users/:id", async (req) => {
@@ -114,7 +115,7 @@ export function userRoutes(app: FastifyInstance, db: Db) {
     await withTx(db, async (tx) => { link = await issueLink(tx, id, t.password_set ? config.resetTtlMinutes / 60 : config.inviteTtlHours); });
     const mail = await sendMail({
       to: t.email,
-      ...(t.password_set ? passwordResetMail({ name: t.name, link, minutes: config.resetTtlMinutes }) : inviteMail({ name: t.name, invitedBy: u.name, company: company.name, companyCode: company.slug, role: t.role, link, days: config.inviteTtlHours / 24 })),
+      ...(t.password_set ? passwordResetMail({ name: t.name, link, minutes: config.resetTtlMinutes, locale: localeOf(req) }) : inviteMail({ name: t.name, invitedBy: u.name, company: company.name, companyCode: company.slug, role: t.role, link, days: config.inviteTtlHours / 24, locale: localeOf(req) })),
     }, req.log);
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: t.password_set ? "user.reset_sent" : "user.invite_resent", entity: t.email });
     if (!mail.sent) throw new HttpError(502, "mail_failed", `The email could not be sent: ${mail.reason ?? "unknown reason"}`);

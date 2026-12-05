@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { localeOf, translate } from "../i18n.js";
 import { z } from "zod";
 import type { Db } from "../db.js";
 import { config } from "../config.js";
@@ -180,7 +181,7 @@ export function aiRoutes(app: FastifyInstance, db: Db, o: AiOptions) {
     res.on("close", () => ac.abort());
     send("meta", { conversationId, model: settings.model });
     try {
-      const out = await runChat({ db, provider: o.provider, model: settings.model, user: u, sites, activeSite: active, conversationId, history, message: body.message, screen: screenMod && mods.has(screenMod) ? screenMod : null, viewing, emit: send, signal: ac.signal, sleep: o.sleep, now, log: (e) => req.log.error(e) });
+      const out = await runChat({ db, provider: o.provider, model: settings.model, user: u, sites, activeSite: active, conversationId, history, message: body.message, locale: localeOf(req), screen: screenMod && mods.has(screenMod) ? screenMod : null, viewing, emit: send, signal: ac.signal, sleep: o.sleep, now, log: (e) => req.log.error(e) });
       const price = config.aiPrices[settings.model];
       const cost = price ? (out.usage.input * price[0] + out.usage.output * price[1]) / 1_000_000 : null;
       await db.query("INSERT INTO ai_usage(tenant_id, user_id, model, input_tokens, output_tokens, cost_usd) VALUES ($1,$2,$3,$4,$5,$6)", [u.tenantId, u.id, settings.model, out.usage.input, out.usage.output, cost]);
@@ -188,14 +189,14 @@ export function aiRoutes(app: FastifyInstance, db: Db, o: AiOptions) {
         await db.query("INSERT INTO ai_messages(conversation_id, tenant_id, role, content, tools, sources) VALUES ($1,$2,'assistant',$3,$4,$5)", [conversationId, u.tenantId, out.text, JSON.stringify(out.tools), JSON.stringify(out.sources)]);
         await db.query("UPDATE ai_conversations SET updated_at = now() WHERE id = $1", [conversationId]);
       }
-      if (!out.complete) send("error", { code: "too_many_steps", message: "That needed too many steps. Try a narrower question." });
+      if (!out.complete) send("error", { code: "too_many_steps", message: translate("That needed too many steps. Try a narrower question.", localeOf(req)) });
       send("sources", { sources: out.sources, toolsUsed: out.tools.length });
       send("done", { usage: { input: out.usage.input, output: out.usage.output }, complete: out.complete });
     } catch (e) {
       if (!ac.signal.aborted) {
         const pe = e as { status?: number; message?: string; name?: string };
         req.log.error({ err: e instanceof Error ? e.name : "error", status: pe.status }, "ai chat failed");
-        send("error", { code: pe.name === "ProviderError" || pe.status !== undefined ? "provider_unavailable" : "failed", message: pe.name === "ProviderError" ? pe.message : "Stokka AI could not answer right now." });
+        send("error", { code: pe.name === "ProviderError" || pe.status !== undefined ? "provider_unavailable" : "failed", message: pe.name === "ProviderError" ? pe.message : translate("Stokka AI could not answer right now.", localeOf(req)) });
       }
     } finally {
       res.end();

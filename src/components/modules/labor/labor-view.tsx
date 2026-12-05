@@ -26,7 +26,7 @@ export function LaborView() {
 
   const assign = () =>
     confirm({
-      title: t("Assign {length} open task{v1}?", { length: plan.length, v1: plan.length === 1 ? "" : "s" }),
+      title: t("Assign {length} open task{v1:|s}?", { length: plan.length, v1: plan.length }),
       description: t("Tasks go to on-shift pickers: same zone first, then the lightest load."),
       items: plan.map((p) => `${p.taskId} → ${employees.find((e) => e.id === p.employeeId)?.name} (${p.reason})`),
       confirmLabel: t("Assign {length}", { length: plan.length }),

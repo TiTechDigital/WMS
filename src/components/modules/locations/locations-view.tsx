@@ -151,7 +151,7 @@ export function LocationsView() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                   <MapLegend />
-                  {highlight && <span className="text-2xs font-medium text-foreground">{highlight.size} {tr("matching location")}{highlight.size === 1 ? "" : "s"}</span>}
+                  {highlight && <span className="text-2xs font-medium text-foreground">{tr("{size} matching location{size:|s}", { size: highlight.size })}</span>}
                 </div>
               </CardContent>
             </Card>
@@ -220,8 +220,8 @@ export function LocationsView() {
                   onClick={() => {
                     const withStock = sel.filter((l) => l.occupied > 0).length;
                     confirm({
-                      title: t("Block {length} location{v1}?", { length: sel.length, v1: sel.length === 1 ? "" : "s" }),
-                      description: t("Blocked locations are excluded from putaway, picking and replenishment.{v0}", { v0: withStock ? ` ${withStock} still hold stock, which becomes unavailable for orders.` : "" }),
+                      title: t("Block {length} location{v1:|s}?", { length: sel.length, v1: sel.length }),
+                      description: t("Blocked locations are excluded from putaway, picking and replenishment.") + (withStock ? " " + t("{n} still hold stock, which becomes unavailable for orders.", { n: withStock }) : ""),
                       items: sel.map((l) => l.code),
                       confirmLabel: t("Block {length}", { length: sel.length }),
                       tone: "danger",

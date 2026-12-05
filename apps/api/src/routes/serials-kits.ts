@@ -40,7 +40,7 @@ export function serialKitRoutes(app: FastifyInstance, db: Db) {
       const onHand = stock.reduce((t, r) => t + r.total, 0);
       const used = (await tx.query("SELECT count(*)::int AS n FROM serial_units WHERE tenant_id = $1 AND site_id = $2 AND product_id = $3 AND status = 'in_stock'", [u.tenantId, siteId, b.productId])).rows[0].n;
       const room = Math.max(0, onHand - used);
-      if (parsed.serials.length > room) throw new HttpError(422, "over_capacity", `Only ${room} more serial${room === 1 ? "" : "s"} can be registered: ${onHand} units on hand.`);
+      if (parsed.serials.length > room) throw new HttpError(422, "over_capacity", room === 1 ? `Only 1 more serial can be registered: ${onHand} units on hand.` : `Only ${room} more serials can be registered: ${onHand} units on hand.`);
       const dup = (await tx.query("SELECT serial FROM serial_units WHERE tenant_id = $1 AND serial = ANY($2::text[])", [u.tenantId, parsed.serials])).rows.map((r) => r.serial as string);
       if (dup.length) throw conflict("duplicate_serial", `${dup.slice(0, 3).join(", ")}${dup.length > 3 ? "…" : ""}: already registered.`);
       for (const s of parsed.serials) {

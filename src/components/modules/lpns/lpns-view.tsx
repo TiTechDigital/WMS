@@ -230,7 +230,7 @@ function StatusTable() {
         exportName={`stock-status-${warehouse.id}`}
         exportRow={(r) => ({ sku: r.sku, location: r.locationCode, lot: r.lot, on_hand: r.total, expires: r.expiresAt ?? "", days_left: r.days ?? "", status: r.holdStatus })}
         toolbar={
-          <Button size="sm" variant="secondary" disabled={!allowed || expiredToHold === 0} onClick={() => confirm({ title: t("Quarantine {expiredToHold} expired record{v1}?", { expiredToHold: expiredToHold, v1: expiredToHold === 1 ? "" : "s" }), description: t("Expired stock is put on hold so it can never be allocated or picked. It stays on hand until written off."), confirmLabel: t("Quarantine expired"), tone: "danger", onConfirm: () => { const n = actions.quarantineExpired(); toast.success(t("{n} records quarantined", { n: n })); } })}>
+          <Button size="sm" variant="secondary" disabled={!allowed || expiredToHold === 0} onClick={() => confirm({ title: t("Quarantine {expiredToHold} expired record{v1:|s}?", { expiredToHold: expiredToHold, v1: expiredToHold }), description: t("Expired stock is put on hold so it can never be allocated or picked. It stays on hand until written off."), confirmLabel: t("Quarantine expired"), tone: "danger", onConfirm: () => { const n = actions.quarantineExpired(); toast.success(t("{n} records quarantined", { n: n })); } })}>
             {t("Quarantine expired (")}{expiredToHold})
           </Button>
         }

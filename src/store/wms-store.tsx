@@ -8,6 +8,7 @@
  * swapping this provider for API-backed hooks (React Query / server actions) later is a
  * contained change. See `src/services/README.md`.
  */
+import { t as tr } from "@/lib/i18n";
 import * as React from "react";
 import { getSeed } from "@/data";
 import { REFERENCE_NOW, WAREHOUSES, type WarehouseId } from "@/lib/constants";
@@ -145,7 +146,7 @@ function withPermissions<A extends Record<string, (...args: never[]) => unknown>
     const perm = ACTION_PERMISSION[name];
     if (API_MODE && perm && !CONNECTED_ACTIONS.has(name)) {
       out[name] = () => {
-        toast.error("Not connected to the server yet", { description: `${name.replace(/([A-Z])/g, " $1").toLowerCase()} still runs on demo data only, so it is disabled while connected to the backend.` });
+        toast.error(tr("Not connected to the server yet"), { description: tr("{v0} still runs on demo data only, so it is disabled while connected to the backend.", { v0: name.replace(/([A-Z])/g, " $1").toLowerCase() }) });
         return undefined;
       };
       continue;
@@ -153,7 +154,7 @@ function withPermissions<A extends Record<string, (...args: never[]) => unknown>
     out[name] = perm
       ? (...args: never[]) => {
           if (!can(CURRENT_USER.role, perm)) {
-            toast.error("Not permitted", { description: `${name.replace(/([A-Z])/g, " $1").toLowerCase()} needs the ${requiredRole(perm)} role or higher.` });
+            toast.error(tr("Not permitted"), { description: tr("{v0} needs the {v1} role or higher.", { v0: name.replace(/([A-Z])/g, " $1").toLowerCase(), v1: requiredRole(perm) }) });
             return undefined;
           }
           return (fn as (...a: never[]) => unknown)(...args);
@@ -293,7 +294,7 @@ function useStoreValue() {
 
   const upsertSupplier = React.useCallback(
     (s: Supplier) => {
-      if (API_MODE) { void runServer("Supplier saved", () => api.saveMaster("supplier", s.id, s)); return; }
+      if (API_MODE) { void runServer(tr("Supplier saved"), () => api.saveMaster("supplier", s.id, s)); return; }
       setSuppliers((prev) => (prev.some((x) => x.id === s.id) ? prev.map((x) => (x.id === s.id ? s : x)) : [s, ...prev]));
       log({ module: "System", action: "Supplier saved", entity: s.code, details: s.name, severity: "info" });
     },
@@ -301,7 +302,7 @@ function useStoreValue() {
   );
   const upsertCustomer = React.useCallback(
     (c: Customer) => {
-      if (API_MODE) { void runServer("Customer saved", () => api.saveMaster("customer", c.id, c)); return; }
+      if (API_MODE) { void runServer(tr("Customer saved"), () => api.saveMaster("customer", c.id, c)); return; }
       setCustomers((prev) => (prev.some((x) => x.id === c.id) ? prev.map((x) => (x.id === c.id ? c : x)) : [c, ...prev]));
       log({ module: "System", action: "Customer saved", entity: c.code, details: c.name, severity: "info" });
     },
@@ -314,12 +315,12 @@ function useStoreValue() {
       if (API_MODE) {
         const loc = locations.find((l) => l.id === id);
         const sid = loc && apiSession.siteIds.get(loc.warehouseId);
-        if (sid) void runServer(`Location set to ${status}`, () => api.locationStatus(sid, id, status));
+        if (sid) void runServer(tr("Location set to {status}", { status }), () => api.locationStatus(sid, id, status));
         return;
       }
       setLocations((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
       const loc = locations.find((l) => l.id === id);
-      log({ module: "Locations", action: `Location ${status === "active" ? "activated" : status}`, entity: loc?.code ?? id, details: `Status set to ${status}`, severity: status === "active" ? "info" : "warning" });
+      log({ module: "Locations", action: `Location ${status === "active" ? "activated" : status}`, entity: loc?.code ?? id, details: tr("Status set to {status}", { status }), severity: status === "active" ? "info" : "warning" });
     },
     [locations, log]
   );
@@ -341,8 +342,8 @@ function useStoreValue() {
           const loc = places.find((x) => x.id === there?.locationId) ?? places.find((x) => x.type === "staging" || x.type === "dock") ?? places[0];
           return { lineId: apiSession.inboundLineIds.get(`${id}|${l.sku}`), locationId: loc?.id, quantity: good - (apiSession.inboundReceived.get(`${id}|${l.sku}`) ?? 0), lot: l.lot ?? there?.lot ?? "" };
         }).filter((l) => l.quantity > 0);
-        if (!sid || !iid || !lines.length || lines.some((l) => !l.lineId || !l.locationId)) { toast.error("Nothing new to receive", { description: "Enter received quantities that are higher than what is already booked in." }); return; }
-        void runServer(`${id} received`, () => api.receive(sid, iid, lines as { lineId: string; locationId: string; quantity: number; lot: string }[]));
+        if (!sid || !iid || !lines.length || lines.some((l) => !l.lineId || !l.locationId)) { toast.error(tr("Nothing new to receive"), { description: tr("Enter received quantities that are higher than what is already booked in.") }); return; }
+        void runServer(tr("{id} received", { id }), () => api.receive(sid, iid, lines as { lineId: string; locationId: string; quantity: number; lot: string }[]));
         return;
       }
       const patch: Partial<InboundShipment> = { status: nextStatus };
@@ -391,7 +392,7 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(s.warehouseId);
         if (!sid) return;
-        void runServer(`ASN ${s.id} created`, () => api.createInbound(sid, { number: s.id, poNumber: s.poNumber, supplier: s.supplierName, expectedAt: s.expectedAt, lines: s.lines.map((l) => ({ productId: l.productId, quantity: l.expected })) }));
+        void runServer(tr("ASN {v0} created", { v0: s.id }), () => api.createInbound(sid, { number: s.id, poNumber: s.poNumber, supplier: s.supplierName, expectedAt: s.expectedAt, lines: s.lines.map((l) => ({ productId: l.productId, quantity: l.expected })) }));
         return;
       }
       setInbound((prev) => [...prev, s].sort((a, b) => a.expectedAt.localeCompare(b.expectedAt)));
@@ -407,8 +408,8 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = current && apiSession.siteIds.get(current.warehouseId), oid = apiSession.orderIds.get(id);
         if (!sid || !oid) return;
-        if (status !== "cancelled") { toast.info("Use the next-step button", { description: "The server moves orders one step at a time: allocate, pick, ship." }); return; }
-        void runServer(`${id} cancelled`, () => api.orderAction(sid, oid, "cancel"));
+        if (status !== "cancelled") { toast.info(tr("Use the next-step button"), { description: tr("The server moves orders one step at a time: allocate, pick, ship.") }); return; }
+        void runServer(tr("{id} cancelled", { id }), () => api.orderAction(sid, oid, "cancel"));
         return;
       }
       if (current?.reservations?.length) {
@@ -433,7 +434,7 @@ function useStoreValue() {
       if (status === "picking") setPickTasks((prev) => prev.map((t) => (t.orderId === id && t.status === "queued" ? { ...t, status: "in_progress", startedAt: nowIso() } : t)));
       if (["packing", "ready_to_ship", "shipped"].includes(status))
         setPickTasks((prev) => prev.map((t) => (t.orderId === id ? { ...t, status: "completed", lines: t.lines.map((l) => ({ ...l, picked: l.quantity })) } : t)));
-      log({ module: "Outbound", action: `Order ${status.replace(/_/g, " ")}`, entity: id, details: `Status changed to ${status.replace(/_/g, " ")}`, severity: status === "shipped" ? "success" : status === "cancelled" ? "warning" : "info" });
+      log({ module: "Outbound", action: `Order ${status.replace(/_/g, " ")}`, entity: id, details: tr("Status changed to {v0}", { v0: status.replace(/_/g, " ") }), severity: status === "shipped" ? "success" : status === "cancelled" ? "warning" : "info" });
     },
     [log, orders]
   );
@@ -500,12 +501,12 @@ function useStoreValue() {
       if (API_MODE) {
         const o = orders.find((x) => x.id === id);
         const sid = o && apiSession.siteIds.get(o.warehouseId), oid = apiSession.orderIds.get(id);
-        if (sid && oid) void runServer(`Priority set to ${priority}`, () => api.setOrderPriority(sid, oid, priority));
+        if (sid && oid) void runServer(tr("Priority set to {priority}", { priority }), () => api.setOrderPriority(sid, oid, priority));
         return;
       }
       setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, priority } : o)));
       setPickTasks((prev) => prev.map((t) => (t.orderId === id ? { ...t, priority } : t)));
-      log({ module: "Outbound", action: "Priority changed", entity: id, details: `Priority set to ${priority}`, severity: "info" });
+      log({ module: "Outbound", action: "Priority changed", entity: id, details: tr("Priority set to {priority}", { priority }), severity: "info" });
     },
     [orders, log]
   );
@@ -515,11 +516,11 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(o.warehouseId);
         if (!sid) return;
-        void runServer(`Order ${o.id} created`, () => api.createOrder(sid, { number: o.id, customer: o.customerName, lines: o.lines.filter((l) => l.quantity > 0).map((l) => ({ productId: l.productId, quantity: l.quantity })) }));
+        void runServer(tr("Order {v0} created", { v0: o.id }), () => api.createOrder(sid, { number: o.id, customer: o.customerName, lines: o.lines.filter((l) => l.quantity > 0).map((l) => ({ productId: l.productId, quantity: l.quantity })) }));
         return;
       }
       setOrders((prev) => [o, ...prev]);
-      log({ module: "Outbound", action: "Order created", entity: o.id, details: `${o.customerName} · ${o.lines.length} lines`, severity: "info" });
+      log({ module: "Outbound", action: "Order created", entity: o.id, details: tr("{v0} · {v1} lines", { v0: o.customerName, v1: o.lines.length }), severity: "info" });
     },
     [log]
   );
@@ -530,11 +531,11 @@ function useStoreValue() {
       if (API_MODE) {
         const t = pickTasks.find((x) => x.id === taskId);
         const sid = t && apiSession.siteIds.get(t.warehouseId), tid = apiSession.taskIds.get(taskId);
-        if (sid && tid) void runServer(`${taskId} assigned to ${employee.name}`, () => api.assignPickTask(sid, tid, { key: employee.id, name: employee.name }));
+        if (sid && tid) void runServer(tr("{taskId} assigned to {v0}", { taskId, v0: employee.name }), () => api.assignPickTask(sid, tid, { key: employee.id, name: employee.name }));
         return;
       }
       setPickTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, assigneeId: employee.id, assigneeName: employee.name } : t)));
-      log({ module: "Picking", action: "Task assigned", entity: taskId, details: `Assigned to ${employee.name}`, severity: "info" });
+      log({ module: "Picking", action: "Task assigned", entity: taskId, details: tr("Assigned to {v0}", { v0: employee.name }), severity: "info" });
     },
     [log, pickTasks]
   );
@@ -600,9 +601,9 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(t.warehouseId), places = apiSession.locationIds.get(t.warehouseId) ?? [];
         const from = places.find((x) => x.code === t.fromLocation), to = places.find((x) => x.code === t.toLocation);
-        if (t.type === "inter-warehouse") { toast.error("Not supported yet", { description: "Transfers between warehouses are not available on the server yet." }); return; }
-        if (!sid || !from || !to) { toast.error("Unknown location", { description: "Choose locations that exist at this site." }); return; }
-        void runServer(`Transfer ${t.id} requested`, () => api.createTransferOrder(sid, { number: t.id, type: t.type, fromLocationId: from.id, toLocationId: to.id, reason: t.reason, lines: t.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })) }));
+        if (t.type === "inter-warehouse") { toast.error(tr("Not supported yet"), { description: tr("Transfers between warehouses are not available on the server yet.") }); return; }
+        if (!sid || !from || !to) { toast.error(tr("Unknown location"), { description: tr("Choose locations that exist at this site.") }); return; }
+        void runServer(tr("Transfer {v0} requested", { v0: t.id }), () => api.createTransferOrder(sid, { number: t.id, type: t.type, fromLocationId: from.id, toLocationId: to.id, reason: t.reason, lines: t.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })) }));
         return;
       }
       setTransfers((prev) => [t, ...prev]);
@@ -638,8 +639,8 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(a.warehouseId);
         const rec = inventory.find((r) => r.warehouseId === a.warehouseId && r.productId === a.productId && r.locationCode === a.locationCode);
-        if (!sid || !rec) { toast.error("No stock record", { description: "That product has no stock at that location." }); return; }
-        if (a.after === a.before) { toast.error("Nothing to adjust"); return; }
+        if (!sid || !rec) { toast.error(tr("No stock record"), { description: tr("That product has no stock at that location.") }); return; }
+        if (a.after === a.before) { toast.error(tr("Nothing to adjust")); return; }
         void runServer(requestPostNow ? "Submitted: a second approver must post it" : "Adjustment submitted", () => api.requestAdjustment(sid, { inventoryId: rec.id, delta: a.after - a.before, reason: packReason(a.reason, a.note) }));
         return;
       }
@@ -658,7 +659,7 @@ function useStoreValue() {
       if (!a || a.status !== "pending") return "This adjustment is no longer pending.";
       // Separation of duties: nobody approves their own request (rejecting it, i.e. withdrawing, is fine).
       if (decision === "approved" && a.requestedBy === CURRENT_USER.name) {
-        toast.error("Needs a second person", { description: `${id} was requested by you. Another approver must post it.` });
+        toast.error(tr("Needs a second person"), { description: tr("{id} was requested by you. Another approver must post it.", { id }) });
         return "Requested by you: a second person must approve it.";
       }
       if (API_MODE) {
@@ -689,11 +690,11 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(c.warehouseId);
         if (!sid) return;
-        void runServer(`Count ${c.id} scheduled`, () => api.createCount(sid, { number: c.id, name: c.name, scope: c.scope, scheduledFor: c.scheduledFor, inventoryIds: c.lines.map((l) => l.inventoryId) }));
+        void runServer(tr("Count {v0} scheduled", { v0: c.id }), () => api.createCount(sid, { number: c.id, name: c.name, scope: c.scope, scheduledFor: c.scheduledFor, inventoryIds: c.lines.map((l) => l.inventoryId) }));
         return;
       }
       setCycleCounts((prev) => [c, ...prev]);
-      log({ module: "Cycle counts", action: "Count scheduled", entity: c.id, details: `${c.name} · ${c.lines.length} lines`, severity: "info" });
+      log({ module: "Cycle counts", action: "Count scheduled", entity: c.id, details: tr("{v0} · {v1} lines", { v0: c.name, v1: c.lines.length }), severity: "info" });
     },
     [log]
   );
@@ -702,7 +703,7 @@ function useStoreValue() {
     (id: string) => {
       if (API_MODE) return void countCall(id, "start", "Count started");
       setCycleCounts((prev) => prev.map((c) => (c.id === id && c.status === "scheduled" ? { ...c, status: "in_progress", assignedTo: c.assignedTo ?? CURRENT_USER.name } : c)));
-      log({ module: "Cycle counts", action: "Count started", entity: id, details: "Blind count in progress", severity: "info" });
+      log({ module: "Cycle counts", action: "Count started", entity: id, details: tr("Blind count in progress"), severity: "info" });
     },
     [log, countCall]
   );
@@ -714,7 +715,7 @@ function useStoreValue() {
       const c = cycleCounts.find((x) => x.id === id), sid = c && apiSession.siteIds.get(c.warehouseId), cid = apiSession.countIds.get(id);
       if (!sid || !cid) return;
       setCycleCounts((prev) => prev.map((x) => (x.id === id && x.status === "in_progress" ? { ...x, lines: x.lines.map((l) => (l.inventoryId === inventoryId ? { ...l, counted } : l)) } : x)));
-      api.recordCount(sid, cid, inventoryId, counted ?? null).catch((e: Error) => { toast.error("The count was not saved", { description: e.message }); void apiSession.refresh(); });
+      api.recordCount(sid, cid, inventoryId, counted ?? null).catch((e: Error) => { toast.error(tr("The count was not saved"), { description: e.message }); void apiSession.refresh(); });
       return;
     }
     setCycleCounts((prev) =>
@@ -732,7 +733,7 @@ function useStoreValue() {
       const status = s.variances > 0 ? "review" : "completed";
       setCycleCounts((prev) => prev.map((x) => (x.id === id ? { ...x, status, completedAt: status === "completed" ? nowIso() : undefined } : x)));
       if (status === "completed") setLocations((prev) => prev.map((l) => (c.lines.some((cl) => cl.locationCode === l.code) && l.warehouseId === c.warehouseId ? { ...l, lastCountedAt: nowIso() } : l)));
-      log({ module: "Cycle counts", action: status === "review" ? "Count submitted for review" : "Count completed", entity: id, details: `${s.variances} variance${s.variances === 1 ? "" : "s"} · accuracy ${(s.accuracy * 100).toFixed(1)}%`, severity: status === "review" ? "warning" : "success", source: "RF Scanner" });
+      log({ module: "Cycle counts", action: status === "review" ? "Count submitted for review" : "Count completed", entity: id, details: tr("{v0} variance{n1:|s} · accuracy {v2}%", { v0: s.variances, n1: s.variances, v2: (s.accuracy * 100).toFixed(1) }), severity: status === "review" ? "warning" : "success", source: "RF Scanner" });
       return status;
     },
     [cycleCounts, log, countCall]
@@ -744,7 +745,7 @@ function useStoreValue() {
       const c = cycleCounts.find((x) => x.id === id);
       if (!c || c.status !== "review") return 0;
       if (c.assignedTo && c.assignedTo === CURRENT_USER.name) {
-        toast.error("Needs a second person", { description: `${id} was counted by you. Another approver must sign it off.` });
+        toast.error(tr("Needs a second person"), { description: tr("{id} was counted by you. Another approver must sign it off.", { id }) });
         return 0;
       }
       const variances = c.lines.filter((l) => lineVariance(l) !== 0);
@@ -771,7 +772,7 @@ function useStoreValue() {
       adjs.forEach((a) => applyStockDelta(a.warehouseId, a.productId, a.after - a.before, a.locationCode));
       setCycleCounts((prev) => prev.map((x) => (x.id === id ? { ...x, status: "completed", completedAt: stamp } : x)));
       setLocations((prev) => prev.map((l) => (l.warehouseId === c.warehouseId && c.lines.some((cl) => cl.locationCode === l.code) ? { ...l, lastCountedAt: stamp } : l)));
-      log({ module: "Cycle counts", action: "Count approved", entity: id, details: `${adjs.length} adjustment${adjs.length === 1 ? "" : "s"} posted`, severity: "success" });
+      log({ module: "Cycle counts", action: "Count approved", entity: id, details: tr("{v0} adjustment{n1:|s} posted", { v0: adjs.length, n1: adjs.length }), severity: "success" });
       return adjs.length;
     },
     [cycleCounts, applyStockDelta, log, countCall]
@@ -782,7 +783,7 @@ function useStoreValue() {
     (id: string) => {
       if (API_MODE) return void countCall(id, "recount", "sent back for recount");
       setCycleCounts((prev) => prev.map((c) => (c.id === id && c.status === "review" ? { ...c, status: "in_progress", lines: c.lines.map((l) => (lineVariance(l) !== 0 ? { ...l, counted: undefined } : l)) } : c)));
-      log({ module: "Cycle counts", action: "Recount requested", entity: id, details: "Variance lines cleared for recount", severity: "warning" });
+      log({ module: "Cycle counts", action: "Recount requested", entity: id, details: tr("Variance lines cleared for recount"), severity: "warning" });
     },
     [log, countCall]
   );
@@ -791,7 +792,7 @@ function useStoreValue() {
     (id: string) => {
       if (API_MODE) return void countCall(id, "cancel", "cancelled");
       setCycleCounts((prev) => prev.map((c) => (c.id === id && c.status !== "completed" ? { ...c, status: "cancelled" } : c)));
-      log({ module: "Cycle counts", action: "Count cancelled", entity: id, details: "No stock was changed", severity: "warning" });
+      log({ module: "Cycle counts", action: "Count cancelled", entity: id, details: tr("No stock was changed"), severity: "warning" });
     },
     [log, countCall]
   );
@@ -802,7 +803,7 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(r.warehouseId);
         if (!sid) return;
-        void runServer(`Return ${r.id} requested`, () => api.createRma(sid, { number: r.id, orderNumber: r.orderId, customer: r.customerName, reason: r.reason, lines: r.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice })) }));
+        void runServer(tr("Return {v0} requested", { v0: r.id }), () => api.createRma(sid, { number: r.id, orderNumber: r.orderId, customer: r.customerName, reason: r.reason, lines: r.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice })) }));
         return;
       }
       setReturns((prev) => [r, ...prev]);
@@ -842,7 +843,7 @@ function useStoreValue() {
           const there = inventory.find((x) => x.warehouseId === r.warehouseId && x.productId === l.productId);
           return { productId: l.productId, receivedQty: l.receivedQty, disposition: l.disposition ?? "scrap", locationId: (places.find((x) => x.id === there?.locationId) ?? places.find((x) => x.type === "staging" || x.type === "dock") ?? places[0])?.id };
         });
-        void runServer(`${id} received`, () => api.receiveRma(sid, rid, payload));
+        void runServer(tr("{id} received", { id }), () => api.receiveRma(sid, rid, payload));
         return { refund: refundValue(updated), restocked: stockMovements(updated).reduce((t, m) => t + m.quantity, 0) };
       }
       const stamp = nowIso();
@@ -852,7 +853,7 @@ function useStoreValue() {
       });
       setReturns((prev) => prev.map((x) => (x.id === id ? { ...x, status: "closed", lines: updated, receivedAt: stamp, closedAt: stamp } : x)));
       const refund = refundValue(updated);
-      log({ module: "Returns", action: "Return received", entity: id, details: `${updated.reduce((s, l) => s + l.receivedQty, 0)} units · refund $${refund.toFixed(2)}`, severity: "success" });
+      log({ module: "Returns", action: "Return received", entity: id, details: tr("{v0} units · refund ${v1}", { v0: updated.reduce((s, l) => s + l.receivedQty, 0), v1: refund.toFixed(2) }), severity: "success" });
       return { refund, restocked: stockMovements(updated).reduce((s, m) => s + m.quantity, 0) };
     },
     [returns, inventory, applyStockDelta, log]
@@ -879,11 +880,11 @@ function useStoreValue() {
         api.setHold(siteId, id, hold === "available" ? null : hold, reason?.trim() || "Changed in the web app")
           .then(() => apiSession.refresh())
           .then(() => toast.success(hold === "available" ? "Stock released from hold" : `Stock set to ${hold.replace("_", " ")}`))
-          .catch((e: Error) => toast.error("The server refused the change", { description: e.message }));
+          .catch((e: Error) => toast.error(tr("The server refused the change"), { description: e.message }));
         return;
       }
       setInventory((prev) => prev.map((x) => (x.id === id ? { ...x, hold: hold === "available" ? undefined : hold, updatedAt: nowIso() } : x)));
-      log({ module: "Inventory", action: hold === "available" ? "Stock released from hold" : `Stock set to ${hold.replace("_", " ")}`, entity: r.sku, details: `${r.locationCode} · lot ${r.lot}${reason ? ` · ${reason}` : ""}`, severity: hold === "available" ? "success" : "warning" });
+      log({ module: "Inventory", action: hold === "available" ? "Stock released from hold" : `Stock set to ${hold.replace("_", " ")}`, entity: r.sku, details: tr("{v0} · lot {v1}{v2}", { v0: r.locationCode, v1: r.lot, v2: reason ? ` · ${reason}` : "" }), severity: hold === "available" ? "success" : "warning" });
     },
     [inventory, log]
   );
@@ -895,12 +896,12 @@ function useStoreValue() {
     if (!ids.length) return 0;
     if (API_MODE) {
       const sid = apiSession.siteIds.get(warehouseId);
-      if (sid) void runServer(`${ids.length} expired record${ids.length === 1 ? "" : "s"} quarantined`, () => api.quarantineExpired(sid));
+      if (sid) void runServer(tr("{v0} expired record{n1:|s} quarantined", { v0: ids.length, n1: ids.length }), () => api.quarantineExpired(sid));
       return ids.length;
     }
     const set = new Set(ids);
     setInventory((prev) => prev.map((x) => (set.has(x.id) ? { ...x, hold: "expired", updatedAt: nowIso() } : x)));
-    log({ module: "Inventory", action: "Expired stock quarantined", entity: warehouseId, details: `${ids.length} record${ids.length === 1 ? "" : "s"}`, severity: "warning" });
+    log({ module: "Inventory", action: "Expired stock quarantined", entity: warehouseId, details: tr("{v0} record{n1:|s}", { v0: ids.length, n1: ids.length }), severity: "warning" });
     return ids.length;
   }, [inventory, warehouseId, log]);
 
@@ -914,7 +915,7 @@ function useStoreValue() {
         const to = apiSession.locationIds.get(l.warehouseId)?.find((x) => x.code === toCode);
         if (!sid || !lid) return "Not connected to the server.";
         if (!to) return "Location not found.";
-        void runServer(`${id} moved to ${toCode}`, () => api.moveLpn(sid, lid, to.id));
+        void runServer(tr("{id} moved to {toCode}", { id, toCode }), () => api.moveLpn(sid, lid, to.id));
         return null;
       }
       const err = canMoveLpn(l, dest, inventory);
@@ -937,13 +938,13 @@ function useStoreValue() {
         const sid = apiSession.siteIds.get(l.warehouseId), lid = apiSession.lpnIds.get(id);
         if (!sid || !lid) return "Not connected to the server.";
         if (!Number.isInteger(quantity) || quantity < 1 || quantity >= l.quantity) return `Enter a whole number below the ${l.quantity} units on this LPN.`;
-        void runServer(`${id} split`, () => api.splitLpn(sid, lid, quantity));
+        void runServer(tr("{id} split", { id }), () => api.splitLpn(sid, lid, quantity));
         return null;
       }
       const r = splitLpnLine(l, quantity, `LPN-${String(nextLpnNumber(lpns)).padStart(8, "0")}`);
       if (!r.ok) return r.error;
       setLpns((prev) => prev.flatMap((x) => (x.id === id ? [r.kept, r.created] : [x])));
-      log({ module: "Inventory", action: "LPN split", entity: id, details: `${quantity} units → ${r.created.id}`, severity: "info" });
+      log({ module: "Inventory", action: "LPN split", entity: id, details: tr("{quantity} units → {v0}", { quantity, v0: r.created.id }), severity: "info" });
       return null;
     },
     [lpns, log]
@@ -952,7 +953,7 @@ function useStoreValue() {
   /** Label loose stock in pallet locations with LPNs (server only). */
   const generateLpns = React.useCallback(() => {
     const sid = apiSession.siteIds.get(warehouseId);
-    if (sid) void runServer("Pallet labels created", () => api.generateLpns(sid));
+    if (sid) void runServer(tr("Pallet labels created"), () => api.generateLpns(sid));
   }, [warehouseId]);
 
   const mergeLpns = React.useCallback(
@@ -964,13 +965,13 @@ function useStoreValue() {
         const local = mergeLpnList(chosen);
         if (!local.ok) return local.error;
         if (!sid || uuids.length !== chosen.length) return "Not connected to the server.";
-        void runServer(`${chosen.length} LPNs merged`, () => api.mergeLpns(sid, uuids));
+        void runServer(tr("{v0} LPNs merged", { v0: chosen.length }), () => api.mergeLpns(sid, uuids));
         return null;
       }
       const r = mergeLpnList(lpns.filter((x) => ids.includes(x.id)));
       if (!r.ok) return r.error;
       setLpns((prev) => prev.filter((x) => !r.removed.includes(x.id)).map((x) => (x.id === r.merged.id ? r.merged : x)));
-      log({ module: "Inventory", action: "LPNs merged", entity: r.merged.id, details: `${ids.length} LPNs → ${r.merged.quantity} units`, severity: "info" });
+      log({ module: "Inventory", action: "LPNs merged", entity: r.merged.id, details: tr("{v0} LPNs → {v1} units", { v0: ids.length, v1: r.merged.quantity }), severity: "info" });
       return null;
     },
     [lpns, log]
@@ -985,7 +986,7 @@ function useStoreValue() {
       if (!o || !child) return null;
       if (orders.some((x) => x.id === child.id)) return null;
       setOrders((prev) => [child, ...prev.map((x) => (x.id === id ? { ...x, backorder: undefined } : x))]);
-      log({ module: "Outbound", action: "Backorder order created", entity: child.id, details: `Split from ${id}: ${child.lines.map((l) => `${l.sku} × ${l.quantity}`).join(", ")}`, severity: "info" });
+      log({ module: "Outbound", action: "Backorder order created", entity: child.id, details: tr("Split from {id}: {v0}", { id, v0: child.lines.map((l) => `${l.sku} × ${l.quantity}`).join(", ") }), severity: "info" });
       return child.id;
     },
     [orders, log]
@@ -1007,11 +1008,11 @@ function useStoreValue() {
         // The screens need the labels at once; the server keeps the record and a refusal puts things back as the server has them.
         const sid = apiSession.siteIds.get(o.warehouseId), oid = apiSession.orderIds.get(orderId);
         if (!sid || !oid) return null;
-        void runServer(`Labels ${sh.id} saved`, () => api.createShipment(sid, { number: sh.id, orderId: oid, carrier: rate.carrier, service: rate.service, cost: rate.cost, transitDays: rate.days, cartons: sh.cartons.map((c) => ({ cartonCode: c.cartonCode, weightKg: c.weightKg, tracking: c.tracking, items: c.items.map((i) => ({ productId: i.productId, quantity: i.quantity })) })) }));
+        void runServer(tr("Labels {v0} saved", { v0: sh.id }), () => api.createShipment(sid, { number: sh.id, orderId: oid, carrier: rate.carrier, service: rate.service, cost: rate.cost, transitDays: rate.days, cartons: sh.cartons.map((c) => ({ cartonCode: c.cartonCode, weightKg: c.weightKg, tracking: c.tracking, items: c.items.map((i) => ({ productId: i.productId, quantity: i.quantity })) })) }));
       }
       setShipments((prev) => [sh, ...prev]);
       setOrders((prev) => prev.map((x) => (x.id === orderId ? { ...x, carrier: rate.carrier, service: rate.service, trackingNumber: sh.cartons[0].tracking, cartons: sh.cartons.length, weightKg: Math.round(sh.cartons.reduce((t, c) => t + c.weightKg, 0) * 100) / 100 } : x)));
-      log({ module: "Outbound", action: "Shipping labels created", entity: sh.id, details: `${orderId} · ${rate.carrier} ${rate.service} · ${sh.cartons.length} carton(s) · $${rate.cost.toFixed(2)}`, severity: "info" });
+      log({ module: "Outbound", action: "Shipping labels created", entity: sh.id, details: tr("{orderId} · {v0} {v1} · {v2} carton(s) · ${v3}", { orderId, v0: rate.carrier, v1: rate.service, v2: sh.cartons.length, v3: rate.cost.toFixed(2) }), severity: "info" });
       return sh;
     },
     [orders, shipments, log]
@@ -1024,7 +1025,7 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(sh.warehouseId), hid = apiSession.shipmentIds.get(id);
         if (!sid || !hid) return false;
-        void runServer(`Labels ${id} voided`, () => api.voidShipment(sid, hid));
+        void runServer(tr("Labels {id} voided", { id }), () => api.voidShipment(sid, hid));
         return true;
       }
       setShipments((prev) => prev.map((s) => (s.id === id ? { ...s, status: "voided" } : s)));
@@ -1047,7 +1048,7 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(a.warehouseId), door = (apiSession.locationIds.get(a.warehouseId) ?? []).find((x) => x.code === a.door);
         if (!sid || !door) return ["Unknown dock door."];
-        void runServer(`Appointment ${full.id} booked`, () => api.bookAppointment(sid, { number: full.id, doorId: door.id, direction: a.direction, carrier: a.carrier, ref: a.ref, start: a.start, end: a.end }));
+        void runServer(tr("Appointment {v0} booked", { v0: full.id }), () => api.bookAppointment(sid, { number: full.id, doorId: door.id, direction: a.direction, carrier: a.carrier, ref: a.ref, start: a.start, end: a.end }));
         return [];
       }
       setAppointments((prev) => [full, ...prev]);
@@ -1101,7 +1102,7 @@ function useStoreValue() {
       setInspections((prev) => [ins, ...prev]);
       const hold = kind === "damage" ? "damaged" : "qc_hold";
       setInventory((prev) => prev.map((x) => (x.id === inventoryId ? { ...x, hold, updatedAt: nowIso() } : x)));
-      log({ module: "Inventory", action: kind === "damage" ? "Damage reported" : "QC inspection opened", entity: ins.id, details: `${r.sku} · lot ${r.lot} · ${r.locationCode}${notes ? ` · ${notes}` : ""}`, severity: "warning" });
+      log({ module: "Inventory", action: kind === "damage" ? "Damage reported" : "QC inspection opened", entity: ins.id, details: tr("{v0} · lot {v1} · {v2}{v3}", { v0: r.sku, v1: r.lot, v2: r.locationCode, v3: notes ? ` · ${notes}` : "" }), severity: "warning" });
       return ins;
     },
     [inventory, inspections, log]
@@ -1121,7 +1122,7 @@ function useStoreValue() {
       }
       setInspections((prev) => prev.map((x) => (x.id === id ? { ...x, defects, critical, notes: notes ?? x.notes, status: verdict.passed ? "passed" : "failed", disposition: verdict.disposition, inspector: CURRENT_USER.name } : x)));
       setInventory((prev) => prev.map((x) => (x.id === ins.inventoryId ? { ...x, hold: hold === "available" ? undefined : hold, updatedAt: nowIso() } : x)));
-      log({ module: "Inventory", action: verdict.passed ? "QC passed, stock released" : `QC failed, stock ${verdict.disposition}`, entity: id, details: `${ins.sku} · ${defects}/${ins.sampleSize} defects (accept ≤ ${ins.acceptNumber})${critical ? " · critical" : ""}`, severity: verdict.passed ? "success" : "warning" });
+      log({ module: "Inventory", action: verdict.passed ? "QC passed, stock released" : `QC failed, stock ${verdict.disposition}`, entity: id, details: tr("{v0} · {defects}/{v1} defects (accept ≤ {v2}){v3}", { v0: ins.sku, defects, v1: ins.sampleSize, v2: ins.acceptNumber, v3: critical ? tr(" · critical") : tr("") }), severity: verdict.passed ? "success" : "warning" });
       return null;
     },
     [inspections, log]
@@ -1137,12 +1138,12 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(warehouseId);
         if (!sid) return "Not connected to the server.";
-        void runServer("Kits assembled", () => api.buildKit(sid, kitId, { number: `KB-${Date.now().toString(36).toUpperCase()}`, quantity: qty }));
+        void runServer(tr("Kits assembled"), () => api.buildKit(sid, kitId, { number: `KB-${Date.now().toString(36).toUpperCase()}`, quantity: qty }));
         return null;
       }
       for (const d of draws) applyStockDelta(warehouseId, d.productId, -d.take, d.locationCode, d.lot);
       setKitBuilds((prev) => [{ id: `KB-${String(1000 + prev.length + 1)}`, warehouseId, kitId, quantity: qty, createdAt: nowIso(), by: CURRENT_USER.name }, ...prev]);
-      log({ module: "Inventory", action: "Kits assembled", entity: kit.sku, details: `${qty} × ${kit.name} · ${draws.length} component draws`, severity: "success" });
+      log({ module: "Inventory", action: "Kits assembled", entity: kit.sku, details: tr("{qty} × {v0} · {v1} component draws", { qty, v0: kit.name, v1: draws.length }), severity: "success" });
       return null;
     },
     [kits, inventory, warehouseId, applyStockDelta, log]
@@ -1155,7 +1156,7 @@ function useStoreValue() {
       if (!c) return "Unknown customer.";
       if (!(from <= to)) return "The period end must not be before its start.";
       if (API_MODE) {
-        void runServer("Invoice issued", () => api.issueInvoice({ customer: c.name, from, to }));
+        void runServer(tr("Invoice issued"), () => api.issueInvoice({ customer: c.name, from, to }));
         return undefined as unknown as Invoice;
       }
       const billed = new Set(invoices.filter((i) => i.status !== "void").flatMap((i) => i.orderIds));
@@ -1163,7 +1164,7 @@ function useStoreValue() {
       const inv = buildInvoice(c, eligible, shipments, rateCard, from, to, `INV-${String(10000 + invoices.length + 1)}`, nowIso());
       if (!inv) return "No shipped, unbilled orders in that period.";
       setInvoices((prev) => [inv, ...prev]);
-      log({ module: "Outbound", action: "Invoice issued", entity: inv.id, details: `${c.name} · ${inv.orderIds.length} orders · $${inv.total.toFixed(2)}`, severity: "info" });
+      log({ module: "Outbound", action: "Invoice issued", entity: inv.id, details: tr("{v0} · {v1} orders · ${v2}", { v0: c.name, v1: inv.orderIds.length, v2: inv.total.toFixed(2) }), severity: "info" });
       return inv;
     },
     [customers, orders, invoices, shipments, rateCard, log]
@@ -1188,11 +1189,11 @@ function useStoreValue() {
       const errs = validateRateCard(c);
       if (errs.length) return errs;
       if (API_MODE) {
-        void runServer("Rate card saved", () => api.saveRateCard(c as unknown as Record<string, number>));
+        void runServer(tr("Rate card saved"), () => api.saveRateCard(c as unknown as Record<string, number>));
         return [];
       }
       setRateCardState(c);
-      log({ module: "System", action: "Rate card updated", entity: "Billing", details: "Billing rates changed; existing invoices are unchanged", severity: "info" });
+      log({ module: "System", action: "Rate card updated", entity: "Billing", details: tr("Billing rates changed; existing invoices are unchanged"), severity: "info" });
       return [];
     },
     [log]
@@ -1205,7 +1206,7 @@ function useStoreValue() {
         const known = new Set(products.map((p) => p.sku.toUpperCase()));
         const pick = (v: Partial<Product>) => Object.fromEntries(Object.entries({ name: v.name, barcode: v.barcode && /^\d{8,14}$/.test(v.barcode) ? v.barcode : undefined, uom: v.uom, unitsPerCase: v.unitsPerCase, weightKg: v.weightKg, unitCost: v.unitCost, unitPrice: v.unitPrice, minStock: v.minStock, maxStock: v.maxStock }).filter(([, x]) => x !== undefined && x !== ""));
         for (const r of rows) { if (known.has(r.sku.toUpperCase())) updated++; else created++; }
-        void runServer(`Import applied: ${created} created, ${updated} updated`, () => api.importProducts(rows.map((r) => ({ sku: r.sku, ...pick(r.values) }))));
+        void runServer(tr("Import applied: {created} created, {updated} updated", { created, updated }), () => api.importProducts(rows.map((r) => ({ sku: r.sku, ...pick(r.values) }))));
         return { created, updated };
       }
       const now = nowIso();
@@ -1221,7 +1222,7 @@ function useStoreValue() {
       }
       const changed = new Map(next.map((p) => [p.id, p]));
       setProducts((prev) => [...next.filter((p) => !prev.some((x) => x.id === p.id)), ...prev.map((x) => changed.get(x.id) ?? x)]);
-      log({ module: "Products", action: "Bulk import applied", entity: "Catalog", details: `${created} created, ${updated} updated`, severity: "success" });
+      log({ module: "Products", action: "Bulk import applied", entity: "Catalog", details: tr("{created} created, {updated} updated", { created, updated }), severity: "success" });
       return { created, updated };
     },
     [products, seed.suppliers, log]
@@ -1256,13 +1257,13 @@ function useStoreValue() {
         const sid = apiSession.siteIds.get(o.warehouseId), oid = apiSession.orderIds.get(id);
         const payload = o.lines.map((_, i) => ({ lineId: apiSession.orderLineIds.get(`${id}|${i}`) ?? "", quantity: quantities[i] }));
         if (!sid || !oid || payload.some((p) => !p.lineId)) return "Not connected to the server.";
-        void runServer("Order modified", () => api.modifyOrderLines(sid, oid, payload));
+        void runServer(tr("Order modified"), () => api.modifyOrderLines(sid, oid, payload));
         return null;
       }
       if (o.reservations?.length) setInventory((prev) => applyReservations(prev, o.reservations!, -1));
       setPickTasks((prev) => prev.filter((t) => t.orderId !== id));
       setOrders((prev) => prev.map((x) => (x.id === id ? { ...x, lines, status: "new", reservations: undefined, backorder: undefined } : x)));
-      log({ module: "Outbound", action: "Order modified", entity: id, details: `${lines.length} line(s), ${lines.reduce((t, l) => t + l.quantity, 0)} units; reservations released, re-allocate to continue`, severity: "warning" });
+      log({ module: "Outbound", action: "Order modified", entity: id, details: tr("{v0} line(s), {v1} units; reservations released, re-allocate to continue", { v0: lines.length, v1: lines.reduce((t, l) => t + l.quantity, 0) }), severity: "warning" });
       return null;
     },
     [orders, log]
@@ -1277,7 +1278,7 @@ function useStoreValue() {
         const sid = apiSession.siteIds.get(warehouseId);
         if (!sid) return "Not connected to the server.";
         const name = safeFileName(file.name);
-        void runServer(`${name} uploaded`, async () => {
+        void runServer(tr("{name} uploaded", { name }), async () => {
           const buf = new Uint8Array(await file.arrayBuffer());
           let bin = "";
           for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
@@ -1298,7 +1299,7 @@ function useStoreValue() {
       if (!d) return;
       if (API_MODE) {
         const sid = apiSession.documentIds.get(id);
-        if (sid) void runServer(`${d.name} deleted`, () => api.deleteDocument(sid));
+        if (sid) void runServer(tr("{v0} deleted", { v0: d.name }), () => api.deleteDocument(sid));
         return;
       }
       URL.revokeObjectURL(d.url);
@@ -1317,12 +1318,12 @@ function useStoreValue() {
       if (!ids.length) return 0;
       if (API_MODE) {
         const sid = apiSession.siteIds.get(warehouseId);
-        if (sid) void runServer(`${ids.length} record${ids.length === 1 ? "" : "s"} of lot ${key} quarantined`, () => api.recall(sid, lot, reason));
+        if (sid) void runServer(tr("{v0} record{n1:|s} of lot {key} quarantined", { v0: ids.length, n1: ids.length, key }), () => api.recall(sid, lot, reason));
         return ids.length;
       }
       const set = new Set(ids);
       setInventory((prev) => prev.map((x) => (set.has(x.id) ? { ...x, hold: "quarantine", updatedAt: nowIso() } : x)));
-      log({ module: "Inventory", action: "Lot recalled", entity: key, details: `${ids.length} record${ids.length === 1 ? "" : "s"} quarantined${reason ? ` · ${reason}` : ""}`, severity: "critical" });
+      log({ module: "Inventory", action: "Lot recalled", entity: key, details: tr("{v0} record{n1:|s} quarantined{v2}", { v0: ids.length, n1: ids.length, v2: reason ? ` · ${reason}` : "" }), severity: "critical" });
       return ids.length;
     },
     [inventory, warehouseId, log]
@@ -1347,12 +1348,12 @@ function useStoreValue() {
         const sid = apiSession.siteIds.get(warehouseId);
         const loc = apiSession.locationIds.get(warehouseId)?.find((l) => l.code === locationCode);
         if (!sid || !loc) return ["Not connected to the server."];
-        void runServer(`${list.length} serial number${list.length === 1 ? "" : "s"} registered`, () => api.registerSerials(sid, { productId, locationId: loc.id, lot, text }));
+        void runServer(tr("{v0} serial number{n1:|s} registered", { v0: list.length, n1: list.length }), () => api.registerSerials(sid, { productId, locationId: loc.id, lot, text }));
         return [];
       }
       const at = nowIso();
       setSerials((prev) => [...list.map((serial): SerialUnit => ({ serial, warehouseId, productId, sku: product.sku, lot: lot || undefined, locationCode, status: "in_stock", history: [{ at, status: "in_stock", by: CURRENT_USER.name }] })), ...prev]);
-      log({ module: "Inventory", action: "Serial numbers registered", entity: product.sku, details: `${list.length} serial${list.length === 1 ? "" : "s"} at ${locationCode}`, severity: "info" });
+      log({ module: "Inventory", action: "Serial numbers registered", entity: product.sku, details: tr("{v0} serial{n1:|s} at {locationCode}", { v0: list.length, n1: list.length, locationCode }), severity: "info" });
       return [];
     },
     [products, inventory, serials, warehouseId, log]
@@ -1371,7 +1372,7 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(u.warehouseId);
         if (!sid) return "Not connected to the server.";
-        void runServer(`Serial ${status.replace("_", " ")}`, () => api.serialStatus(sid, serial, status, ref));
+        void runServer(tr("Serial {v0}", { v0: status.replace("_", " ") }), () => api.serialStatus(sid, serial, status, ref));
         return null;
       }
       setSerials((prev) => prev.map((x) => (x.serial === serial ? { ...x, status, orderId: status === "shipped" ? ref : status === "returned" || status === "in_stock" ? undefined : x.orderId, history: [...x.history, { at: nowIso(), status, by: CURRENT_USER.name, ref }] } : x)));
@@ -1385,9 +1386,9 @@ function useStoreValue() {
     (next: WmsRules): string[] => {
       const errs = validateRules(next);
       if (errs.length) return errs;
-      if (API_MODE) { void runServer("Warehouse rules saved", () => api.saveRules(next)); return []; }
+      if (API_MODE) { void runServer(tr("Warehouse rules saved"), () => api.saveRules(next)); return []; }
       setRulesState(next);
-      log({ module: "System", action: "Warehouse rules updated", entity: "Rules", details: "Allocation, replenishment, wave, putaway or alert settings changed", severity: "info" });
+      log({ module: "System", action: "Warehouse rules updated", entity: "Rules", details: tr("Allocation, replenishment, wave, putaway or alert settings changed"), severity: "info" });
       return [];
     },
     [log]
@@ -1398,7 +1399,7 @@ function useStoreValue() {
     (id: string, status: Employee["status"]) => {
       if (API_MODE) {
         const cur = employees.find((e) => e.id === id);
-        if (cur) void runServer("Status changed", () => api.saveMaster("employee", id, { ...cur, status }));
+        if (cur) void runServer(tr("Status changed"), () => api.saveMaster("employee", id, { ...cur, status }));
         return;
       }
       setEmployees((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
@@ -1409,7 +1410,7 @@ function useStoreValue() {
   );
   const upsertEmployee = React.useCallback(
     (e: Employee) => {
-      if (API_MODE) { void runServer("Operator saved", () => api.saveMaster("employee", e.id, e)); return; }
+      if (API_MODE) { void runServer(tr("Operator saved"), () => api.saveMaster("employee", e.id, e)); return; }
       setEmployees((prev) => (prev.some((x) => x.id === e.id) ? prev.map((x) => (x.id === e.id ? e : x)) : [e, ...prev]));
       log({ module: "Users", action: "Operator saved", entity: e.badge, details: `${e.name} · ${e.role}`, severity: "info" });
     },

@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { t, tx } from "@/lib/i18n";
+import { tx } from "@/lib/i18n";
 
 export interface Stage {
   key: string;

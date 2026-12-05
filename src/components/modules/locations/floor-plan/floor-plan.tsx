@@ -174,7 +174,7 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
     try {
       const d = hist.present;
       const r = await api.saveLayout(siteId, { revision: doc.layout.revision, widthM: d.widthM, heightM: d.heightM, gridM: d.gridM, items: d.items, ...(d.background ? { background: d.background } : {}) });
-      toast.success(r.unplaced ? tr("Plan saved. {unplaced} location{v1} no longer on the plan.", { unplaced: r.unplaced, v1: r.unplaced === 1 ? " is" : "s are" }) : tr("Plan saved"));
+      toast.success(r.unplaced ? tr("Plan saved. {unplaced} location{unplaced: is|s are} no longer on the plan.", { unplaced: r.unplaced }) : tr("Plan saved"));
       await reload();
       stopEditing();
     } catch (e) { toast.error((e as Error).message || tr("Could not save the plan.")); }
@@ -186,7 +186,7 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
     setBusy(true);
     try {
       const r = await api.generateRackLocations(siteId, only.id);
-      toast.success(r.created + r.adopted ? tr("{created} location{v1} created{v2}", { created: r.created, v1: r.created === 1 ? "" : "s", v2: r.adopted ? `, ${r.adopted} existing placed` : "" }) : tr("Every location of this rack already exists"));
+      toast.success(r.created + r.adopted ? tr("{created} location{v1:|s} created{v2}", { created: r.created, v1: r.created, v2: r.adopted ? `, ${r.adopted} existing placed` : "" }) : tr("Every location of this rack already exists"));
       await apiSession.refresh();
       await reload();
     } catch (e) { toast.error((e as Error).message || tr("Could not create the locations.")); }
@@ -212,7 +212,7 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
         created += r.created; adopted += r.adopted;
       }
       toast.dismiss("gen-progress");
-      toast.success(created + adopted ? tr("{v0} location{v1} created{v2}", { v0: created.toLocaleString("en-US"), v1: created === 1 ? "" : "s", v2: adopted ? `, ${adopted.toLocaleString("en-US")} existing placed` : "" }) : tr("Every location already exists"));
+      toast.success(created + adopted ? tr("{v0} location{v1:|s} created{v2}", { v0: created.toLocaleString("en-US"), v1: created, v2: adopted ? `, ${adopted.toLocaleString("en-US")} existing placed` : "" }) : tr("Every location already exists"));
       await apiSession.refresh();
       await reload();
     } catch (e) {
@@ -339,7 +339,7 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
             )}
             {matches && (
               <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="search-results">
-                <span className="text-muted-foreground">{matches.onPlan ? tr("Found in {size} rack{v1}:", { size: matches.rackIds.size, v1: matches.rackIds.size === 1 ? "" : "s" }) : matches.total ? tr("Found, but not on the plan.") : tr("Nothing found.")}</span>
+                <span className="text-muted-foreground">{matches.onPlan ? tr("Found in {size} rack{v1:|s}:", { size: matches.rackIds.size, v1: matches.rackIds.size }) : matches.total ? tr("Found, but not on the plan.") : tr("Nothing found.")}</span>
                 {[...matches.rackIds].slice(0, 8).map((id) => { const r = doc.items.find((i) => i.id === id); return r ? <button key={id} type="button" className="rounded-full border bg-surface px-2 py-0.5 font-mono text-2xs hover:bg-accent" onClick={() => flyTo(r)}>{String(r.props.prefix)}</button> : null; })}
                 {matches.rackIds.size > 8 && <span className="text-muted-foreground">+{matches.rackIds.size - 8}</span>}
                 {matches.rackIds.size > 0 && <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => flyTo(bbox(doc.items.filter((i) => matches.rackIds.has(i.id))))}>{tr("Show all")}</button>}
@@ -449,7 +449,7 @@ function ViewSummary({ doc, placed, unplaced, locations }: { doc: PlanDoc; place
         <div><dt className="text-muted-foreground">{tr("Locations placed")}</dt><dd className="text-base font-semibold tabular">{placed.toLocaleString("en-US")}</dd></div>
         <div><dt className="text-muted-foreground">{tr("Utilization")}</dt><dd className="text-base font-semibold tabular">{cap ? `${((occ / cap) * 100).toFixed(0)}%` : "—"}</dd></div>
       </dl>
-      {unplaced.length > 0 && <p className="rounded-md border bg-subtle p-2.5 text-xs text-muted-foreground"><span className="font-semibold text-foreground">{unplaced.length.toLocaleString("en-US")}</span> {tr("location")}{unplaced.length === 1 ? tr(" is") : tr("s are")} {tr("not on the plan yet. They still work; they just are not drawn.")}</p>}
+      {unplaced.length > 0 && <p className="rounded-md border bg-subtle p-2.5 text-xs text-muted-foreground">{tr("{n} location{n: is|s are} not on the plan yet. They still work; they just are not drawn.", { n: unplaced.length })}</p>}
       <p className="text-xs text-muted-foreground">{tr("Click a bay to see its levels and what is stored in each. Scroll or pinch to zoom, drag the background to move around, and use the small map in the corner to jump across a big warehouse.")}</p>
     </div>
   );

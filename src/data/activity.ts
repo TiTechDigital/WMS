@@ -1,3 +1,4 @@
+import { t as tr } from "@/lib/i18n";
 import type {
   ActivityEvent,
   AppNotification,
@@ -42,14 +43,14 @@ export function generateActivity(input: {
         const units = o.lines.reduce((s, l) => s + l.quantity, 0);
         if (o.status === "shipped" || o.status === "delivered") {
           const e = by(["Packer", "Shift Supervisor"]);
-          push({ timestamp: o.shippedAt ?? o.createdAt, actor: e.name, actorRole: e.role, module: "Outbound", action: "Shipment dispatched", entity: o.id, details: `${o.cartons} cartons · ${o.carrier} ${o.service}`, severity: "success", source: "RF Scanner" });
+          push({ timestamp: o.shippedAt ?? o.createdAt, actor: e.name, actorRole: e.role, module: "Outbound", action: "Shipment dispatched", entity: o.id, details: tr("{v0} cartons · {v1} {v2}", { v0: o.cartons, v1: o.carrier, v2: o.service }), severity: "success", source: "RF Scanner" });
         } else if (o.status === "packing" || o.status === "ready_to_ship") {
           const e = by(["Picker"]);
-          push({ timestamp: recentTs(600), actor: e.name, actorRole: e.role, module: "Picking", action: "Pick completed", entity: o.id, details: `${units} unit${units === 1 ? "" : "s"} across ${o.lines.length} line${o.lines.length === 1 ? "" : "s"}`, severity: "info", source: "RF Scanner" });
+          push({ timestamp: recentTs(600), actor: e.name, actorRole: e.role, module: "Picking", action: "Pick completed", entity: o.id, details: tr("{units} unit{n0:|s} across {v1} line{n2:|s}", { units, n0: units, v1: o.lines.length, n2: o.lines.length }), severity: "info", source: "RF Scanner" });
         } else if (o.status === "new") {
-          push({ timestamp: o.createdAt, actor: "Order Gateway", actorRole: "Integration", module: "Outbound", action: "Order received", entity: o.id, details: `${o.customerName} via ${o.channel} · ${o.lines.length} lines`, severity: "info", source: "API" });
+          push({ timestamp: o.createdAt, actor: "Order Gateway", actorRole: "Integration", module: "Outbound", action: "Order received", entity: o.id, details: tr("{v0} via {v1} · {v2} lines", { v0: o.customerName, v1: o.channel, v2: o.lines.length }), severity: "info", source: "API" });
         } else if (o.status === "on_hold") {
-          push({ timestamp: o.createdAt, actor: "Credit Check", actorRole: "System", module: "Outbound", action: "Order placed on hold", entity: o.id, details: `${o.customerName} — awaiting credit release`, severity: "warning", source: "System" });
+          push({ timestamp: o.createdAt, actor: "Credit Check", actorRole: "System", module: "Outbound", action: "Order placed on hold", entity: o.id, details: tr("{v0} — awaiting credit release", { v0: o.customerName }), severity: "warning", source: "System" });
         }
       });
 
@@ -57,7 +58,7 @@ export function generateActivity(input: {
       .filter((s) => s.warehouseId === wh.id && s.status !== "expected")
       .forEach((s) => {
         const e = by(["Receiver"]);
-        if (s.arrivedAt) push({ timestamp: s.arrivedAt, actor: "Yard Gate", actorRole: "System", module: "Inbound", action: "Trailer checked in", entity: s.id, details: `${s.carrier} at ${s.dock ?? "yard"} · ${s.pallets} pallets`, severity: "info", source: "System" });
+        if (s.arrivedAt) push({ timestamp: s.arrivedAt, actor: "Yard Gate", actorRole: "System", module: "Inbound", action: "Trailer checked in", entity: s.id, details: tr("{v0} at {v1} · {v2} pallets", { v0: s.carrier, v1: s.dock ?? "yard", v2: s.pallets }), severity: "info", source: "System" });
         const short = s.lines.some((l) => l.received > 0 && l.received < l.expected);
         if (s.status === "completed")
           push({ timestamp: s.completedAt ?? s.arrivedAt!, actor: e.name, actorRole: e.role, module: "Inbound", action: short ? "Receipt closed with discrepancy" : "Receipt completed", entity: s.id, details: `${s.poNumber} · ${s.supplierName}`, severity: short ? "warning" : "success", source: "Web" });
@@ -173,13 +174,13 @@ export function generateMetrics(days = 180): Record<WarehouseId, DailyMetric[]> 
 export function generateNotifications(): AppNotification[] {
   const t = (min: number) => new Date(REFERENCE_NOW.getTime() - min * MIN).toISOString();
   return [
-    { id: "ntf_1", title: "Stock-out: Li-Ion Battery 5.0Ah", body: "Pick face ATL-A-02-04-B-01 reached zero. 6 open order lines affected.", timestamp: t(4), kind: "alert", read: false, href: "/inventory?status=out_of_stock" },
-    { id: "ntf_2", title: "Trailer arrived at DOCK-03", body: "Packwell Packaging Co. · 14 pallets ready for receiving.", timestamp: t(18), kind: "inbound", read: false, href: "/inbound" },
-    { id: "ntf_3", title: "Urgent orders at risk", body: "3 urgent orders have not started picking and ship within 2 hours.", timestamp: t(26), kind: "outbound", read: false, href: "/outbound?priority=urgent" },
-    { id: "ntf_4", title: "5 adjustments awaiting approval", body: "Net value impact of −$1,284.40 pending your review.", timestamp: t(52), kind: "task", read: false, href: "/adjustments" },
-    { id: "ntf_5", title: "Cold storage temperature normal", body: "Zone D sensor back within 2–6 °C after door left open.", timestamp: t(95), kind: "system", read: true, href: "/locations" },
-    { id: "ntf_6", title: "Wave W-1106-02 released", body: "38 orders · 214 lines sent to Zone A pickers.", timestamp: t(140), kind: "outbound", read: true, href: "/picking" },
-    { id: "ntf_7", title: "Receipt discrepancy", body: "ASN short-shipped by 24 units vs PO. Supplier notified.", timestamp: t(220), kind: "inbound", read: true, href: "/inbound" },
-    { id: "ntf_8", title: "Scheduled maintenance tonight", body: "WMS read-only window 02:00–02:30 UTC for database upgrade.", timestamp: t(380), kind: "system", read: true, href: "/settings" },
+    { id: "ntf_1", title: tr("Stock-out: Li-Ion Battery 5.0Ah"), body: "Pick face ATL-A-02-04-B-01 reached zero. 6 open order lines affected.", timestamp: t(4), kind: "alert", read: false, href: "/inventory?status=out_of_stock" },
+    { id: "ntf_2", title: tr("Trailer arrived at DOCK-03"), body: "Packwell Packaging Co. · 14 pallets ready for receiving.", timestamp: t(18), kind: "inbound", read: false, href: "/inbound" },
+    { id: "ntf_3", title: tr("Urgent orders at risk"), body: "3 urgent orders have not started picking and ship within 2 hours.", timestamp: t(26), kind: "outbound", read: false, href: "/outbound?priority=urgent" },
+    { id: "ntf_4", title: tr("5 adjustments awaiting approval"), body: "Net value impact of −$1,284.40 pending your review.", timestamp: t(52), kind: "task", read: false, href: "/adjustments" },
+    { id: "ntf_5", title: tr("Cold storage temperature normal"), body: "Zone D sensor back within 2–6 °C after door left open.", timestamp: t(95), kind: "system", read: true, href: "/locations" },
+    { id: "ntf_6", title: tr("Wave W-1106-02 released"), body: "38 orders · 214 lines sent to Zone A pickers.", timestamp: t(140), kind: "outbound", read: true, href: "/picking" },
+    { id: "ntf_7", title: tr("Receipt discrepancy"), body: "ASN short-shipped by 24 units vs PO. Supplier notified.", timestamp: t(220), kind: "inbound", read: true, href: "/inbound" },
+    { id: "ntf_8", title: tr("Scheduled maintenance tonight"), body: "WMS read-only window 02:00–02:30 UTC for database upgrade.", timestamp: t(380), kind: "system", read: true, href: "/settings" },
   ];
 }

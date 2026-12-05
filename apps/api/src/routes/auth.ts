@@ -7,7 +7,8 @@ import { DUMMY_HASH, verifyPassword } from "../auth/password.js";
 import { createSession, deleteSession } from "../auth/sessions.js";
 import { HttpError } from "../errors.js";
 import { createHash, randomBytes } from "node:crypto";
-import { sendMail, passwordResetMail } from "../services/mail.js";
+import { localeOf } from "../i18n.js";
+import { sendMail, passwordResetMail, TEST_MAIL, mailText } from "../services/mail.js";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "../auth/password.js";
 import { withTx } from "../db.js";
 import { requireAuth } from "../plugins/auth.js";
@@ -72,7 +73,7 @@ export function authRoutes(app: FastifyInstance, db: Db) {
           await tx.query("INSERT INTO password_resets(user_id, token_hash, expires_at) VALUES ($1,$2, now() + make_interval(mins => $3))", [u.id, createHash("sha256").update(token).digest("hex"), config.resetTtlMinutes]);
         });
         const link = `${config.appUrl}/reset-password?token=${token}`;
-        const result = await sendMail({ to: u.email, ...passwordResetMail({ name: u.name, link, minutes: config.resetTtlMinutes }) }, req.log);
+        const result = await sendMail({ to: u.email, ...passwordResetMail({ name: u.name, link, minutes: config.resetTtlMinutes, locale: localeOf(req) }) }, req.log);
         await audit(db, { tenantId: u.tenant_id, userId: u.id, action: result.sent ? "password.reset_requested" : "password.reset_mail_failed", entity: u.email });
       }
     }
@@ -101,7 +102,7 @@ export function authRoutes(app: FastifyInstance, db: Db) {
   app.post("/admin/test-email", async (req) => {
     const u = requireAuth(req);
     if (u.role !== "Admin") throw new HttpError(403, "forbidden", "This needs the Admin role.");
-    const r = await sendMail({ to: u.email, subject: "Stokka test email", text: "Email is working. You can ignore this message." }, req.log);
+    const r = await sendMail({ to: u.email, subject: mailText(TEST_MAIL.subject, localeOf(req)), text: mailText(TEST_MAIL.text, localeOf(req)) }, req.log);
     if (!r.sent) throw new HttpError(502, "mail_failed", `The email could not be sent: ${r.reason ?? "unknown reason"}`);
     return { ok: true, id: r.id };
   });

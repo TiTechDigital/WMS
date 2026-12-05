@@ -146,3 +146,6 @@ Needs the backend:
 Stokka is available in **English, Italian and Albanian**. Pick the language with the switcher in the top bar (or on the sign-in page); the choice is kept in the browser and English is the default.
 
 Texts are keyed by their English wording: write `t("Some text")` (or `t("Hello {name}", { name })`) in code, then add the translation to `src/lib/i18n/it.ts` and `src/lib/i18n/sq.ts`. Missing entries fall back to English; `tests/unit/i18n.test.ts` checks that both dictionaries stay in step. A language is added by creating another dictionary and listing it in `LOCALES` in `src/lib/i18n/index.ts`.
+
+Plurals use `{n:one|other}` inside the text (`t("{n} order{n:|s}", { n })`); each language writes its own forms. The API translates its error messages and emails by the `x-locale` header the app sends (`apps/api/src/i18n-messages.ts`); add a line there when you write a new message. Stokka AI answers in the language of the question and falls back to the screen language.
+

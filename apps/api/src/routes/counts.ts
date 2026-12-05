@@ -74,7 +74,7 @@ export function countRoutes(app: FastifyInstance, db: Db) {
 
   app.post("/sites/:siteId/counts/:id/submit", act("inventory.adjust", ["in_progress"], async ({ tx, u, sheet }) => {
     const l = (await tx.query("SELECT count(*) FILTER (WHERE counted IS NULL)::int AS open, count(*) FILTER (WHERE counted IS NOT NULL AND counted <> expected)::int AS variances FROM count_lines WHERE sheet_id = $1", [sheet.id])).rows[0];
-    if (l.open > 0) throw new HttpError(422, "count_incomplete", `${l.open} line${l.open === 1 ? " has" : "s have"} not been counted.`);
+    if (l.open > 0) throw new HttpError(422, "count_incomplete", l.open === 1 ? "1 line has not been counted." : `${l.open} lines have not been counted.`);
     const status = l.variances > 0 ? "review" : "completed";
     await tx.query("UPDATE count_sheets SET status = $2, completed_at = CASE WHEN $2 = 'completed' THEN now() END WHERE id = $1", [sheet.id, status]);
     await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "count.submitted", entity: sheet.number as string, details: { variances: l.variances, status } });

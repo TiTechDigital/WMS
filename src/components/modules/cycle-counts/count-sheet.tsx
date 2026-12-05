@@ -151,11 +151,11 @@ export function CountSheet({ id, onOpenChange }: { id: string | null; onOpenChan
                     onClick={() =>
                       confirm({
                         title: t("Approve {id}?", { id: c.id }),
-                        description: t("{variances} adjustment{v1} will be posted. Net {v2}{netUnits} units ({v4}). Inventory is corrected immediately.", { variances: s.variances, v1: s.variances === 1 ? "" : "s", v2: s.netUnits > 0 ? "+" : "", netUnits: s.netUnits, v4: formatCurrency(s.netValue) }),
+                        description: t("{variances} adjustment{v1:|s} will be posted. Net {v2}{netUnits} units ({v4}). Inventory is corrected immediately.", { variances: s.variances, v1: s.variances, v2: s.netUnits > 0 ? "+" : "", netUnits: s.netUnits, v4: formatCurrency(s.netValue) }),
                         confirmLabel: t("Approve and post"),
                         onConfirm: () => {
                           const n = actions.approveCycleCount(c.id);
-                          toast.success(t("{n} adjustment{v1} posted", { n: n, v1: n === 1 ? "" : "s" }));
+                          toast.success(t("{n} adjustment{v1:|s} posted", { n: n, v1: n }));
                         },
                       })
                     }

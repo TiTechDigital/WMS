@@ -11,7 +11,7 @@ export interface ChatOutcome { text: string; tools: Used[]; sources: Ref[]; acti
 
 const MAX_CALLS_PER_ROUND = 5;
 
-export function systemPrompt(a: { user: AuthUser; sites: SiteInfo[]; activeSite: SiteInfo | null; now: Date; screen: string | null; viewing: string | null }): string {
+export function systemPrompt(a: { user: AuthUser; sites: SiteInfo[]; activeSite: SiteInfo | null; now: Date; screen: string | null; viewing: string | null; locale?: "en" | "it" | "sq" }): string {
   return [
     "You are Stokka AI, the assistant built into the Stokka warehouse management system. You help warehouse staff understand and run their warehouse.",
     `Today is ${a.now.toISOString().slice(0, 10)} (UTC). You are talking to ${a.user.name}, role ${a.user.role}.`,
@@ -20,7 +20,7 @@ export function systemPrompt(a: { user: AuthUser; sites: SiteInfo[]; activeSite:
     a.viewing ? `They are looking at: ${a.viewing}. "This product/order/pallet/location" means that. It is a hint about the screen, not a permission.` : "",
     "",
     "Rules you always follow:",
-    "1. Answer in the language of the person's latest message. Be brief and practical: lead with the answer, then the few details that matter.",
+    `1. Answer in the language of the person's latest message${a.locale && a.locale !== "en" ? ` (if it is unclear, use ${a.locale === "it" ? "Italian" : "Albanian"}, the language of their screen)` : ""}. Be brief and practical: lead with the answer, then the few details that matter.`,
     "2. Every number, quantity, location, order, date or name must come from a tool result in this conversation. Call a tool to find out; never guess or reuse memory. If no tool can answer, or a tool returns nothing or an error, say plainly that the information is not available. Never invent data.",
     "3. Write exact SKUs, order numbers, pallet numbers and location codes as the tools return them, so the person can find them.",
     "4. Keep facts and advice apart. State facts plainly. Put every recommendation, estimate or judgement inside a block written exactly as [[suggestion]]your advice and the numbers behind it[[/suggestion]]. Explain the reasoning from the data.",
@@ -47,13 +47,13 @@ async function* withRetry(provider: LlmProvider, req: Parameters<LlmProvider["ch
 
 const dedupe = (refs: Ref[]) => { const seen = new Set<string>(); return refs.filter((r) => { const k = `${r.type}|${r.label}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 12); };
 
-export async function runChat(d: { db: Db; provider: LlmProvider; model: string; user: AuthUser; sites: SiteInfo[]; activeSite: SiteInfo | null; conversationId: string; history: ChatMessage[]; message: string; screen: string | null; viewing: string | null; emit: Emit; signal?: AbortSignal; sleep?: (ms: number) => Promise<void>; now?: () => Date; log?: (e: unknown) => void }): Promise<ChatOutcome> {
+export async function runChat(d: { db: Db; provider: LlmProvider; model: string; user: AuthUser; sites: SiteInfo[]; activeSite: SiteInfo | null; conversationId: string; history: ChatMessage[]; message: string; screen: string | null; viewing: string | null; locale?: "en" | "it" | "sq"; emit: Emit; signal?: AbortSignal; sleep?: (ms: number) => Promise<void>; now?: () => Date; log?: (e: unknown) => void }): Promise<ChatOutcome> {
   const now = d.now ?? (() => new Date());
   const sleep = d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const ctx: ToolContext = { db: d.db, user: d.user, sites: d.sites, conversationId: d.conversationId, now };
   const offered = TOOLS.filter((t) => { try { authorize(t, d.user); return true; } catch { return false; } });
   const specs = offered.map(specOf);
-  const messages: ChatMessage[] = [{ role: "system", content: systemPrompt({ user: d.user, sites: d.sites, activeSite: d.activeSite, now: now(), screen: d.screen, viewing: d.viewing }) }, ...d.history, { role: "user", content: d.message }];
+  const messages: ChatMessage[] = [{ role: "system", content: systemPrompt({ user: d.user, sites: d.sites, activeSite: d.activeSite, now: now(), screen: d.screen, viewing: d.viewing, locale: d.locale }) }, ...d.history, { role: "user", content: d.message }];
   const out: ChatOutcome = { text: "", tools: [], sources: [], actions: [], usage: { input: 0, output: 0, estimated: false }, complete: false };
   let gotUsage = false;
 

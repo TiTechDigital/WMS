@@ -8,7 +8,7 @@
 import * as React from "react";
 import type { TooltipProps } from "recharts";
 import { cn } from "@/lib/utils";
-import { t, tx } from "@/lib/i18n";
+import { tx } from "@/lib/i18n";
 
 export const SERIES = ["#2563EB", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"] as const;
 /** Single-hue sequential ramp (light → dark) for magnitude. */

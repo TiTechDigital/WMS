@@ -1,6 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { t, tx } from "@/lib/i18n";
+import { tx } from "@/lib/i18n";
 
 /** Small accessible table for short lists inside cards (the DataTable is for long, searchable ones). */
 export function MiniTable({ caption, head, children, className }: { caption: string; head: (string | { label: string; right?: boolean })[]; children: React.ReactNode; className?: string }) {

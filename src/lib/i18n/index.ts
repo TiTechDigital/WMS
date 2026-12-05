@@ -32,6 +32,18 @@ export function detectLocale(languages: readonly string[] | undefined): Locale {
 }
 
 /**
+ * Fills `{name}` from `vars`. `{count:one|other}` picks the first form when the number `count` is 1 and the second otherwise,
+ * so each language can spell its own plural ("{n} order{n:|s}", "{n} ordin{n:e|i}").
+ */
+function fill(text: string, vars: Record<string, string | number | null | undefined>): string {
+  return text.replace(/\{(\w+)(?::([^|{}]*)\|([^{}]*))?\}/g, (m, k: string, one?: string, other?: string) => {
+    if (!(k in vars)) return m;
+    if (one === undefined) return String(vars[k] ?? "");
+    return Number(vars[k]) === 1 ? one : (other ?? "");
+  });
+}
+
+/**
  * Translates an English text. The English text itself is the key, so a screen always reads correctly even where a translation is missing.
  * `{name}` markers are filled from `vars`.
  */
@@ -42,7 +54,7 @@ export function t(text: string, vars?: Record<string, string | number | null | u
     if (hit !== undefined) out = hit;
     else if (/[A-Za-z]{2}/.test(text)) missing.add(text);
   }
-  return vars ? out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k] ?? "") : m)) : out;
+  return vars ? fill(out, vars) : out;
 }
 
 /** The translation of a text that is exactly an English UI text (spaces around it are kept), or undefined. */

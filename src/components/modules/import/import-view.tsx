@@ -70,8 +70,8 @@ export function ImportView() {
             ))}
           </MiniTable>
           <div className="flex items-center gap-3">
-            <Button disabled={!allowed || valid.length === 0} onClick={apply} title={allowed ? undefined : t("Needs the Supervisor role")}>{t("Import")} {valid.length} {t("valid row")}{valid.length === 1 ? "" : "s"}</Button>
-            {bad.length > 0 && <span className="text-xs text-muted-foreground">{bad.length} {t("invalid row")}{bad.length === 1 ? t(" is") : t("s are")} {t("skipped.")}</span>}
+            <Button disabled={!allowed || valid.length === 0} onClick={apply} title={allowed ? undefined : t("Needs the Supervisor role")}>{t("Import {n} valid row{n:|s}", { n: valid.length })}</Button>
+            {bad.length > 0 && <span className="text-xs text-muted-foreground">{t("{n} invalid row{n: is|s are} skipped.", { n: bad.length })}</span>}
           </div>
         </>
       )}

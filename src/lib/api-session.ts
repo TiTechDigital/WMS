@@ -1,3 +1,4 @@
+import { t as tr } from "@/lib/i18n";
 import { createApi, type Api } from "@/lib/api-client";
 import { API_MODE } from "@/lib/api-mode";
 
@@ -47,7 +48,7 @@ export async function runServer(label: string, call: () => Promise<unknown>): Pr
     toast.success(label);
     return true;
   } catch (e) {
-    toast.error("The server refused the change", { description: (e as Error).message });
+    toast.error(tr("The server refused the change"), { description: (e as Error).message });
     return false;
   }
 }

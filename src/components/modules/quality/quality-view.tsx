@@ -57,7 +57,7 @@ export function QualityView() {
                 <td className="px-3 py-2">{i.sku} · {i.lot}</td>
                 <td className="px-3 py-2 tabular">{i.sampleSize} {t("of")} {i.lotSize} {t("(accept ≤")} {i.acceptNumber})</td>
                 <td className="px-3 py-2"><Badge tone={i.status === "passed" ? "success" : i.status === "failed" ? "danger" : "warning"}>{i.status}</Badge>{i.disposition && <span className="ml-2 text-xs text-muted-foreground">{tx(i.disposition)}</span>}</td>
-                <td className="px-3 py-2 text-right">{i.status === "pending" ? <Record ins={i} disabled={!allowed} /> : <span className="text-xs text-muted-foreground">{i.defects} {t("defect")}{i.defects === 1 ? "" : "s"}{i.critical ? t(" (critical)") : ""}</span>}</td>
+                <td className="px-3 py-2 text-right">{i.status === "pending" ? <Record ins={i} disabled={!allowed} /> : <span className="text-xs text-muted-foreground">{t("{defects} defect{defects:|s}", { defects: i.defects })}{i.critical ? t(" (critical)") : ""}</span>}</td>
               </tr>
             ))}
           </MiniTable>

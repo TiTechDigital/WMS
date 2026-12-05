@@ -26,6 +26,23 @@ describe("t()", () => {
   });
 });
 
+describe("plurals", () => {
+  it("picks the form by the number", () => {
+    expect(t("{n} order{n:|s}", { n: 1 })).toBe("1 order");
+    expect(t("{n} order{n:|s}", { n: 3 })).toBe("3 orders");
+    expect(t("{n} location{n: is|s are} not on the plan yet.", { n: 1 })).toBe("1 location is not on the plan yet.");
+    expect(t("{n} location{n: is|s are} not on the plan yet.", { n: 2 })).toBe("2 locations are not on the plan yet.");
+  });
+  it("uses each language's own forms", () => {
+    setCurrentLocale("it");
+    expect(t("{size} matching location{size:|s}", { size: 1 })).toBe("1 ubicazione corrispondente");
+    expect(t("{size} matching location{size:|s}", { size: 4 })).toBe("4 ubicazioni corrispondenti");
+    setCurrentLocale("sq");
+    expect(t("{n} new rack{n:|s}, about {slots} more locations once you create them.", { n: 1, slots: 20 })).toContain("1 raft i ri");
+    expect(t("{n} new rack{n:|s}, about {slots} more locations once you create them.", { n: 2, slots: 20 })).toContain("2 rafte të reja");
+  });
+});
+
 describe("dictionaries", () => {
   it("have the same keys and no empty values", () => {
     expect(Object.keys(sqDict).sort()).toEqual(Object.keys(itDict).sort());

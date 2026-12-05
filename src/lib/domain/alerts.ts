@@ -1,3 +1,4 @@
+import { t as tr } from "@/lib/i18n";
 import type { InventoryRecord, Order, Product, WmsRules } from "@/types";
 import { daysToExpiry, isExpired } from "./expiry";
 
@@ -10,10 +11,10 @@ export function evaluateAlerts(a: { inventory: InventoryRecord[]; products: Prod
   const out: Alert[] = [];
   const inv = a.inventory.filter((r) => r.warehouseId === a.warehouseId && r.total > 0);
   for (const r of inv) {
-    if (isExpired(r, a.now)) out.push({ id: `exp-${r.id}`, kind: "expired", severity: "critical", title: `${r.sku} expired`, detail: `Lot ${r.lot} at ${r.locationCode} · ${r.total} units${r.hold === "expired" ? " (held)" : " (not yet quarantined)"}`, href: "/lpns" });
+    if (isExpired(r, a.now)) out.push({ id: `exp-${r.id}`, kind: "expired", severity: "critical", title: tr("{v0} expired", { v0: r.sku }), detail: tr("Lot {v0} at {v1} · {v2} units{v3}", { v0: r.lot, v1: r.locationCode, v2: r.total, v3: r.hold === "expired" ? tr(" (held)") : tr(" (not yet quarantined)") }), href: "/lpns" });
     else {
       const d = daysToExpiry(r, a.now);
-      if (d !== null && d <= a.rules.expiryDays) out.push({ id: `exs-${r.id}`, kind: "expiring", severity: d <= 7 ? "critical" : "warning", title: `${r.sku} expires in ${d} day${d === 1 ? "" : "s"}`, detail: `Lot ${r.lot} at ${r.locationCode} · ${r.total} units`, href: "/lpns" });
+      if (d !== null && d <= a.rules.expiryDays) out.push({ id: `exs-${r.id}`, kind: "expiring", severity: d <= 7 ? "critical" : "warning", title: tr("{v0} expires in {d} day{n1:|s}", { v0: r.sku, d, n1: d }), detail: tr("Lot {v0} at {v1} · {v2} units", { v0: r.lot, v1: r.locationCode, v2: r.total }), href: "/lpns" });
     }
   }
   const byProduct = new Map<string, number>();
@@ -22,13 +23,13 @@ export function evaluateAlerts(a: { inventory: InventoryRecord[]; products: Prod
     if (p.status !== "active") continue;
     const on = byProduct.get(p.id) ?? 0;
     const trigger = (p.minStock * a.rules.lowStockPct) / 100;
-    if (inv.some((r) => r.productId === p.id) && on < trigger) out.push({ id: `low-${p.id}`, kind: "low_stock", severity: on === 0 ? "critical" : "warning", title: `${p.sku} low on stock`, detail: `${on} available vs minimum ${p.minStock}`, href: "/inventory" });
+    if (inv.some((r) => r.productId === p.id) && on < trigger) out.push({ id: `low-${p.id}`, kind: "low_stock", severity: on === 0 ? "critical" : "warning", title: tr("{v0} low on stock", { v0: p.sku }), detail: tr("{on} available vs minimum {v0}", { on, v0: p.minStock }), href: "/inventory" });
   }
   for (const o of a.orders) {
     if (o.warehouseId !== a.warehouseId || !ACTIVE.has(o.status)) continue;
     const mins = (new Date(o.requestedShipAt).getTime() - a.now.getTime()) / 60000;
-    if (mins <= a.rules.cutoffRiskMin && o.status !== "ready_to_ship") out.push({ id: `cut-${o.id}`, kind: "cutoff_risk", severity: mins < 0 ? "critical" : "warning", title: `${o.id} ${mins < 0 ? "is past its ship time" : "is near its ship time"}`, detail: `Status ${o.status.replace("_", " ")} · due ${o.requestedShipAt.slice(11, 16)} UTC`, href: "/orders" });
-    if (o.backorder?.length) out.push({ id: `bo-${o.id}`, kind: "backorder", severity: "warning", title: `${o.id} has backordered lines`, detail: o.backorder.map((b) => `${b.sku} × ${b.quantity}`).join(", "), href: "/planning" });
+    if (mins <= a.rules.cutoffRiskMin && o.status !== "ready_to_ship") out.push({ id: `cut-${o.id}`, kind: "cutoff_risk", severity: mins < 0 ? "critical" : "warning", title: `${o.id} ${mins < 0 ? "is past its ship time" : "is near its ship time"}`, detail: tr("Status {v0} · due {v1} UTC", { v0: o.status.replace("_", " "), v1: o.requestedShipAt.slice(11, 16) }), href: "/orders" });
+    if (o.backorder?.length) out.push({ id: `bo-${o.id}`, kind: "backorder", severity: "warning", title: tr("{v0} has backordered lines", { v0: o.id }), detail: o.backorder.map((b) => `${b.sku} × ${b.quantity}`).join(", "), href: "/planning" });
   }
   const rank = { critical: 0, warning: 1, info: 2 } as const;
   return out.sort((x, y) => rank[x.severity] - rank[y.severity] || x.id.localeCompare(y.id));

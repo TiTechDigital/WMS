@@ -79,7 +79,7 @@ function cellText(v: React.ReactNode) {
 }
 
 /** A column heading: plain text is translated, a custom renderer is left to draw itself. */
-function hdr<T>(h: { column: { columnDef: { header?: unknown } }; getContext: () => unknown }) {
+function hdr(h: { column: { columnDef: { header?: unknown } }; getContext: () => unknown }) {
   const d = h.column.columnDef.header;
   return typeof d === "string" ? tx(d) : flexRender(d as Parameters<typeof flexRender>[0], h.getContext() as Parameters<typeof flexRender>[1]);
 }

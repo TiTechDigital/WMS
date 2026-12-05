@@ -1,5 +1,6 @@
 "use client";
 
+import { t as tr } from "@/lib/i18n";
 import * as React from "react";
 import { toast } from "sonner";
 import { api, apiSession, API_MODE } from "@/lib/api-session";
@@ -97,7 +98,7 @@ export function ApiSync() {
   React.useEffect(() => {
     if (!API_MODE) return;
     apiSession.refresh = load;
-    if (status === "authed") load().catch((e: Error) => toast.error("Could not load data from the server", { description: e.message }));
+    if (status === "authed") load().catch((e: Error) => toast.error(tr("Could not load data from the server"), { description: e.message }));
   }, [status, load]);
 
   // Live updates: the server says "something changed", we reload through the normal API (so permissions still apply).

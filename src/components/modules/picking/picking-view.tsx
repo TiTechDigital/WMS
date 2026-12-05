@@ -155,7 +155,7 @@ function TaskRow({ t, active, onClick }: { t: PickTask; active: boolean; onClick
         </span>
       </div>
       <div className="mt-0.5 truncate text-xs text-muted-foreground">
-        {t.customerName} {tr("· Zone")} {t.zone} · {t.lines.length} {tr("SKU")}{t.lines.length === 1 ? "" : "s"}
+        {t.customerName} {tr("· Zone {zone} · {n} SKU", { zone: t.zone, n: t.lines.length })}
       </div>
       <div className="mt-2 flex items-center gap-2">
         <Progress value={(picked / qty) * 100} size="xs" className="flex-1" tone={t.status === "completed" ? "success" : t.status === "paused" ? "warning" : "primary"} />
