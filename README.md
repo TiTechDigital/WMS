@@ -109,7 +109,21 @@ Running the axe scan found real defects that the earlier manual audit had missed
 
 ## Offline and install
 
-`public/sw.js` caches static assets and visited pages and serves `public/offline.html` for pages never visited. The app shows an offline banner when the connection drops. Because all state is in memory today, screens you already opened keep working offline, but **there is no offline write queue**: that belongs with the backend (queued mutations, idempotency keys, conflict handling).
+`public/sw.js` caches static assets and visited pages and serves `public/offline.html` for pages never visited. The app shows an offline banner when the connection drops. With a server, the handheld screens (below) keep a **write queue** on the device: safe writes are stored while offline and replayed in order when the network returns. Other screens still need a connection.
+
+## Handheld mode (`/handheld`)
+
+A compact, big-target screen for RF-style work on a phone or rugged Android device. Menu: **Receive, Putaway, Move, Pick, Count, Look up**. Each flow is driven by scans:
+
+- **Barcodes:** `src/lib/gs1.ts` reads GS1 (01 GTIN, 10 lot, 17 expiry, 21 serial, 00 SSCC, ...), checks the mod-10 check digit, and accepts both bracketed and raw (FNC1 / GS, `]C1`) forms. `src/lib/scan-resolve.ts` turns any scan into a product, location, LPN or order. A wrong scan beeps and says why. The handheld flows are guided: the next task is directed (receiving lines, suggested putaway locations, pick path).
+- **Feedback:** distinct beep patterns (good, warn, bad, done) plus vibration where the browser supports it. A speaker toggle in the header; stored on the device.
+- **Scanner settings** (Settings, Devices & printing): suffix (Enter or Tab), optional prefix, and maximum gap between keys, so the keyboard-wedge detector matches the scanner model's setup. A scanner simulator (Settings) lets you test without hardware.
+- **Offline queue:** moves, counts and receipts made without a connection stay on the device (badge in the header) and are sent in order on reconnect. Only safe writes are queued (absolute-set or carrying an idempotency key). A write the server refuses (4xx) is kept and flagged for review, not dropped.
+- **Devices (Admin):** Settings, Devices & printing. Create a device, show a one-time enrolment code (8 characters, valid 60 minutes, single use), enter it on the handheld; the device holds a token and reports a heartbeat every minute. Disabling or re-issuing locks the handheld. This is heartbeat-based control, not hardware enforcement (a user can still use the browser elsewhere with their own login).
+- **Kiosk mode:** the header button goes fullscreen and keeps the screen awake. True lock-down (no home button) is a device-management (MDM) setting, not something a web page can do.
+- **Label printing:** three paths. A Zebra printer via Zebra Browser Print on the same device; a network printer reached by the **server** over raw TCP 9100 (private LAN addresses only, so the server must be on the same network as the printer; a cloud server cannot reach a warehouse printer); or a downloadable `.zpl` file as the fallback. Migration 022 adds the devices table.
+
+Tested with simulated scans and a simulated printer connection. **Not yet tested on a physical scanner, handheld or printer**; check suffix and prefix on your model first.
 
 ## Accessibility and UI quality
 
@@ -130,7 +144,7 @@ The UI targets **WCAG 2.2 AA** and is checked by the automated axe scan (contras
 Frontend-side:
 
 - **Screen-reader testing** on real assistive technology (VoiceOver, NVDA) and Windows forced-colors mode. Automated checks cannot replace this.
-- **Hardware**: camera scanning relies on the browser's `BarcodeDetector` (Chrome and Android; not Safari or Firefox), where it falls back to a message and the keyboard-wedge path. No native RF-gun app, no direct printer integration (labels are downloadable ZPL files; "Print LPNs" only logs), and nothing for conveyors, sorters or AS/RS.
+- **Hardware**: camera scanning relies on the browser's `BarcodeDetector` (Chrome and Android; not Safari or Firefox), where it falls back to a message and the keyboard-wedge path. The handheld web screen, printing and device enrolment exist (see Handheld mode) but have not been run on physical devices; no native RF app, no MDM lock-down, and nothing for conveyors, sorters or AS/RS.
 - **Carriers and customs**: rates come from a built-in sample table, not live carrier quotes, and no carrier account is contacted. No customs filing or hazmat declarations beyond a surcharge.
 - **Billing**: invoices cover picks, units, cartons and freight. Storage billing and multi-tenant isolation need per-customer stock ownership (backend).
 - **Still missing**: a persisted ledger (the Stock Ledger shows this session's movements only), pallet-size data per product for unit conversion (the converter asks for cases per pallet), a configurable workflow engine, engineered labor standards beyond the current per-role targets, persistent document storage, and slotting optimisation beyond velocity-based suggestions.
@@ -139,7 +153,7 @@ Frontend-side:
 
 Needs the backend:
 
-- Real authentication, server-side authorization, persistence, an append-only stock ledger with transactions, concurrent-allocation safety, integrations (ERP, carriers, EDI) and an offline write queue.
+- Real authentication, server-side authorization, persistence, an append-only stock ledger with transactions, concurrent-allocation safety, and integrations (ERP, carriers, EDI).
 
 ## Languages
 

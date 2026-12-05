@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { ArrowLeft, Maximize2, Minimize2, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
 import { feedback, feedbackPrefs, setFeedbackPrefs } from "@/lib/feedback";
 import { useWms } from "@/store/wms-store";
+import { API_MODE } from "@/lib/api-mode";
+import { apiSession } from "@/lib/api-session";
 import { useAuth } from "@/store/auth";
 import { t } from "@/lib/i18n";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
@@ -37,6 +39,13 @@ export function HandheldShell({ children }: { children: React.ReactNode }) {
       } else await document.exitFullscreen();
     } catch { /* the browser refused: stay in normal mode */ }
   };
+  // With a server, scans must wait for the first load; otherwise they would be checked against placeholder data.
+  const [ready, setReady] = React.useState(!API_MODE);
+  React.useEffect(() => {
+    if (ready) return;
+    const id = setInterval(() => { if (apiSession.siteIds.size > 0) setReady(true); }, 100);
+    return () => clearInterval(id);
+  }, [ready]);
   const home = path === "/handheld";
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col bg-background text-foreground">
@@ -55,7 +64,7 @@ export function HandheldShell({ children }: { children: React.ReactNode }) {
         <button type="button" className="grid size-10 place-items-center rounded-lg border" aria-pressed={kiosk} aria-label={kiosk ? t("Leave kiosk mode") : t("Kiosk mode")} onClick={toggleKiosk}>{kiosk ? <Minimize2 className="size-5" /> : <Maximize2 className="size-5" />}</button>
         <LanguageSwitcher />
       </header>
-      <main className="flex-1 space-y-3 p-3"><DeviceGate>{children}</DeviceGate></main>
+      <main className="flex-1 space-y-3 p-3"><DeviceGate>{ready ? children : <p role="status" className="p-6 text-center text-muted-foreground">{t("Loading…")}</p>}</DeviceGate></main>
     </div>
   );
 }

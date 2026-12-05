@@ -72,7 +72,7 @@ export function ScanBox({ prompt, onScan, disabled }: { prompt: string; onScan: 
 export function Qty({ value, onChange, min = 0, max, label }: { value: number; onChange: (n: number) => void; min?: number; max?: number; label: string }) {
   const clamp = (n: number) => Math.max(min, Math.min(max ?? Infinity, Number.isFinite(n) ? Math.round(n) : min));
   return (
-    <div className="flex items-center gap-3" role="group" aria-label={label}>
+    <div className="flex items-center gap-3">
       <button type="button" className="grid size-14 place-items-center rounded-lg border-2 text-2xl active:bg-accent" aria-label={t("Less")} onClick={() => onChange(clamp(value - 1))}><Minus /></button>
       <input aria-label={label} inputMode="numeric" pattern="[0-9]*" value={value} onChange={(e) => onChange(clamp(Number(e.target.value.replace(/\D/g, "")) || 0))} className="h-14 w-28 rounded-lg border-2 text-center font-mono text-3xl font-bold outline-none focus-visible:ring-4 focus-visible:ring-primary/30" />
       <button type="button" className="grid size-14 place-items-center rounded-lg border-2 text-2xl active:bg-accent" aria-label={t("More")} onClick={() => onChange(clamp(value + 1))}><Plus /></button>
