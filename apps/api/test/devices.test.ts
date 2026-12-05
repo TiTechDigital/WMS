@@ -6,7 +6,7 @@ import { login, resetDb, seedWorld, useApp } from "./helpers.js";
 
 const ctx = useApp();
 const as = async (role: "Admin" | "Operator" | "Viewer") => (await login(ctx.app, ctx.world.users[role].email)).cookie;
-const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, cookie: string, payload?: object) => ctx.app.inject({ method, url, headers: { cookie }, payload });
+const call = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, cookie: string, payload?: object) => ctx.app.inject({ method, url, headers: { cookie }, payload });
 
 describe("private printer addresses", () => {
   it("accepts only local network ranges", () => {
@@ -135,12 +135,31 @@ describe("print agent and device enforcement", () => {
     expect((await ctx.app.inject({ method: "POST", url: "/devices/enroll", headers: { cookie: op, "x-client": "handheld" }, payload: { code: "ZZZZZZZZ" } })).statusCode).toBe(422); // enrolling stays possible
     const blocked = await ctx.app.inject({ method: "POST", url: "/devices", headers: { cookie: admin, "x-client": "handheld" }, payload: { kind: "handheld", name: "RF-X" } });
     expect(blocked.json()).toMatchObject({ error: "device_required" });
-    expect((await ctx.app.inject({ method: "GET", url: "/device-policy", headers: { cookie: op, "x-client": "handheld" } })).json()).toEqual({ requireEnrolledHandhelds: true });
+    expect((await ctx.app.inject({ method: "GET", url: "/device-policy", headers: { cookie: op, "x-client": "handheld" } })).json()).toMatchObject({ requireEnrolledHandhelds: true });
     expect((await write({})).statusCode).toBe(200);
 
     // Switching the device off locks it everywhere, even with the right key.
     await call("PATCH", `/devices/${deviceId}`, admin, { active: false });
     expect((await ctx.app.inject({ method: "GET", url: "/auth/me", headers: withDev })).statusCode).toBe(200); // auth routes stay open so the screen can show the lock
     expect((await ctx.app.inject({ method: "GET", url: "/devices", headers: withDev })).json()).toMatchObject({ error: "device_locked" });
+  });
+});
+
+
+describe("handheld rules and device health", () => {
+  it("rules have defaults, an Admin changes them, and a heartbeat stores what the device reports", async () => {
+    const admin = await as("Admin"), op = await as("Operator");
+    expect((await call("GET", "/device-policy", op)).json().rules).toEqual({ confirmLocation: true, shortPickReason: false, fefo: "warn" });
+    expect((await call("PUT", "/device-policy", op, { rules: { fefo: "block" } })).statusCode).toBe(403);
+    expect((await call("PUT", "/device-policy", admin, { rules: { fefo: "strict" } })).statusCode).toBe(400);
+    expect((await call("PUT", "/device-policy", admin, { rules: { fefo: "block", shortPickReason: true } })).statusCode).toBe(200);
+    expect((await call("GET", "/device-policy", op)).json()).toMatchObject({ requireEnrolledHandhelds: false, rules: { confirmLocation: true, shortPickReason: true, fefo: "block" } });
+    await call("PUT", "/device-policy", admin, { rules: { fefo: "warn", shortPickReason: false } });
+
+    const made = (await call("POST", "/devices", admin, { kind: "handheld", name: "RF-H" })).json();
+    const { deviceId, token } = (await call("POST", "/devices/enroll", op, { code: made.enrollmentCode })).json();
+    await call("POST", "/devices/heartbeat", op, { deviceId, token, health: { battery: 17, charging: false, network: "4g", version: "web" } });
+    const row = (await call("GET", "/devices", admin)).json().devices.find((d: { id: string }) => d.id === deviceId);
+    expect(row.health).toMatchObject({ battery: 17, charging: false });
   });
 });

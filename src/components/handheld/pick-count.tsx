@@ -5,6 +5,9 @@ import { useWms } from "@/store/wms-store";
 import { useAuth } from "@/store/auth";
 import { BigButton, FlashLine, Instruction, Qty, ScanBox, useFlash, useResolver } from "./kit";
 import type { CycleCount, PickTask } from "@/types";
+import { useHandheldRules } from "@/lib/handheld-rules";
+import { olderStock } from "@/lib/fefo";
+import { formatDate } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
 const norm = (s: string) => s.toUpperCase().replace(/-/g, "");
@@ -17,10 +20,12 @@ export function pickQueue(tasks: PickTask[]) {
 
 /** Picking, one line at a time: go to the location, scan it, scan the item (each scan counts one unit, or the quantity in a GS1 label), confirm. */
 export function PickFlow({ initialTask }: { initialTask?: string }) {
-  const { pickTasks, actions } = useWms();
+  const { pickTasks, inventory, actions } = useWms();
   const { can } = useAuth();
+  const rules = useHandheldRules();
   const resolve = useResolver();
   const { flash, say, clear } = useFlash();
+  const [asking, setAsking] = React.useState(false);
   const [taskId, setTaskId] = React.useState<string | null>(initialTask ?? null);
   // What was picked here, so the screen keeps going even when the connection is down and the server has not answered yet.
   const [done, setDone] = React.useState<Record<string, number>>({});
@@ -40,10 +45,11 @@ export function PickFlow({ initialTask }: { initialTask?: string }) {
     const tk = pickTasks.find((x) => x.id === id);
     if (tk && tk.status !== "in_progress") actions.setTaskStatus(id, "in_progress");
   };
-  const confirm = (qty: number) => {
+  const confirm = (qty: number, reason?: string) => {
     if (!task || !line) return;
     const total = picked(idx) + qty;
-    actions.confirmPick(task.id, idx, total);
+    actions.confirmPick(task.id, idx, total, reason);
+    setAsking(false);
     setDone((d) => ({ ...d, [`${task.id}|${idx}`]: total }));
     setPending(0); setLocOk(false);
     const last = task.lines.every((l, i) => i === idx ? total >= l.quantity : picked(i) >= l.quantity);
@@ -89,7 +95,7 @@ export function PickFlow({ initialTask }: { initialTask?: string }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">{task.orderId} · {t("line {n} of {total}", { n: idx + 1, total: task.lines.length })}</p>
-      {!locOk ? (
+      {rules.confirmLocation && !locOk ? (
         <>
           <Instruction title={t("Go to")} big={line.locationCode} sub={`${line.sku} · ${remaining} ${t("to pick")}`} />
           <ScanBox prompt={t("Scan the location")} onScan={(code) => {
@@ -105,13 +111,26 @@ export function PickFlow({ initialTask }: { initialTask?: string }) {
             const r = resolve(code);
             if (r.kind !== "product" || r.product.sku !== line.sku) return say("bad", t("Wrong item. Pick {sku}.", { sku: line.sku }));
             if (r.badCheckDigit) say("warn", t("Check digit of this barcode is wrong. Check the label."));
+            // First expired, first out: a label showing a later expiry than other usable stock means the wrong lot is in hand.
+            const older = rules.fefo === "off" ? null : olderStock(r.expiry, r.product.id, inventory);
+            if (older && rules.fefo === "block") return say("bad", t("Older stock expires {date} at {code}. Take that first.", { date: formatDate(older.expiresAt!), code: older.locationCode }));
+            if (older) say("warn", t("Older stock expires {date} at {code}.", { date: formatDate(older.expiresAt!), code: older.locationCode }));
             const add = r.quantity ?? 1;
             if (pending + add > remaining) return say("bad", t("That is more than the {n} needed.", { n: remaining }));
             const n = pending + add; setPending(n);
             if (n === remaining) confirm(n); else say("good", `${n} / ${remaining}`);
           }} />
           <Qty value={pending} onChange={setPending} min={0} max={remaining} label={t("Quantity picked")} />
-          <BigButton disabled={pending < 1} onClick={() => confirm(pending)}>{pending < remaining ? t("Short pick: confirm {n}", { n: pending }) : t("Confirm pick")}</BigButton>
+          {asking ? (
+            <div className="space-y-2 rounded-xl border-2 p-3" data-testid="short-reasons">
+              <p className="font-bold">{t("Why is it short?")}</p>
+              {([["not_found", t("Item not found")], ["damaged", t("Item damaged")], ["location_empty", t("Location empty")], ["other", t("Other reason")]] as const).map(([k, label]) => (
+                <BigButton key={k} tone="secondary" onClick={() => confirm(pending, k)}>{label}</BigButton>
+              ))}
+            </div>
+          ) : (
+            <BigButton disabled={pending < 1} onClick={() => (pending < remaining && rules.shortPickReason ? setAsking(true) : confirm(pending))}>{pending < remaining ? t("Short pick: confirm {n}", { n: pending }) : t("Confirm pick")}</BigButton>
+          )}
         </>
       )}
       <FlashLine flash={flash} />

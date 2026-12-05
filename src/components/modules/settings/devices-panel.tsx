@@ -16,6 +16,7 @@ import type { DeviceRow, PrintJobRow } from "@/lib/api-client";
 import { useAuth } from "@/store/auth";
 import { feedback, feedbackPrefs, setFeedbackPrefs } from "@/lib/feedback";
 import { scannerConfig, setScannerConfig, type ScannerConfig } from "@/lib/scanner-config";
+import { DEFAULT_RULES, saveHandheldRules, useHandheldRules, type HandheldRules } from "@/lib/handheld-rules";
 import { printConfig, setPrintConfig, type PrintConfig } from "@/lib/print";
 import { createWedgeDetector } from "@/lib/wedge";
 import { detectScanner, type Detected, type KeyEvt } from "@/lib/scanner-detect";
@@ -31,6 +32,7 @@ export function DevicesPanel() {
       <ScannerCard />
       <SoundCard />
       <PrintCard />
+      <RulesCard />
       {API_MODE && <RegistryCard />}
     </div>
   );
@@ -116,6 +118,28 @@ function ScannerCard() {
   );
 }
 
+function RulesCard() {
+  const { can } = useAuth();
+  const rules = useHandheldRules();
+  const admin = !API_MODE || can("settings.edit");
+  const upd = (p: Partial<HandheldRules>) => saveHandheldRules(p).then(() => toast.success(t("Handheld rules saved"))).catch((e: Error) => toast.error(e.message));
+  return (
+    <Card>
+      <CardHeader title={t("Handheld rules")} description={t("What the handheld flows ask of people at this company.")} />
+      <CardContent className="space-y-3">
+        <label className="flex items-center justify-between gap-3 text-sm"><span>{t("Scan the shelf label before picking from it")}</span><Switch disabled={!admin} checked={rules.confirmLocation} onCheckedChange={(v) => upd({ confirmLocation: v })} aria-label={t("Confirm location before picking")} /></label>
+        <label className="flex items-center justify-between gap-3 text-sm"><span>{t("A short pick must say why")}</span><Switch disabled={!admin} checked={rules.shortPickReason} onCheckedChange={(v) => upd({ shortPickReason: v })} aria-label={t("Require a reason for short picks")} /></label>
+        <Field label={t("First expired, first out")} hint={t("When a scanned label shows a later expiry than other usable stock of the same item.")}>
+          <Select value={rules.fefo ?? DEFAULT_RULES.fefo} onValueChange={(v) => upd({ fefo: v as HandheldRules["fefo"] })} disabled={!admin}>
+            <SelectTrigger aria-label={t("First expired, first out")}><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="off">{t("Off")}</SelectItem><SelectItem value="warn">{t("Warn")}</SelectItem><SelectItem value="block">{t("Refuse")}</SelectItem></SelectContent>
+          </Select>
+        </Field>
+      </CardContent>
+    </Card>
+  );
+}
+
 function SoundCard() {
   const [p, setP] = React.useState(feedbackPrefs());
   const upd = (x: Partial<typeof p>) => { setP({ ...p, ...x }); setFeedbackPrefs(x); };
@@ -195,7 +219,7 @@ function RegistryCard() {
         {admin && (
           <label className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
             <span>{t("Only enrolled handhelds may make changes from the handheld screens")}</span>
-            <Switch checked={policy} onCheckedChange={(v) => api.setDevicePolicy(v).then(() => setPolicy(v)).catch(fail)} aria-label={t("Require enrolled handhelds")} />
+            <Switch checked={policy} onCheckedChange={(v) => api.setDevicePolicy({ requireEnrolledHandhelds: v }).then(() => setPolicy(v)).catch(fail)} aria-label={t("Require enrolled handhelds")} />
           </label>
         )}
         {rows.length === 0 && <p className="text-sm text-muted-foreground">{t("No devices registered yet.")}</p>}
@@ -205,6 +229,7 @@ function RegistryCard() {
             <Badge tone="neutral">{kindLabel(d.kind)}</Badge>
             {!d.active && <Badge tone="danger">{t("Switched off")}</Badge>}
             {d.kind !== "printer" && (d.enrolledAt ? <span className="text-xs text-muted-foreground">{t("seen")} {d.lastSeenAt ? formatRelative(d.lastSeenAt) : "—"}</span> : d.awaitingEnrollment ? <Badge tone="warning">{t("Waiting for code")}</Badge> : <Badge tone="neutral">{t("Not enrolled")}</Badge>)}
+            {d.kind === "handheld" && d.health?.battery !== undefined && <Badge tone={d.health.battery < 20 && !d.health.charging ? "danger" : "neutral"}>{t("Battery")} {d.health.battery}%{d.health.charging ? " ⚡" : ""}</Badge>}
             {d.kind === "printer" && admin && <span className="font-mono text-xs text-muted-foreground">{d.host}:{d.port}{d.agentId ? ` · ${t("via")} ${agents.find((a) => a.id === d.agentId)?.name ?? "?"}` : ""}</span>}
             {admin && (
               <span className="ml-auto flex gap-1">

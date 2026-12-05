@@ -33,6 +33,8 @@ export const apiSession = {
   locationIds: new Map<string, { id: string; code: string; type: string }[]>(),
   /** Reload server state into the store; registered by ApiSync. */
   refresh: async (): Promise<void> => {},
+  /** True once the first server data has been handed to the store. Screens that act on scans wait for it. */
+  hydrated: false,
 };
 export { API_MODE };
 

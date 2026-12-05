@@ -57,13 +57,14 @@ export function pickTaskRoutes(app: FastifyInstance, db: Db) {
     const u = requirePermission(req, "pick.execute");
     const { siteId, id } = Task.parse(req.params);
     requireSite(u, siteId);
-    const b = z.object({ lineId: Id, quantity: z.number().int().min(0).max(10_000_000) }).parse(req.body);
+    const b = z.object({ lineId: Id, quantity: z.number().int().min(0).max(10_000_000), shortReason: z.enum(["not_found", "damaged", "location_empty", "other"]).optional() }).parse(req.body);
     return withTx(db, async (tx) => {
       const t = (await tx.query("SELECT t.number, t.status, t.order_id, o.status AS ostatus, o.number AS onumber FROM pick_tasks t JOIN orders o ON o.id = t.order_id WHERE t.id = $1 AND t.tenant_id = $2 AND t.site_id = $3 FOR UPDATE OF t, o", [id, u.tenantId, siteId])).rows[0];
       if (!t) throw notFound("Pick task");
       if (t.status === "completed" || t.ostatus !== "allocated") throw conflict("wrong_status", "This task can no longer be picked.");
       const r = await tx.query("UPDATE reservations SET picked_qty = LEAST(quantity, $2) WHERE id = $1 AND order_line_id IN (SELECT id FROM order_lines WHERE order_id = $3) RETURNING id", [b.lineId, b.quantity, t.order_id]);
       if (!r.rowCount) throw notFound("Pick line");
+      if (b.shortReason) await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "pick.short", entity: t.onumber, details: { task: t.number, line: b.lineId, picked: b.quantity, reason: b.shortReason } });
       const open = (await tx.query("SELECT count(*)::int AS n FROM reservations r JOIN order_lines l ON l.id = r.order_line_id WHERE l.order_id = $1 AND r.picked_qty < r.quantity", [t.order_id])).rows[0].n as number;
       if (open === 0) {
         await tx.query("UPDATE reservations SET picked = true WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [t.order_id]);

@@ -12,6 +12,10 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const newCode = () => Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
 const ENROLL_MINUTES = 60;
+/** What the handheld flows ask of people. Every company starts with these and may change them. */
+export const DEFAULT_RULES = { confirmLocation: true, shortPickReason: false, fefo: "warn" as "off" | "warn" | "block" };
+const Rules = z.object({ confirmLocation: z.boolean(), shortPickReason: z.boolean(), fefo: z.enum(["off", "warn", "block"]) });
+const Health = z.object({ battery: z.number().int().min(0).max(100).optional(), charging: z.boolean().optional(), network: z.string().max(20).optional(), version: z.string().max(30).optional(), online: z.boolean().optional() }).strict();
 
 /** Printers may only be on a private network: the server must never be pointed at the open internet or at itself. */
 export function isPrivateHost(host: string): boolean {
@@ -39,7 +43,7 @@ const Patch = z.object({
   agentId: Id.nullable(),
 }).partial().strict().refine((b) => b.host === undefined || isPrivateHost(b.host), { message: "A printer needs a local network address such as 192.168.1.50.", path: ["host"] });
 
-const COLS = `d.id, d.kind, d.name, d.active, d.host, d.port, d.site_id AS "siteId", d.agent_id AS "agentId", s.code AS "siteCode", d.enrolled_at AS "enrolledAt", d.last_seen_at AS "lastSeenAt", d.created_at AS "createdAt",
+const COLS = `d.health, d.id, d.kind, d.name, d.active, d.host, d.port, d.site_id AS "siteId", d.agent_id AS "agentId", s.code AS "siteCode", d.enrolled_at AS "enrolledAt", d.last_seen_at AS "lastSeenAt", d.created_at AS "createdAt",
   (d.enrollment_code_hash IS NOT NULL AND d.enrollment_expires_at > now()) AS "awaitingEnrollment"`;
 
 /** Sends raw ZPL to a printer's port 9100. */
@@ -135,12 +139,12 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
   /** A handheld checks in. Anything but "active: true" means it must lock itself. */
   app.post("/devices/heartbeat", async (req) => {
     const u = requireAuth(req);
-    const b = z.object({ deviceId: Id, token: z.string().min(20).max(100) }).parse(req.body);
+    const b = z.object({ deviceId: Id, token: z.string().min(20).max(100), health: Health.optional() }).parse(req.body);
     const d = (await db.query("SELECT id, name, active, token_hash FROM devices WHERE id = $1 AND tenant_id = $2 AND kind = 'handheld'", [b.deviceId, u.tenantId])).rows[0];
     const given = Buffer.from(sha(b.token)), have = Buffer.from(d?.token_hash ?? "");
     if (!d || !d.token_hash || given.length !== have.length || !timingSafeEqual(given, have)) return { active: false, reason: "not_enrolled" };
     if (!d.active) return { active: false, reason: "disabled" };
-    await db.query("UPDATE devices SET last_seen_at = now() WHERE id = $1", [d.id]);
+    await db.query("UPDATE devices SET last_seen_at = now(), health = COALESCE($2::jsonb, health) WHERE id = $1", [d.id, b.health ? JSON.stringify(b.health) : null]);
     return { active: true, name: d.name as string };
   });
 
@@ -174,13 +178,15 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
   /** Whether handheld writes must come from an enrolled device. Anyone signed in can read it (the handheld screen needs to know). */
   app.get("/device-policy", async (req) => {
     const u = requireAuth(req);
-    const r = (await db.query("SELECT require_enrolled_handhelds AS r FROM tenants WHERE id = $1", [u.tenantId])).rows[0];
-    return { requireEnrolledHandhelds: !!r?.r };
+    const r = (await db.query("SELECT require_enrolled_handhelds AS r, handheld_rules AS rules FROM tenants WHERE id = $1", [u.tenantId])).rows[0];
+    return { requireEnrolledHandhelds: !!r?.r, rules: { ...DEFAULT_RULES, ...(r?.rules ?? {}) } };
   });
   app.put("/device-policy", async (req) => {
     const u = requirePermission(req, "settings.edit");
-    const b = z.object({ requireEnrolledHandhelds: z.boolean() }).strict().parse(req.body);
-    await db.query("UPDATE tenants SET require_enrolled_handhelds = $2 WHERE id = $1", [u.tenantId, b.requireEnrolledHandhelds]);
+    const b = z.object({ requireEnrolledHandhelds: z.boolean().optional(), rules: Rules.partial().strict().optional() }).strict().parse(req.body);
+    await db.query(
+      "UPDATE tenants SET require_enrolled_handhelds = COALESCE($2, require_enrolled_handhelds), handheld_rules = handheld_rules || $3::jsonb WHERE id = $1",
+      [u.tenantId, b.requireEnrolledHandhelds ?? null, JSON.stringify(b.rules ?? {})]);
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: "device.policy", entity: "handhelds", details: b });
     return { ok: true };
   });

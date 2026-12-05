@@ -6,6 +6,8 @@ import { useAuth } from "@/store/auth";
 import { suggestPutaway } from "@/lib/domain/putaway";
 import { BigButton, FlashLine, Instruction, Qty, ScanBox, useFlash, useResolver } from "./kit";
 import type { InventoryRecord } from "@/types";
+import { byExpiry } from "@/lib/fefo";
+import { formatDate } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
 type Source = { kind: "stock"; rec: InventoryRecord } | { kind: "lpn"; id: string; fromCode: string; sku: string; quantity: number };
@@ -24,7 +26,8 @@ export function MoveFlow({ mode }: { mode: "putaway" | "move" }) {
   const [choices, setChoices] = React.useState<InventoryRecord[]>([]);
 
   const stagingCodes = new Set(locations.filter((l) => l.type === "staging" || l.type === "dock").map((l) => l.code));
-  const waiting = inventory.filter((r) => stagingCodes.has(r.locationCode) && r.available > 0);
+  const movable = (r: InventoryRecord) => r.available > 0 && (!r.hold || r.hold === "available");
+  const waiting = inventory.filter((r) => stagingCodes.has(r.locationCode) && movable(r));
   const allowed = can("transfer.create") && (mode === "move" || can("inbound.receive") || can("transfer.create"));
   if (!allowed) return <p role="alert" className="rounded-lg bg-warning-soft p-3 text-warning-text">{t("Your role cannot move stock.")}</p>;
 
@@ -38,10 +41,11 @@ export function MoveFlow({ mode }: { mode: "putaway" | "move" }) {
     const r = resolve(code);
     if (r.kind === "lpn") { setSrc({ kind: "lpn", id: r.lpn.id, fromCode: r.lpn.locationCode, sku: r.lpn.sku, quantity: r.lpn.quantity }); say("good", `${r.lpn.id} · ${r.lpn.sku}`); return; }
     if (r.kind === "product") {
-      const recs = (mode === "putaway" ? waiting : inventory).filter((x) => x.productId === r.product.id && x.available > 0);
+      const recs = (mode === "putaway" ? waiting : inventory).filter((x) => x.productId === r.product.id && movable(x));
+      if (!recs.length && inventory.some((x) => x.productId === r.product.id && x.available > 0 && x.hold && x.hold !== "available")) return say("bad", t("{sku} is on hold and cannot be moved.", { sku: r.product.sku }));
       if (!recs.length) return say("bad", mode === "putaway" ? t("{sku} is not waiting for putaway", { sku: r.product.sku }) : t("No available stock of {sku}", { sku: r.product.sku }));
       if (recs.length === 1) return choose(recs[0]);
-      setChoices(recs); return say("warn", t("{sku} is in {n} places. Choose one.", { sku: r.product.sku, n: recs.length }));
+      setChoices(byExpiry(recs)); return say("warn", t("{sku} is in {n} places. Choose one.", { sku: r.product.sku, n: recs.length }));
     }
     say("bad", t("Scan an item or a pallet, not “{code}”", { code }));
   };
@@ -71,7 +75,7 @@ export function MoveFlow({ mode }: { mode: "putaway" | "move" }) {
         {choices.map((c) => (
           <button key={c.id} type="button" onClick={() => choose(c)} className="w-full rounded-xl border-2 p-3 text-left active:bg-accent">
             <span className="block font-mono text-xl font-bold">{c.locationCode}</span>
-            <span className="text-sm text-muted-foreground">{c.sku} · {t("lot")} {c.lot} · {c.available} {t("available")}</span>
+            <span className="text-sm text-muted-foreground">{c.sku} · {t("lot")} {c.lot} · {c.available} {t("available")}{c.expiresAt ? ` · ${t("expires")} ${formatDate(c.expiresAt)}` : ""}</span>
           </button>
         ))}
         {mode === "putaway" && !choices.length && (

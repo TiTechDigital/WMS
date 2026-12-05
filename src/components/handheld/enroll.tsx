@@ -5,6 +5,7 @@ import { Lock } from "lucide-react";
 import { api, API_MODE } from "@/lib/api-session";
 import { deviceIdentity, forgetDevice, saveDevice, type DeviceIdentity } from "@/lib/device";
 import { BigButton } from "./kit";
+import { collectHealth } from "@/lib/device";
 import { t } from "@/lib/i18n";
 
 /**
@@ -30,7 +31,7 @@ export function DeviceGate({ children }: { children: React.ReactNode }) {
     if (!d) return () => window.removeEventListener("wms:device-locked", onLocked);
     const beat = async () => {
       try {
-        const r = await api.deviceHeartbeat(d.id, d.token);
+        const r = await api.deviceHeartbeat(d.id, d.token, await collectHealth());
         setLocked(r.active ? null : r.reason === "disabled" ? t("This device has been switched off by an Admin.") : t("This device is no longer enrolled. Ask an Admin for a new code."));
       } catch { /* offline: keep working */ }
     };

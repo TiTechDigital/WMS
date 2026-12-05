@@ -80,3 +80,4 @@ Pianificare `backup.sh` ogni notte (cron o scheduler del provider) e `restore-ch
 - A print agent needs a computer on the warehouse LAN with Node 18+; see `tools/print-agent/README.md`. Its key is stored hashed; re-issuing the code in Settings cuts the old key off.
 - Turning on "Only enrolled handhelds may make changes" before every handheld is enrolled will stop handheld writes: enrol first.
 - Device keys are checked on each request from the handheld screens (one indexed lookup). Labels not collected by an agent within 30 minutes are marked failed.
+- Migration 024 adds `tenants.handheld_rules` (defaults: shelf scan on, reason off, first-expired-first-out warns) and `devices.health`.

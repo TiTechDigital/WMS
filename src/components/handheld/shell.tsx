@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { hotkeyTarget } from "@/lib/handheld-keys";
 import { ArrowLeft, Maximize2, Minimize2, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
 import { feedback, feedbackPrefs, setFeedbackPrefs } from "@/lib/feedback";
 import { useWms } from "@/store/wms-store";
@@ -18,6 +19,12 @@ import { DeviceGate } from "./enroll";
 /** Frame for the handheld screens: no sidebar, big targets, a status strip, and an optional kiosk mode (fullscreen, screen kept awake). */
 export function HandheldShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  const router = useRouter();
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { const to = hotkeyTarget(e.key, path); if (to) { e.preventDefault(); router.push(to); } };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [path, router]);
   const { warehouseId } = useWms();
   const { user } = useAuth();
   const online = useOnline();
@@ -52,8 +59,10 @@ export function HandheldShell({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = React.useState(!API_MODE);
   React.useEffect(() => {
     if (ready) return;
-    const id = setInterval(() => { if (apiSession.siteIds.size > 0) setReady(true); }, 100);
-    return () => clearInterval(id);
+    let frame = 0;
+    // After the store has taken the data, wait one frame so the screens below render with it, not with placeholders.
+    const id = setInterval(() => { if (apiSession.hydrated && !frame) frame = requestAnimationFrame(() => setReady(true)); }, 100);
+    return () => { clearInterval(id); cancelAnimationFrame(frame); };
   }, [ready]);
   const home = path === "/handheld";
   return (

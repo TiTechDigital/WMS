@@ -86,3 +86,37 @@ test("a Viewer cannot receive, pick or move", async ({ page }) => {
   await page.goto("/handheld/pick");
   await expect(page.locator("main [role=alert]")).toContainText("cannot pick");
 });
+
+test("company rules: skip the shelf scan, and a short pick must give a reason", async ({ page }) => {
+  const errs = watchErrors(page);
+  await page.addInitScript(() => localStorage.setItem("wms.handheldRules", JSON.stringify({ confirmLocation: false, shortPickReason: true, fefo: "warn" })));
+  await signInAs(page, "Admin");
+  await page.goto("/handheld/pick");
+  await page.locator("main button").first().click();
+  // No shelf label step: the screen asks for the item straight away.
+  await expect(page.getByText("Scan the item")).toBeVisible();
+  const sku = (await page.locator("section p").nth(2).innerText()).split(" · ")[0];
+  await scan(page, sku);
+  const need = Number((await page.getByText(/^1 \/ \d+$/).first().innerText()).split("/")[1]);
+  expect(need).toBeGreaterThan(1);
+  await page.getByRole("button", { name: /Short pick: confirm 1/ }).click();
+  await expect(page.getByTestId("short-reasons")).toBeVisible();
+  await page.getByRole("button", { name: "Item not found" }).click();
+  await expect(page.locator("main [role=status]").filter({ hasText: /picked/ })).toBeVisible();
+  errs.expectClean();
+});
+
+test("settings: handheld rules are kept, and function keys move between screens", async ({ page }) => {
+  await signInAs(page, "Admin");
+  await page.goto("/settings");
+  await page.getByRole("tab", { name: /Devices/ }).click();
+  await page.getByRole("switch", { name: "Require a reason for short picks" }).click();
+  await page.reload();
+  await page.getByRole("tab", { name: /Devices/ }).click();
+  await expect(page.getByRole("switch", { name: "Require a reason for short picks" })).toBeChecked();
+  await page.goto("/handheld");
+  await page.keyboard.press("F4");
+  await expect(page).toHaveURL(/\/handheld\/pick$/);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/handheld$/);
+});

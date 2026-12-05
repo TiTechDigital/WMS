@@ -43,6 +43,15 @@ describe("pick tasks", () => {
     expect((await call("POST", `/pick-tasks/${task.id}/confirm`, op, { lineId: task.lines[1].id, quantity: 1 })).statusCode).toBe(409);
     expect((await call("POST", `/orders/${id}/ship`, await as("Supervisor"))).statusCode).toBe(200);
   });
+  it("a short pick can carry a reason, which is written to the audit log", async () => {
+    const { task } = await allocated();
+    const op = await as("Operator");
+    expect((await call("POST", `/pick-tasks/${task.id}/confirm`, op, { lineId: task.lines[0].id, quantity: 2, shortReason: "bogus" })).statusCode).toBe(400);
+    expect((await call("POST", `/pick-tasks/${task.id}/confirm`, op, { lineId: task.lines[0].id, quantity: 2, shortReason: "damaged" })).statusCode).toBe(200);
+    const a = (await ctx.db.query("SELECT details FROM audit_log WHERE action = 'pick.short'")).rows;
+    expect(a).toHaveLength(1);
+    expect(a[0].details).toMatchObject({ picked: 2, reason: "damaged" });
+  });
   it("pausing, assignment, other orders' lines, permissions and cancelling", async () => {
     const { task, id, sup } = await allocated();
     const op = await as("Operator");

@@ -11,7 +11,10 @@ const stockAt = async (a: Awaited<ReturnType<typeof api>>, sku: string, loc: str
 async function target(a: Awaited<ReturnType<typeof api>>) {
   const src = await freeStock(a, 40);
   const locs = (await a.get<{ locations: Loc[] }>(`/sites/${a.siteId}/locations`)).locations;
-  const dest = locs.find((l) => l.status === "active" && l.code !== src.locationCode && l.capacity >= 200 && ["pick-bin", "pallet", "bulk"].includes(l.type));
+  const all = (await a.get<{ inventory: { sku: string; locationCode: string; hold: string | null }[] }>(`/sites/${a.siteId}/inventory`)).inventory;
+  // Stock of the same item on hold at the destination would refuse the move, so leave such places out.
+  const heldThere = new Set(all.filter((r) => r.sku === src.sku && r.hold).map((r) => r.locationCode));
+  const dest = locs.find((l) => l.status === "active" && l.code !== src.locationCode && !heldThere.has(l.code) && l.capacity >= 200 && ["pick-bin", "pallet", "bulk"].includes(l.type));
   expect(dest, "a destination with room").toBeTruthy();
   return { src, dest: dest! };
 }
@@ -109,6 +112,30 @@ test("when the company requires enrolled handhelds, an unenrolled device cannot 
     expect(blocked).toBe(403);
   } finally {
     await admin.ctx.put("/device-policy", { data: { requireEnrolledHandhelds: false } });
+    admin.dispose();
+  }
+});
+
+test("an Admin changes handheld rules on the server, and an enrolled device reports its health", async ({ page }) => {
+  const admin = await api("Admin");
+  const name = uniq("RF");
+  const made = await admin.post("/devices", { kind: "handheld", name });
+  try {
+    await signIn(page, "Admin");
+    await page.goto("/settings");
+    await page.getByRole("tab", { name: /Devices/ }).click();
+    await page.getByRole("switch", { name: "Require a reason for short picks" }).click();
+    await expect.poll(async () => (await admin.get<{ rules: { shortPickReason: boolean } }>("/device-policy")).rules.shortPickReason).toBe(true);
+
+    await page.goto("/handheld");
+    await page.getByTestId("enroll-prompt").click();
+    await page.getByLabel("Enrolment code").fill(made.body.enrollmentCode as string);
+    await page.getByRole("button", { name: "Enrol", exact: true }).click();
+    await expect(page.getByTestId("device-name")).toContainText(name);
+    await page.reload(); // a check-in on load sends the device's own report
+    await expect.poll(async () => (await admin.get<{ devices: { name: string; health?: { version?: string; online?: boolean } | null }[] }>("/devices")).devices.find((d) => d.name === name)?.health?.version).toBe("web");
+  } finally {
+    await admin.ctx.put("/device-policy", { data: { rules: { shortPickReason: false } } });
     admin.dispose();
   }
 });

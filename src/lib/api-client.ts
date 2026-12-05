@@ -30,7 +30,9 @@ export type AiEvent =
 export interface AiChatBody { conversationId?: string; message: string; siteId?: string; path?: string; context?: { kind: string; ref: string } }
 
 export interface PrintJobRow { id: string; printer: string; status: "queued" | "printing" | "printed" | "failed"; error: string | null; createdAt: string; finishedAt: string | null }
-export interface DeviceRow { id: string; kind: "handheld" | "printer" | "agent"; agentId?: string | null; name: string; active: boolean; host?: string | null; port?: number | null; siteId: string | null; siteCode: string | null; enrolledAt: string | null; lastSeenAt: string | null; createdAt: string; awaitingEnrollment: boolean }
+export interface DeviceHealth { battery?: number; charging?: boolean; network?: string; version?: string; online?: boolean }
+export interface HandheldRulesDto { confirmLocation: boolean; shortPickReason: boolean; fefo: "off" | "warn" | "block" }
+export interface DeviceRow { health?: DeviceHealth | null; id: string; kind: "handheld" | "printer" | "agent"; agentId?: string | null; name: string; active: boolean; host?: string | null; port?: number | null; siteId: string | null; siteCode: string | null; enrolledAt: string | null; lastSeenAt: string | null; createdAt: string; awaitingEnrollment: boolean }
 export interface UserInput { name: string; role: string; siteIds: string[]; extraModules: string[]; hiddenModules: string[] }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
@@ -133,11 +135,11 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     deleteDevice: (id: string) => call<{ ok: boolean }>("DELETE", `/devices/${id}`),
     reenrollDevice: (id: string) => call<{ enrollmentCode: string; expiresInMinutes: number }>("POST", `/devices/${id}/enrollment`),
     enrollDevice: (code: string) => call<{ deviceId: string; name: string; token: string }>("POST", "/devices/enroll", { code }),
-    deviceHeartbeat: (deviceId: string, token: string) => call<{ active: boolean; name?: string; reason?: string }>("POST", "/devices/heartbeat", { deviceId, token }),
+    deviceHeartbeat: (deviceId: string, token: string, health?: DeviceHealth) => call<{ active: boolean; name?: string; reason?: string }>("POST", "/devices/heartbeat", { deviceId, token, ...(health ? { health } : {}) }),
     printOnDevice: (id: string, zpl: string) => call<{ ok: boolean; queued?: boolean; jobId?: string }>("POST", `/devices/${id}/print`, { zpl }),
     printJobs: () => call<{ jobs: PrintJobRow[] }>("GET", "/devices/print-jobs"),
-    devicePolicy: () => call<{ requireEnrolledHandhelds: boolean }>("GET", "/device-policy"),
-    setDevicePolicy: (requireEnrolledHandhelds: boolean) => call<{ ok: boolean }>("PUT", "/device-policy", { requireEnrolledHandhelds }),
+    devicePolicy: () => call<{ requireEnrolledHandhelds: boolean; rules: HandheldRulesDto }>("GET", "/device-policy"),
+    setDevicePolicy: (b: { requireEnrolledHandhelds?: boolean; rules?: Partial<HandheldRulesDto> }) => call<{ ok: boolean }>("PUT", "/device-policy", b),
     logout: () => call<{ ok: boolean }>("POST", "/auth/logout"),
     users: () => call<{ users: ManagedUser[] }>("GET", "/users"),
     inviteUser: (b: UserInput & { email: string }) => call<{ id: string; mailSent: boolean; mailProblem?: string }>("POST", "/users", b),
@@ -207,7 +209,7 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     pickTasks: (siteId: string) => call<{ tasks: Record<string, unknown>[] }>("GET", `${site(siteId)}/pick-tasks`),
     assignPickTask: (siteId: string, id: string, b: { key: string; name: string }) => call("POST", `${site(siteId)}/pick-tasks/${id}/assign`, b),
     pickTaskStatus: (siteId: string, id: string, status: "in_progress" | "paused") => call("POST", `${site(siteId)}/pick-tasks/${id}/status`, { status }),
-    confirmPickLine: (siteId: string, id: string, lineId: string, quantity: number) => call<{ completed: boolean }>("POST", `${site(siteId)}/pick-tasks/${id}/confirm`, { lineId, quantity }),
+    confirmPickLine: (siteId: string, id: string, lineId: string, quantity: number, shortReason?: string) => call<{ completed: boolean }>("POST", `${site(siteId)}/pick-tasks/${id}/confirm`, { lineId, quantity, ...(shortReason ? { shortReason } : {}) }),
     setOrderPriority: (siteId: string, id: string, priority: string) => call("POST", `${site(siteId)}/orders/${id}/priority`, { priority }),
     modifyOrderLines: (siteId: string, id: string, lines: { lineId: string; quantity: number }[]) => call("POST", `${site(siteId)}/orders/${id}/lines`, { lines }),
     sync: () => call<{ responses: Record<string, unknown> }>("GET", "/sync"),

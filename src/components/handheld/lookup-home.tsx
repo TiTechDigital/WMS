@@ -9,6 +9,7 @@ import { FlashLine, ScanBox, useFlash, useResolver, type Flash } from "./kit";
 import { pickQueue } from "./pick-count";
 import type { Scanned } from "@/lib/scan-resolve";
 import { formatDate } from "@/lib/format";
+import { byExpiry } from "@/lib/fefo";
 import { t } from "@/lib/i18n";
 
 /** The task a person should do next, by urgency: urgent picks, then trucks being unloaded, putaway, other picks, counts. */
@@ -61,12 +62,12 @@ export function HandheldHome() {
 function Card({ r }: { r: Scanned }) {
   const { inventory } = useWms();
   if (r.kind === "product") {
-    const recs = inventory.filter((x) => x.productId === r.product.id);
+    const recs = byExpiry(inventory.filter((x) => x.productId === r.product.id));
     return (
       <div className="space-y-1 rounded-xl border-2 p-3">
         <p className="font-mono text-2xl font-extrabold">{r.product.sku}</p><p>{r.product.name}</p>
         {(r.lot || r.expiry) && <p className="text-sm">{r.lot && <>{t("Lot")} <b className="font-mono">{r.lot}</b> </>}{r.expiry && <>· {t("expires")} <b>{formatDate(r.expiry)}</b></>}</p>}
-        <ul className="mt-2 space-y-1 text-sm">{recs.map((x) => <li key={x.id} className="flex justify-between rounded border px-2 py-1"><span className="font-mono">{x.locationCode}</span><span>{x.available} {t("available")} · {x.total} {t("on hand")}</span></li>)}</ul>
+        <ul className="mt-2 space-y-1 text-sm">{recs.map((x) => <li key={x.id} className="flex justify-between rounded border px-2 py-1"><span className="font-mono">{x.locationCode}</span><span>{x.available} {t("available")} · {x.total} {t("on hand")}{x.expiresAt ? ` · ${t("expires")} ${formatDate(x.expiresAt)}` : ""}</span></li>)}</ul>
         {recs.length === 0 && <p className="text-muted-foreground">{t("No stock at this site.")}</p>}
       </div>
     );

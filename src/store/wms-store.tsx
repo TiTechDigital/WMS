@@ -560,14 +560,14 @@ function useStoreValue() {
 
   /** Confirm picked quantity for a task line; completes the task and moves the order to packing when done. */
   const confirmPick = React.useCallback(
-    (taskId: string, lineIndex: number, qty: number) => {
+    (taskId: string, lineIndex: number, qty: number, shortReason?: string) => {
       const task = pickTasks.find((t) => t.id === taskId);
       if (!task) return { completed: false };
       const lines = task.lines.map((l, i) => (i === lineIndex ? { ...l, picked: Math.min(l.quantity, qty) } : l));
       const completed = lines.every((l) => l.picked >= l.quantity);
       if (API_MODE) {
         const sid = apiSession.siteIds.get(task.warehouseId), tid = apiSession.taskIds.get(taskId), lid = apiSession.taskLines.get(`${taskId}|${lineIndex}`);
-        if (sid && tid && lid) void runServer(completed ? `${task.orderId} picked` : `${lines[lineIndex].sku} picked`, () => api.confirmPickLine(sid, tid, lid, qty));
+        if (sid && tid && lid) void runServer(completed ? `${task.orderId} picked` : `${lines[lineIndex].sku} picked`, () => api.confirmPickLine(sid, tid, lid, qty, shortReason));
         return { completed };
       }
       const line = lines[lineIndex];
@@ -587,7 +587,7 @@ function useStoreValue() {
         module: "Picking",
         action: completed ? "Pick task completed" : "Line picked",
         entity: taskId,
-        details: completed ? `${task.orderId} released to packing` : `${line.sku} × ${line.picked} from ${line.locationCode}`,
+        details: (completed ? `${task.orderId} released to packing` : `${line.sku} × ${line.picked} from ${line.locationCode}`) + (shortReason ? ` · short: ${shortReason}` : ""),
         severity: completed ? "success" : "info",
         source: "RF Scanner",
       });
