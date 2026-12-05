@@ -57,3 +57,11 @@ export async function runStartupSeeding(db: Db, env: Record<string, string | und
   }
   return plan;
 }
+
+/**
+ * The demo floor plan is drawn for a company with the slug "demo". In production that must not happen on its own: a real customer's
+ * company is never named "demo", but a leftover demo company should not be touched or "repaired" either. Same override as the seeding.
+ */
+export function shouldBuildDemoLayouts(env: Record<string, string | undefined>): boolean {
+  return env.NODE_ENV !== "production" || env.ALLOW_PRODUCTION_DEMO_SEED === PRODUCTION_SEED_OVERRIDE;
+}

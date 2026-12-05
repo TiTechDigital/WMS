@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { createPool } from "../src/db.js";
 import { canonicalIPv4, isPrivateHost, parseCidr, refuseServerPrint, resolvePrintPolicy } from "../src/net-policy.js";
-import { sendToPrinter } from "../src/routes/devices.js";
+import { MAX_ZPL_BYTES, sendToPrinter } from "../src/routes/devices.js";
 import { login, resetDb, seedWorld } from "./helpers.js";
 
 describe("printer address validation", () => {
@@ -57,6 +57,39 @@ describe("printing routes", () => {
     const call = (method: "POST" | "PATCH", url: string, cookie: string, payload: object) => app.inject({ method, url, headers: { cookie }, payload });
     return { app, db, sent, admin, op, call };
   }
+
+  it("a failed direct print tells the caller nothing about the network, and is audited without the label", async () => {
+    const sent: string[] = [];
+    const db = createPool();
+    const err = Object.assign(new Error("connect ECONNREFUSED 10.9.8.7:9100"), { code: "ECONNREFUSED" });
+    const app = buildApp(db, { printerSend: async () => { throw err; }, printPolicy: resolvePrintPolicy({ NODE_ENV: "test" }) });
+    await app.ready(); await resetDb(db);
+    const w = await seedWorld(db);
+    const admin = (await login(app, w.users.Admin.email)).cookie, op = (await login(app, w.users.Operator.email)).cookie;
+    const id = (await app.inject({ method: "POST", url: "/devices", headers: { cookie: admin }, payload: { kind: "printer", name: "P-9", host: "10.9.8.7" } })).json().id;
+    const r = await app.inject({ method: "POST", url: `/devices/${id}/print`, headers: { cookie: op }, payload: { zpl: "^XA^FDSECRET-LABEL-TEXT^FS^XZ" } });
+    expect(r.statusCode).toBe(502);
+    expect(r.body).not.toMatch(/ECONNREFUSED|10\.9\.8\.7|9100/);
+    const rows = (await db.query("SELECT action, details FROM audit_log WHERE action = 'label.print_failed'")).rows;
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows[0].details)).not.toContain("SECRET-LABEL-TEXT");
+    expect(rows[0].details.code).toBe("ECONNREFUSED");
+    sent.length = 0;
+    await app.close(); await db.end();
+  });
+
+  it("refuses an oversized label and audits agent-queued and refused prints", async () => {
+    const t = await setup({ NODE_ENV: "production" });
+    const agent = (await t.call("POST", "/devices", t.admin, { kind: "agent", name: "AG" })).json();
+    const id = (await t.call("POST", "/devices", t.admin, { kind: "printer", name: "P-3", host: "192.168.1.50", agentId: agent.id })).json().id;
+    expect((await t.call("POST", `/devices/${id}/print`, t.op, { zpl: "^XA" + "A".repeat(MAX_ZPL_BYTES) + "^XZ" })).statusCode).toBe(400);
+    expect((await t.call("POST", `/devices/${id}/print`, t.op, { zpl: "^XA^XZ" })).statusCode).toBe(200);
+    const bare = (await t.call("POST", "/devices", t.admin, { kind: "printer", name: "P-4", host: "10.0.0.8" })).json().id;
+    expect((await t.call("POST", `/devices/${bare}/print`, t.op, { zpl: "^XA^XZ" })).statusCode).toBe(409);
+    const actions = (await t.db.query("SELECT action FROM audit_log WHERE action LIKE 'label.%' ORDER BY id")).rows.map((r) => r.action);
+    expect(actions).toEqual(["label.queued", "label.print_refused"]);
+    await t.app.close(); await t.db.end();
+  });
 
   it("in production the server never opens a connection to a printer without an agent", async () => {
     const t = await setup({ NODE_ENV: "production" });

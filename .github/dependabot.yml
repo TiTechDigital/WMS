@@ -1,0 +1,25 @@
+# Dependency update pull requests for both npm lockfiles and the workflow actions. They only open PRs; nothing merges by itself.
+# Security advisories are raised separately by Dependabot alerts (repository setting) and by the `security` workflow.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+    ignore:
+      # Major upgrades are decided by a person (Next 16 / React 20 need their own review).
+      - { dependency-name: next, update-types: [version-update:semver-major] }
+      - { dependency-name: react, update-types: [version-update:semver-major] }
+      - { dependency-name: react-dom, update-types: [version-update:semver-major] }
+  - package-ecosystem: npm
+    directory: "/apps/api"
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 3

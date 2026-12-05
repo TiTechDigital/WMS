@@ -60,6 +60,9 @@ export function sendToPrinter(host: string, port: number, data: string, timeoutM
   });
 }
 
+/** A label is a few hundred bytes to a few tens of KB with an embedded graphic; anything bigger is not a label. */
+export const MAX_ZPL_BYTES = 100_000;
+
 export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof sendToPrinter; printPolicy?: PrintPolicy } = {}) {
   const send = opts.send ?? sendToPrinter;
   const policy = opts.printPolicy ?? resolvePrintPolicy(process.env);
@@ -206,7 +209,7 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
   app.post("/devices/:id/print", async (req) => {
     const u = requirePermission(req, "ship.label");
     const { id } = z.object({ id: Id }).parse(req.params);
-    const { zpl } = z.object({ zpl: z.string().min(3).max(200_000) }).parse(req.body);
+    const { zpl } = z.object({ zpl: z.string().min(3).max(MAX_ZPL_BYTES) }).parse(req.body);
     const p = (await db.query("SELECT name, host, port, active, agent_id FROM devices WHERE id = $1 AND tenant_id = $2 AND kind = 'printer'", [id, u.tenantId])).rows[0];
     if (!p) throw notFound("Printer");
     if (!p.active) throw conflict("printer_disabled", "This printer is switched off.");
@@ -214,14 +217,23 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
     if (p.agent_id) {
       // The server cannot reach this printer itself: leave the label for the print agent on its network.
       const job = (await db.query("INSERT INTO print_jobs(tenant_id, printer_id, zpl, requested_by) VALUES ($1,$2,$3,$4) RETURNING id", [u.tenantId, id, zpl, u.id])).rows[0].id as string;
+      await audit(db, { tenantId: u.tenantId, userId: u.id, action: "label.queued", entity: p.name, details: { bytes: zpl.length, via: "agent" } });
       return { ok: true, queued: true, jobId: job };
     }
     // No print agent: the server itself would open a TCP connection. Cloud deployments do not allow that by default (a printer address there is
     // the host's own internal network, not the customer's). Use a print agent inside the warehouse network instead.
     const refused = refuseServerPrint(policy, p.host, p.port ?? 9100);
-    if (refused === "server_printing_disabled") throw new HttpError(409, refused, "This server does not print to local networks directly. Install the print agent in the warehouse and choose it for this printer, or download the label.");
-    if (refused) throw new HttpError(422, refused, "This printer address or port is not allowed for printing from the server.");
-    try { await send(p.host, p.port ?? 9100, zpl); } catch (e) { throw new HttpError(502, "printer_unreachable", `The server could not reach printer ${p.name}: ${(e as Error).message}`); }
+    if (refused) {
+      await audit(db, { tenantId: u.tenantId, userId: u.id, action: "label.print_refused", entity: p.name, details: { reason: refused } });
+      if (refused === "server_printing_disabled") throw new HttpError(409, refused, "This server does not print to local networks directly. Install the print agent in the warehouse and choose it for this printer, or download the label.");
+      throw new HttpError(422, refused, "This printer address or port is not allowed for printing from the server.");
+    }
+    try { await send(p.host, p.port ?? 9100, zpl); } catch (e) {
+      // The reason (refused, timed out, no route) says what exists on the network, so it goes to the log and the audit trail, never to the caller.
+      req.log.warn({ printer: p.name, code: (e as NodeJS.ErrnoException).code ?? "unknown" }, "direct print failed");
+      await audit(db, { tenantId: u.tenantId, userId: u.id, action: "label.print_failed", entity: p.name, details: { code: (e as NodeJS.ErrnoException).code ?? "unknown", bytes: zpl.length } });
+      throw new HttpError(502, "printer_unreachable", "The printer could not be reached.");
+    }
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: "label.printed", entity: p.name, details: { bytes: zpl.length } });
     return { ok: true };
   });

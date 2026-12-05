@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createPool } from "../src/db.js";
-import { planStartupSeeding, runStartupSeeding, PRODUCTION_SEED_OVERRIDE, type Seeders } from "../src/startup-seed.js";
+import { planStartupSeeding, runStartupSeeding, shouldBuildDemoLayouts, PRODUCTION_SEED_OVERRIDE, type Seeders } from "../src/startup-seed.js";
 
 const PW = "a-long-demo-password";
 const fakes = () => ({ seedDemo: vi.fn(async () => ({})), ensureAdmin: vi.fn(async () => true), seedBig: vi.fn(async () => ({})) }) satisfies Seeders;
@@ -66,5 +66,15 @@ describe("start-up seeding in production", () => {
     expect(s2.seedDemo).not.toHaveBeenCalled();
     await db.query("TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE");
     await db.end();
+  });
+});
+
+describe("demo floor plan generation", () => {
+  it("never runs by itself in production, runs elsewhere, and needs the same exact override", () => {
+    expect(shouldBuildDemoLayouts({ NODE_ENV: "production" })).toBe(false);
+    expect(shouldBuildDemoLayouts({ NODE_ENV: "production", ALLOW_PRODUCTION_DEMO_SEED: "1" })).toBe(false);
+    expect(shouldBuildDemoLayouts({ NODE_ENV: "production", ALLOW_PRODUCTION_DEMO_SEED: PRODUCTION_SEED_OVERRIDE })).toBe(true);
+    expect(shouldBuildDemoLayouts({ NODE_ENV: "development" })).toBe(true);
+    expect(shouldBuildDemoLayouts({})).toBe(true);
   });
 });
