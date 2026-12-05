@@ -9,4 +9,6 @@ const db = new pg.Pool({ connectionString: url, max: 2 });
 await db.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
 await migrate(db);
 console.log(await seedDemo(db, { password: process.env.SEED_PASSWORD ?? "demo-password-123" }));
+// The assistant is off by default; the browser tests use the demo company with it switched on (and a scripted model, never a real one).
+await db.query("INSERT INTO tenant_ai_settings(tenant_id, enabled) SELECT id, true FROM tenants WHERE slug = 'demo' ON CONFLICT (tenant_id) DO UPDATE SET enabled = true");
 await db.end();

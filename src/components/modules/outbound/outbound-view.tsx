@@ -23,6 +23,7 @@ import { formatDateTime, formatRelative } from "@/lib/format";
 import { REFERENCE_NOW } from "@/lib/constants";
 import { ORDER_STAGES, type Order, type OrderStatus } from "@/types";
 import { cn } from "@/lib/utils";
+import { useAiPageContext } from "@/components/ai/ai-context";
 
 const ICONS: Record<string, React.ElementType> = { new: ClipboardList, allocated: Layers, picking: ScanLine, packing: Boxes, ready_to_ship: PackageCheck, shipped: Truck };
 const CUTOFFS: Record<string, string> = { UPS: "16:30", FedEx: "17:00", USPS: "15:00", "XPO Logistics": "14:00", "Old Dominion": "15:30" };
@@ -33,6 +34,7 @@ export function OutboundView() {
   const { orders, warehouse, actions } = useWms();
   const priorityParam = useInitialParam("priority");
   const [openId, setOpenId] = React.useState<string | null>(null);
+  useAiPageContext("order", openId);
   const [stage, setStage] = React.useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
 

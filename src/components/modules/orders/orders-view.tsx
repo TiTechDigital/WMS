@@ -20,12 +20,14 @@ import { useConfirm } from "@/components/shared/confirm-dialog";
 import { ORDER_STATUS, PRIORITY } from "@/lib/status";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
 import type { Order } from "@/types";
+import { useAiPageContext } from "@/components/ai/ai-context";
 
 type Row = Order & { qty: number; value: number; items: number };
 
 export function OrdersView() {
   const { orders, warehouse, actions } = useWms();
   const [openId, setOpenId] = React.useState<string | null>(null);
+  useAiPageContext("order", openId);
   const [newOpen, setNewOpen] = React.useState(false);
   const [tab, setTab] = React.useState<"all" | "open" | "shipped" | "exceptions">("all");
   const [range, setRange] = React.useState<DateRange>(presetRange("14d"));

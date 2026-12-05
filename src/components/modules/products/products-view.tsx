@@ -21,6 +21,7 @@ import { PRODUCT_STATUS, STOCK_STATUS } from "@/lib/status";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { CATEGORIES, type Product, type StockStatus } from "@/types";
 import { useLocalStorage } from "@/hooks/use-local-storage";
+import { useAiPageContext } from "@/components/ai/ai-context";
 
 type Row = Product & { supplierName: string; onHand: number; stock?: StockStatus };
 
@@ -29,6 +30,7 @@ export function ProductsView() {
   const [formOpen, setFormOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Product | undefined>();
   const [viewing, setViewing] = React.useState<string | null>(null);
+  useAiPageContext("product", products.find((p) => p.id === viewing)?.sku);
   const [view, setView] = useLocalStorage<"table" | "grid">("wms.products.view", "table");
   const [gridQuery, setGridQuery] = React.useState("");
 

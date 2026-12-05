@@ -14,6 +14,7 @@ import { formatDateTime } from "@/lib/format";
 import { code128Bars } from "@/lib/barcode";
 import { ORIGIN_STATE, bolHtml, cartonize, labelZpl, manifestHtml, packItemsFor, packingSlipHtml, rateShop } from "@/lib/domain/shipping";
 import type { Order, Shipment } from "@/types";
+import { useAiPageContext } from "@/components/ai/ai-context";
 
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -38,6 +39,7 @@ export function ShippingView() {
   const { can } = useAuth();
   const allowed = can("ship.label");
   const [selected, setSelected] = React.useState<string | null>(null);
+  useAiPageContext("order", selected);
 
   const live = shipments.filter((s) => s.status === "labelled");
   const candidates = orders.filter((o) => (o.status === "packing" || o.status === "ready_to_ship") && !live.some((s) => s.orderId === o.id));

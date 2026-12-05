@@ -20,4 +20,17 @@ export const config = {
   inviteTtlHours: 168,
   maxFailedLogins: 5,
   lockMinutes: 15,
+  /** Stokka AI. The key stays on the server; without it the assistant reports itself unavailable. */
+  groqApiKey: process.env.GROQ_API_KEY ?? "",
+  groqBaseUrl: (process.env.GROQ_BASE_URL ?? "https://api.groq.com/openai/v1").replace(/\/$/, ""),
+  aiProvider: process.env.AI_PROVIDER ?? "groq",
+  aiModel: process.env.AI_MODEL ?? "llama-3.3-70b-versatile",
+  /** Models a company may choose from. */
+  aiModels: (process.env.AI_ALLOWED_MODELS ?? "llama-3.3-70b-versatile,openai/gpt-oss-120b,llama-3.1-8b-instant").split(",").map((m) => m.trim()).filter(Boolean),
+  aiMaxOutputTokens: Number(process.env.AI_MAX_OUTPUT_TOKENS ?? 1500),
+  aiMaxToolRounds: 6,
+  aiDailyTokensPerTenant: Number(process.env.AI_DAILY_TOKENS_PER_TENANT ?? 500_000),
+  aiMessagesPerMinute: Number(process.env.AI_MESSAGES_PER_MINUTE ?? 12),
+  /** US dollars per million tokens [input, output], used for the cost estimate. Check against the provider's price list; override with AI_PRICES='{"model":[in,out]}'. */
+  aiPrices: { "llama-3.3-70b-versatile": [0.59, 0.79], "openai/gpt-oss-120b": [0.15, 0.6], "llama-3.1-8b-instant": [0.05, 0.08], ...JSON.parse(process.env.AI_PRICES ?? "{}") } as Record<string, [number, number]>,
 };

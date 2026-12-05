@@ -16,6 +16,7 @@ services:
       - { key: SEED_DEMO_PASSWORD, sync: false }    # 12+ characters; creates the demo company on an empty database
       # Email (Resend). The key is a secret: set it in Render, never in this file.
       - { key: RESEND_API_KEY, sync: false }
+      - { key: GROQ_API_KEY, sync: false }                            # Stokka AI; without it the assistant stays hidden. Admins switch it on per company.
       - { key: MAIL_FROM, sync: false }                               # an address on your verified Resend domain, e.g. Stokka <noreply@yourdomain>
       - { key: APP_URL, sync: false }                                 # e.g. https://wms.titechdigital.it (used in links inside emails)
       # Optional demo helpers (both run once and are safe to leave on)

@@ -22,6 +22,7 @@ import { useConfirm } from "@/components/shared/confirm-dialog";
 import { LOCATION_STATUS, LOCATION_TYPE_LABEL } from "@/lib/status";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Location } from "@/types";
+import { useAiPageContext } from "@/components/ai/ai-context";
 
 type Row = Location & { pct: number; products: string };
 
@@ -30,6 +31,7 @@ export function LocationsView() {
   const q = useInitialParam("q");
   const [tab, setTab] = React.useState(q ? "list" : "map");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  useAiPageContext("location", locations.find((l) => l.id === selectedId)?.code);
   const [mapQuery, setMapQuery] = React.useState("");
   const selected = locations.find((l) => l.id === selectedId) ?? null;
   const { confirm, dialog } = useConfirm();

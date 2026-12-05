@@ -29,10 +29,14 @@ import { layoutRoutes } from "./routes/layout.js";
 import { userRoutes } from "./routes/users.js";
 import { pickTaskRoutes } from "./routes/pick-tasks.js";
 import { requireAuth } from "./plugins/auth.js";
+import { aiRoutes } from "./routes/ai.js";
+import { createGroqProvider } from "./ai/groq.js";
+import { createMockProvider } from "./ai/scripted-provider.js";
+import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string }
+export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void> }
 
 export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   const app = Fastify({
@@ -68,7 +72,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
 
   // Tell other browsers of this company that data changed (after any successful write).
   app.addHook("onResponse", async (req, reply) => {
-    if (req.method !== "GET" && req.method !== "HEAD" && reply.statusCode < 400 && req.auth) void hub.notify(req.auth.tenantId);
+    if (req.method !== "GET" && req.method !== "HEAD" && reply.statusCode < 400 && req.auth && req.url !== "/ai/chat") void hub.notify(req.auth.tenantId);
   });
 
   // Cross-site request protection: a browser sends Origin on state-changing requests; refuse unknown origins.
@@ -119,6 +123,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     layoutRoutes(scope, db);
     userRoutes(scope, db);
     pickTaskRoutes(scope, db);
+    aiRoutes(scope, db, { provider: opts.aiProvider ?? (config.aiProvider === "mock" && process.env.NODE_ENV !== "production" ? createMockProvider() : createGroqProvider()), messagesPerMinute: opts.aiMessagesPerMinute, sleep: opts.aiSleep });
 
     /**
      * One round trip instead of dozens: runs every screen-loading GET for the signed-in user through the normal handlers (so permissions apply

@@ -13,6 +13,9 @@ import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useHotkey } from "@/hooks/use-hotkey";
 import { useAuth } from "@/store/auth";
 import { OfflineBanner, PwaRegister } from "./pwa";
+import { API_MODE } from "@/lib/api-mode";
+import { AiContextProvider } from "@/components/ai/ai-context";
+import { AiAssistant } from "@/components/ai/ai-assistant";
 
 const SHORTCUTS: [string, string[]][] = [
   ["Open search / scan", ["⌘", "K"]],
@@ -75,6 +78,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   return (
+    <AiContextProvider>
     <div className="flex min-h-screen">
       <a
         href="#main"
@@ -140,6 +144,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </DialogContent>
       </Dialog>
 
+      {API_MODE && <AiAssistant />}
     </div>
+    </AiContextProvider>
   );
 }

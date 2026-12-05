@@ -21,6 +21,7 @@ import { INBOUND_STATUS, PRIORITY } from "@/lib/status";
 import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { REFERENCE_NOW } from "@/lib/constants";
 import { INBOUND_STAGES, type InboundShipment, type InboundStatus } from "@/types";
+import { useAiPageContext } from "@/components/ai/ai-context";
 
 const STAGE_ICONS: Record<InboundStatus, React.ElementType> = {
   expected: CalendarClock,
@@ -36,6 +37,7 @@ type Row = InboundShipment & { units: number; received: number; variance: number
 export function InboundView() {
   const { inbound, warehouse, actions } = useWms();
   const [openId, setOpenId] = React.useState<string | null>(null);
+  useAiPageContext("inbound", openId);
   const [stage, setStage] = React.useState<string | null>(null);
   const [window_, setWindow] = React.useState<"open" | "today" | "week" | "all">("open");
   const [newOpen, setNewOpen] = React.useState(false);

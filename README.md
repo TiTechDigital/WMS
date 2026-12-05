@@ -82,6 +82,10 @@ The step-by-step plan (in Italian) is in [`docs/BACKEND_PLAN.md`](docs/BACKEND_P
 - **The domain types in `src/types`** map directly to future database tables and API DTOs.
 - **Barcode scanning**: the pick console and command palette already handle keyboard-wedge scanner input (scan then Enter), so hardware scanners work without extra integration.
 
+## Stokka AI
+
+An assistant panel on every screen (button bottom-right, `⌘J`), backed by Groq. It answers questions about stock, orders, movements and planning by calling read-only tools that respect the person's company, sites, role and visible screens, shows which records an answer came from, and keeps advice visually separate from facts. It can *prepare* a stock transfer, replenishment or purchase-order draft; nothing changes until the same person presses Confirm, and every step is audited. Off by default per company (Admin switch); needs `GROQ_API_KEY` on the API. Details in `docs/OPERATIONS.md`. Covered by API tests (`apps/api/test/ai-*.test.ts`), unit tests and browser tests with a scripted model.
+
 ## Roles and permissions
 
 Sign in at `/login` and pick a role: Viewer, Operator, Supervisor, Manager or Admin. The rules live in `src/lib/domain/permissions.ts` (one table: permission → minimum role). They are applied twice:

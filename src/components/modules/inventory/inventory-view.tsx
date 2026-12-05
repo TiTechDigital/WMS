@@ -17,6 +17,7 @@ import { STOCK_STATUS } from "@/lib/status";
 import { formatCurrency, formatNumber, formatRelative } from "@/lib/format";
 import { CATEGORIES, type InventoryRecord, type StockStatus } from "@/types";
 import { cn } from "@/lib/utils";
+import { useAiPageContext } from "@/components/ai/ai-context";
 
 type Row = InventoryRecord & { zone: string };
 
@@ -25,6 +26,7 @@ export function InventoryView() {
   const q = useInitialParam("q");
   const status = useInitialParam("status");
   const [selected, setSelected] = React.useState<string | null>(null);
+  useAiPageContext("product", products.find((p) => p.id === selected)?.sku);
   const [statusFilter, setStatusFilter] = React.useState<StockStatus | null>((status as StockStatus) ?? null);
 
   const cost = React.useMemo(() => new Map(products.map((p) => [p.id, p.unitCost])), [products]);

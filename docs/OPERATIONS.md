@@ -62,3 +62,13 @@ Pianificare `backup.sh` ogni notte (cron o scheduler del provider) e `restore-ch
 - **Attività di prelievo**: colora ogni campata per le unità uscite negli ultimi 30 giorni (spedizioni e prelievi dal libro mastro), per vedere le zone calde.
 - Scorciatoie in modifica: V selezione, H mano, Z zona, R scaffale, W muro, D porta, C colonna, T testo, Maiusc+R ruota, Ctrl+D duplica, Ctrl+A tutto, Spazio per spostarsi.
 - Limiti noti: rotazione solo a 90°, una mappa per sede, nessun percorso di prelievo calcolato dalla mappa, non verificata su touch screen reali.
+
+## Stokka AI (assistente)
+
+- **Provider:** Groq (API compatibile OpenAI). Su Render aggiungi `GROQ_API_KEY` (la chiave non va mai in chat né nel repo). Senza chiave l'assistente non compare.
+- **Migrazione 020** crea impostazioni per azienda, conversazioni, messaggi, consumi, azioni proposte e bozze d'ordine d'acquisto.
+- **Attivazione:** spenta di default. Un Admin la accende dall'assistente (icona ingranaggio) per la propria azienda: le domande e i dati necessari a rispondere vengono inviati a Groq, quindi va deciso consapevolmente.
+- **Variabili opzionali:** `AI_MODEL` (default `llama-3.3-70b-versatile`), `AI_ALLOWED_MODELS` (elenco scelte dell'Admin), `AI_DAILY_TOKENS_PER_TENANT` (default 500000, modificabile per azienda), `AI_MESSAGES_PER_MINUTE` (per persona, default 12), `AI_PRICES` (prezzi $/milione di token per la stima costi; sono stime da verificare sul listino Groq).
+- **Sicurezza:** ogni strumento filtra per azienda, magazzini assegnati, ruolo e schermate visibili alla persona; i testi letti dal database sono trattati come dati, mai come istruzioni. Le modifiche (trasferimento, rifornimento, bozza d'acquisto) sono solo *proposte*: si eseguono solo con "Conferma" della stessa persona, con ricontrollo di permessi e giacenza, una volta sola, e finiscono nel registro audit (`ai.action.*`). Un trasferimento proposto nasce "richiesto": lo stock si muove quando lo si completa in Trasferimenti.
+- **Costi/limiti:** consumi per messaggio in `ai_usage`; oltre il budget giornaliero l'assistente risponde che il limite è raggiunto.
+- **Test:** i test automatici usano un modello simulato (`AI_PROVIDER=mock`, mai in produzione). La qualità delle risposte con il modello reale va verificata a mano dopo aver impostato la chiave.

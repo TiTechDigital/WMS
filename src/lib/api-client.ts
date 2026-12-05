@@ -11,6 +11,21 @@ export interface ApiOptions { baseUrl?: string; fetch?: Fetch }
 
 export interface ApiUser { id: string; email: string; name: string; role: string; siteIds: string[]; extraModules?: string[]; hiddenModules?: string[] }
 export interface ManagedUser { id: string; email: string; name: string; role: string; active: boolean; passwordSet: boolean; siteIds: string[]; extraModules: string[]; hiddenModules: string[]; createdAt: string }
+export interface AiStatus { available: boolean; enabled: boolean; model: string; models: string[]; canManage: boolean; dailyTokenBudget: number; usedToday: number }
+export interface AiSource { type: string; label: string; module: string }
+export interface AiActionRow { id: string; kind: string; summary: string; preview: AiPreview; status: "proposed" | "executed" | "cancelled" | "failed"; result: { number?: string } | null; error: string | null; createdAt: string }
+export interface AiPreview { site?: string; effect?: string; supplier?: string; lines?: { sku: string; name?: string; quantity: number; source?: { location: string; before: number; after: number }; destination?: { location: string; before: number; after: number } }[] }
+export interface AiStoredMessage { id: number; role: "user" | "assistant"; content: string; tools: { name: string; ok: boolean }[]; sources: AiSource[] }
+export type AiEvent =
+  | { event: "meta"; data: { conversationId: string; model: string } }
+  | { event: "delta"; data: { text: string } }
+  | { event: "tool"; data: { name: string; status: "running" | "done" | "failed" } }
+  | { event: "action"; data: { id: string; kind: string; summary: string } }
+  | { event: "sources"; data: { sources: AiSource[]; toolsUsed: number } }
+  | { event: "error"; data: { code: string; message: string } }
+  | { event: "done"; data: { usage: { input: number; output: number }; complete: boolean } };
+export interface AiChatBody { conversationId?: string; message: string; siteId?: string; path?: string; context?: { kind: string; ref: string } }
+
 export interface UserInput { name: string; role: string; siteIds: string[]; extraModules: string[]; hiddenModules: string[] }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
@@ -46,6 +61,37 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     layoutActivity: (siteId: string, days = 30) => call<{ days: number; locations: { locationId: string; units: number; lines: number }[] }>("GET", `${site(siteId)}/layout/activity?days=${days}`),
     generateRackLocations: (siteId: string, itemId: string) => call<{ created: number; adopted: number; alreadyThere: number }>("POST", `${site(siteId)}/layout/racks/${itemId}/locations`),
     placeLocation: (siteId: string, b: { locationId: string; itemId: string | null; bay?: number; level?: number }) => call<{ ok: boolean }>("POST", `${site(siteId)}/layout/placements`, b),
+    aiStatus: () => call<AiStatus>("GET", "/ai/status"),
+    aiSettings: (b: { enabled?: boolean; model?: string | null; dailyTokenBudget?: number | null }) => call<{ ok: boolean }>("PUT", "/ai/settings", b),
+    aiUsage: () => call<{ days: { day: string; messages: number; inputTokens: number; outputTokens: number; costUsd: number | null }[]; users: { name: string; messages: number; tokens: number }[]; note: string }>("GET", "/ai/usage"),
+    aiConversations: () => call<{ conversations: { id: string; title: string; updatedAt: string }[] }>("GET", "/ai/conversations"),
+    aiConversation: (id: string) => call<{ conversation: { id: string; title: string }; messages: AiStoredMessage[]; actions: AiActionRow[] }>("GET", `/ai/conversations/${id}`),
+    aiDeleteConversation: (id: string) => call<{ ok: boolean }>("DELETE", `/ai/conversations/${id}`),
+    aiConfirm: (id: string) => call<{ ok: boolean; result: { number?: string; kind: string } }>("POST", `/ai/actions/${id}/confirm`),
+    aiCancel: (id: string) => call<{ ok: boolean }>("POST", `/ai/actions/${id}/cancel`),
+    /** Sends a question and reports each server-sent event as it arrives. Resolves when the stream ends. */
+    aiChat: async (body: AiChatBody, onEvent: (e: AiEvent) => void, signal?: AbortSignal): Promise<void> => {
+      const res = await f(`${baseUrl}/ai/chat`, { method: "POST", credentials: "include", signal, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({} as { error?: string; message?: string }));
+        throw new ApiError(res.status, data.error ?? "error", data.message ?? res.statusText);
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i: number;
+        while ((i = buf.indexOf("\n\n")) >= 0) {
+          const block = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          const ev = /^event: (.+)$/m.exec(block)?.[1], data = /^data: (.+)$/m.exec(block)?.[1];
+          if (ev && data) { try { onEvent({ event: ev, data: JSON.parse(data) } as AiEvent); } catch { /* ignore a broken block */ } }
+        }
+      }
+    },
     logout: () => call<{ ok: boolean }>("POST", "/auth/logout"),
     users: () => call<{ users: ManagedUser[] }>("GET", "/users"),
     inviteUser: (b: UserInput & { email: string }) => call<{ id: string; mailSent: boolean; mailProblem?: string }>("POST", "/users", b),

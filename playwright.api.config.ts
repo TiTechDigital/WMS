@@ -26,7 +26,7 @@ export default defineConfig({
   webServer: [
     {
       command: `cd apps/api && npx tsx scripts/e2e-prepare.ts && npx tsx src/server.ts`,
-      env: { DATABASE_URL: DB, PORT: String(API), TRUST_PROXY: "1", ALLOWED_ORIGINS: `http://localhost:${WEB}`, RATE_LIMIT_LOGIN_MAX: "100000", RATE_LIMIT_MAX: "1000000" },
+      env: { DATABASE_URL: DB, PORT: String(API), TRUST_PROXY: "1", ALLOWED_ORIGINS: `http://localhost:${WEB}`, RATE_LIMIT_LOGIN_MAX: "100000", RATE_LIMIT_MAX: "1000000", AI_PROVIDER: "mock" },
       url: `http://localhost:${API}/health`,
       reuseExistingServer: false,
       timeout: 120_000,
