@@ -45,7 +45,7 @@ export const MESSAGES: [en: string, it: string, sq: string][] = [
   ["Your company's daily AI allowance is used up. It resets at midnight UTC, or an Admin can raise it.", "Il limite giornaliero di AI della tua azienda è esaurito. Si azzera a mezzanotte UTC, oppure un Admin può aumentarlo.", "Kuota ditore e AI-së së kompanisë sate është shteruar. Rinovohet në mesnatë UTC, ose një Admin mund ta rrisë."],
   ["Site", "Sito", "Vendi"],
   ["That needed too many steps. Try a narrower question.", "Servivano troppi passaggi. Prova una domanda più mirata.", "Kjo kërkoi shumë hapa. Provo një pyetje më të përcaktuar."],
-  ["Wrong email or password.", "Email o password errata.", "Email ose fjalëkalim i gabuar."],
+  ["Wrong email or password. After several wrong attempts, sign-in pauses for a few minutes.", "Email o password errata. Dopo vari tentativi errati l'accesso si sospende per alcuni minuti.", "Email ose fjalëkalim i gabuar. Pas disa përpjekjeve të gabuara, hyrja pezullohet për disa minuta."],
   ["Too many failed attempts. Try again later.", "Troppi tentativi falliti. Riprova più tardi.", "Shumë përpjekje të dështuara. Provo përsëri më vonë."],
   ["This link is invalid or has expired. Ask for a new one.", "Questo link non è valido o è scaduto. Chiedine uno nuovo.", "Kjo lidhje është e pavlefshme ose ka skaduar. Kërko një të re."],
   ["This needs the Admin role.", "Serve il ruolo Admin.", "Kërkohet roli Admin."],

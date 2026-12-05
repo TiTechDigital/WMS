@@ -1,6 +1,6 @@
 # Implementation status
 
-Branch: `claude/security-remediation` (not merged, not deployed). Statuses use: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED / VERIFIED IN STAGING / VERIFIED IN PRODUCTION. Nothing is verified in staging or production: no staging or production environment was touched.
+Branches (stacked, each built on the previous; none merged, nothing deployed): `claude/security-remediation` → `claude/security-edge-secret` → `claude/security-device-sessions` → `claude/security-mfa` → `claude/security-rls` → `claude/security-audit-integrity` → `claude/security-backups` → `claude/security-hardening`. Statuses use: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED / VERIFIED IN STAGING / VERIFIED IN PRODUCTION. Nothing is verified in staging or production: no staging or production environment was touched.
 
 TESTED means: automated tests written for the specific risk pass locally against a real PostgreSQL and (where relevant) a real browser. It is not an independent assessment.
 
@@ -17,8 +17,14 @@ TESTED means: automated tests written for the specific risk pass locally against
 | 9 | Database roles and RLS | H2 | TESTED | Local, restricted role; not verified in staging or production; FORCE not enabled |
 | 10 | Audit integrity | H3 | TESTED | Async sealing; head hash must be anchored outside the DB |
 | 11 | Backups and DR | M8 | TESTED | Scripts tested locally; workflows not executed; no provider selected |
-| 12 | Remaining hardening | - | NOT STARTED | Idle timeout, generic auth errors, progressive delays, offline queue cleanup, document handling. CSP and security headers are already TESTED (see `printing-security.md` for none; headers are in `next.config.ts`, evidence in `test-evidence.md`). |
+| 12 | Remaining hardening | - | TESTED | Idle timeout, uniform sign-in failure, progressive delay, offline-queue cleanup, document download sandbox, regression tests. CSP/headers earlier. Secret scanning is in CI (never run on GitHub). |
 
 ## Honest limits
-- No finding is closed in the sense of "verified": that needs staging and production evidence that does not exist.
-- The most serious findings (H2 tenant isolation, H3 audit integrity) are **still open**. Until RLS and separate database roles exist, tenant isolation depends on every query remembering its `tenant_id` filter (tested route by route, not enforced by the database).
+- No finding is closed in the sense of "verified": that needs staging and production evidence that does not exist. Every status above is local-test evidence only.
+- **H2 (RLS) only takes effect when an operator creates the `wms_app` role and points `DATABASE_URL` at it**; until then the app still runs as the owner and nothing is enforced by the database. FORCE RLS is not enabled.
+- H3's seal chain detects after-the-fact change; the newest seals can only be protected by anchoring the head hash outside the database.
+- H4 MFA is behind `MFA_ENABLED`; the flag off disables the second factor for enrolled people (rollback path).
+- M8: no storage provider selected; the workflows have never run; RTO unmeasured.
+- GitHub workflows (`security`, `backup`, `backup-verify`), Semgrep, Gitleaks, Trivy and Dependabot have never executed.
+- Two intermittent failures were seen in the full API suite (once in `device-sessions`, once in `ai-tools`); each passed when re-run alone. Cause not diagnosed.
+- No browser e2e for the MFA code step or the Settings Security card.

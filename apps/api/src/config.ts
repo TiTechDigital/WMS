@@ -34,6 +34,10 @@ export const config = {
   mfaEnabled: process.env.MFA_ENABLED === "1",
   /** How long a verified code counts for sensitive actions (minutes). */
   mfaStepUpMinutes: Number(process.env.MFA_STEP_UP_MINUTES ?? 15),
+  /** Minutes without a request after which a session stops working. 0 = no idle limit (the session still ends at its absolute expiry). */
+  sessionIdleMinutes: Number(process.env.SESSION_IDLE_MINUTES ?? 120),
+  /** First wait (ms) after a wrong password for the same company+email; doubles with each further failure, up to 4 s. 0 turns it off. */
+  loginDelayBaseMs: Number(process.env.LOGIN_DELAY_BASE_MS ?? 300),
   loginsPerIp: Number(process.env.RATE_LIMIT_LOGIN_MAX ?? 20),
   loginWindowMs: 10 * 60 * 1000,
   requestsPerMinute: Number(process.env.RATE_LIMIT_MAX ?? 600),

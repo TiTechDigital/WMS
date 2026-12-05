@@ -17,7 +17,7 @@ export async function createSession(db: Db, userId: string, userAgent?: string, 
 
 export async function userForToken(db: Db, token: string): Promise<AuthUser | null> {
   // Before the request has a company, the runtime role cannot read users or sessions; this one narrow function answers for a token.
-  const { rows } = await db.query("SELECT * FROM auth_session_user($1)", [sha(token)]);
+  const { rows } = await db.query("SELECT * FROM auth_session_user($1, $2)", [sha(token), config.sessionIdleMinutes]);
   const r = rows[0];
   return r ? { id: r.id, tenantId: r.tenant_id, email: r.email, name: r.name, role: r.role, siteIds: r.site_ids, extraModules: r.extra_modules, hiddenModules: r.hidden_modules, portalCustomer: r.portal_customer ?? null, sessionId: r.session_id, deviceId: r.device_id ?? null, mfaEnabled: !!r.mfa_enabled, mfaVerifiedAt: r.mfa_verified_at ?? null, mfaRequiredForAdmins: !!r.mfa_required_for_admins } : null;
 }

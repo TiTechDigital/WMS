@@ -12,8 +12,8 @@ describe("server translations", () => {
     expect(localeOf({ headers: {} })).toBe("en");
   });
   it("translates fixed and parameterised messages, leaves unknown text alone", () => {
-    expect(translate("Wrong email or password.", "it")).toBe("Email o password errata.");
-    expect(translate("Wrong email or password.", "en")).toBe("Wrong email or password.");
+    expect(translate("Wrong email or password. After several wrong attempts, sign-in pauses for a few minutes.", "it")).toBe("Email o password errata. Dopo vari tentativi errati l'accesso si sospende per alcuni minuti.");
+    expect(translate("Wrong email or password. After several wrong attempts, sign-in pauses for a few minutes.", "en")).toBe("Wrong email or password. After several wrong attempts, sign-in pauses for a few minutes.");
     expect(translate("Too many requests. Try again in 7 seconds.", "sq")).toBe("Shumë kërkesa. Provo përsëri pas 7 sekondash.");
     expect(translate("Order not found.", "it")).toBe("Non trovato: Ordine.");
     expect(translate("The order is shipped; this action needs it to be allocated.", "it")).toBe("L'ordine è spedito; questa azione richiede che sia allocato.");
@@ -41,8 +41,8 @@ const ctx = useApp();
 describe("API errors follow the request language", () => {
   const login = (locale?: string) => ctx.app.inject({ method: "POST", url: "/auth/login", headers: locale ? { "x-locale": locale } : {}, payload: { tenant: "acme", email: ctx.world.users.Operator.email, password: PASSWORD + "x" } });
   it("answers in English, Italian and Albanian", async () => {
-    expect((await login()).json().message).toBe("Wrong email or password.");
-    expect((await login("it")).json().message).toBe("Email o password errata.");
-    expect((await login("sq")).json().message).toBe("Email ose fjalëkalim i gabuar.");
+    expect((await login()).json().message).toBe("Wrong email or password. After several wrong attempts, sign-in pauses for a few minutes.");
+    expect((await login("it")).json().message).toBe("Email o password errata. Dopo vari tentativi errati l'accesso si sospende per alcuni minuti.");
+    expect((await login("sq")).json().message).toBe("Email ose fjalëkalim i gabuar. Pas disa përpjekjeve të gabuara, hyrja pezullohet për disa minuta.");
   });
 });

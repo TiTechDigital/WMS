@@ -66,7 +66,7 @@ export function documentRoutes(app: FastifyInstance, db: Db) {
     const d = (await db.query("SELECT site_id, name, mime, content FROM documents WHERE id = $1 AND tenant_id = $2", [id, u.tenantId])).rows[0];
     if (!d) throw notFound("Document");
     requireSite(u, d.site_id);
-    return reply.header("content-type", d.mime).header("content-disposition", `attachment; filename*=UTF-8''${encodeURIComponent(d.name)}`).header("x-content-type-options", "nosniff").header("cache-control", "private, no-store").send(d.content);
+    return reply.header("content-type", d.mime).header("content-disposition", `attachment; filename*=UTF-8''${encodeURIComponent(d.name)}`).header("x-content-type-options", "nosniff").header("content-security-policy", "default-src 'none'; sandbox").header("cache-control", "private, no-store").send(d.content);
   });
 
   app.delete("/documents/:id", async (req) => {

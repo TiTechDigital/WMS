@@ -20,6 +20,7 @@ describe("documents", () => {
     expect(f.rawPayload.toString()).toBe("%PDF-1.4 test");
     expect(f.headers["content-disposition"]).toContain("attachment");
     expect(f.headers["x-content-type-options"]).toBe("nosniff");
+    expect(f.headers["content-security-policy"]).toBe("default-src 'none'; sandbox"); // a file opened in the browser can run nothing
   });
   it("refuses wrong types, disguised files, empty and oversized files, and bad data", async () => {
     const op = await as("Operator");

@@ -6,6 +6,7 @@ import { audit } from "../audit.js";
 import { DUMMY_HASH, verifyPassword } from "../auth/password.js";
 import { createSession, deleteSession } from "../auth/sessions.js";
 import { deviceCredentialsValid } from "../plugins/auth.js";
+import { createLoginDelay } from "../login-delay.js";
 import { HttpError } from "../errors.js";
 import { createHash, randomBytes } from "node:crypto";
 import { localeOf } from "../i18n.js";
@@ -15,7 +16,9 @@ import { runAsTenant, withTx } from "../db.js";
 import { requireAuth } from "../plugins/auth.js";
 
 const Login = z.object({ tenant: z.string().min(1).max(60), email: z.string().email().max(200), password: z.string().min(1).max(200) });
-const INVALID = new HttpError(401, "invalid_credentials", "Wrong email or password.");
+// One answer for every failed sign-in (unknown account, wrong password, switched-off account, paused account): nothing here tells which accounts exist.
+const INVALID = new HttpError(401, "invalid_credentials", "Wrong email or password. After several wrong attempts, sign-in pauses for a few minutes.");
+const delay = createLoginDelay(config.loginDelayBaseMs);
 
 export function authRoutes(app: FastifyInstance, db: Db) {
   app.post("/auth/login", async (req, reply) => {
@@ -23,18 +26,23 @@ export function authRoutes(app: FastifyInstance, db: Db) {
     const email = body.email.toLowerCase();
     const { rows } = await db.query("SELECT * FROM auth_login_user($1, $2)", [body.tenant.toLowerCase(), email]);
     const u = rows[0];
-    if (u?.locked_until && new Date(u.locked_until) > new Date()) throw new HttpError(429, "account_locked", "Too many failed attempts. Try again later.");
-    // Always do the same amount of work, whether or not the account exists.
+    const paused = !!u?.locked_until && new Date(u.locked_until) > new Date();
+    // Always do the same amount of work, whether or not the account exists or is paused.
     const ok = await verifyPassword(body.password, u?.password_hash ?? (await DUMMY_HASH));
-    if (!u || !u.active || !ok) {
-      if (u) await runAsTenant(u.tenant_id, async () => {
+    const key = `${body.tenant.toLowerCase()}:${email}`;
+    if (paused || !u || !u.active || !ok) {
+      if (u && !paused) await runAsTenant(u.tenant_id, async () => {
         const fails = u.failed_logins + 1;
         const lock = fails >= config.maxFailedLogins ? new Date(Date.now() + config.lockMinutes * 60_000) : null;
         await db.query("UPDATE users SET failed_logins = $2, locked_until = $3 WHERE id = $1", [u.id, lock ? 0 : fails, lock]);
         await audit(db, { tenantId: u.tenant_id, userId: u.id, action: lock ? "login.locked" : "login.failed", entity: email });
       });
+      else if (u && paused) await runAsTenant(u.tenant_id, () => audit(db, { tenantId: u.tenant_id, userId: u.id, action: "login.blocked", entity: email }));
+      const wait = delay.failure(key);
+      if (wait) await new Promise((r) => setTimeout(r, wait));
       throw INVALID;
     }
+    delay.success(key);
     return runAsTenant(u.tenant_id, async () => {
     await db.query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1", [u.id]);
     // Signing in from an enrolled handheld binds the session to it. Credentials that do not check out are refused, not ignored.

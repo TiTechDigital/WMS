@@ -1,6 +1,6 @@
 # Authentication and MFA (H4)
 
-**Status:** MFA TESTED (API integration tests + unit tests; no browser e2e, not verified in staging/production). Session idle timeout, generic errors, progressive login delays: NOT STARTED (Stage 12).
+**Status:** MFA TESTED (API integration tests + unit tests; no browser e2e, not verified in staging/production). Session idle timeout, uniform sign-in failure, progressive login delays: TESTED (Stage 12, below).
 
 ## Finding and original risk
 Admins sign in with a password only. A phished or reused Admin password gives full control of users, permissions, devices and AI settings.
@@ -41,3 +41,12 @@ Results: API vitest 40 files / 359 passed; root vitest 45 files / 366 passed; bo
 
 ## Rollback
 Set `MFA_ENABLED=0` (or unset): MFA is inert, all sign-ins work as before. Tables can stay. Optional cleanup: drop `user_mfa`, `mfa_recovery_codes`, `sessions.mfa_verified_at`, `tenants.mfa_required_for_admins`.
+
+## Stage 12 additions
+* **Idle timeout:** `sessions.last_seen_at` (migration 036); `auth_session_user(hash, idle_minutes)` ignores a session idle longer than `SESSION_IDLE_MINUTES` (default 120, `0` = off) and moves the clock at most once a minute. Tested: 3 h idle refused, 90 min idle accepted and refreshed.
+* **Uniform sign-in failure:** unknown company, unknown email, wrong password, switched-off account and a paused (locked) account all return the same 401 body and do the same password-hash work; the pause is audited (`login.blocked`) but no longer revealed by a distinct 429 `account_locked`. Cost: a legitimate user who is paused sees the generic message, which now says that sign-in pauses for a few minutes after several wrong attempts. `forgot` was already uniform.
+* **Progressive delay:** the n-th recent wrong attempt for the same company+email waits 300·2^(n-1) ms (cap 4 s) before answering, keyed by what was typed so it does not distinguish real accounts. In-memory per API instance (several instances each count separately); the per-address throttle and the 5-failure account pause remain. `LOGIN_DELAY_BASE_MS=0` disables it.
+* **Handheld offline queue:** queued changes are tagged with their author and replayed only under that author's sign-in; on sign-in/out, refused changes and other people's changes older than a day are removed. Unsent changes of the signed-out person remain on the device (to avoid silent data loss) until they sign in again or a day passes after someone else does. Tested in `tests/unit/offline-queue-owner.test.ts`.
+* **Documents:** downloads add `Content-Security-Policy: default-src 'none'; sandbox` to the existing attachment/nosniff/content-sniffing checks, size cap and type allow-list.
+* **Regression suite:** `apps/api/test/security-regression.test.ts` (cookie flags, no secrets in responses, headers, origin check, anonymous refusal, least privilege).
+Limitations: the delay and the uniform failure do not stop distributed guessing across many addresses; MFA covers Admins only.

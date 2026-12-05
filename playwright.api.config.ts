@@ -27,7 +27,7 @@ export default defineConfig({
     {
       // The database is prepared as its owner; the API then runs as the restricted runtime role (wms_app), so these tests exercise row-level security too.
       command: `cd apps/api && npx tsx scripts/e2e-prepare.ts && DATABASE_URL='${DB}?options=-c%20role%3Dwms_app' MIGRATION_DATABASE_URL='${DB}' npx tsx src/server.ts`,
-      env: { DATABASE_URL: DB, PORT: String(API), TRUST_PROXY: "1", ALLOWED_ORIGINS: `http://localhost:${WEB}`, EDGE_SECRETS: "e2e-edge-secret-0123456789abcdef-aaaa,e2e-edge-secret-0123456789abcdef-bbbb", EDGE_ENFORCE: "1", RATE_LIMIT_LOGIN_MAX: "100000", RATE_LIMIT_MAX: "1000000", AI_PROVIDER: "mock" },
+      env: { DATABASE_URL: DB, PORT: String(API), TRUST_PROXY: "1", ALLOWED_ORIGINS: `http://localhost:${WEB}`, EDGE_SECRETS: "e2e-edge-secret-0123456789abcdef-aaaa,e2e-edge-secret-0123456789abcdef-bbbb", EDGE_ENFORCE: "1", RATE_LIMIT_LOGIN_MAX: "100000", LOGIN_DELAY_BASE_MS: "0", RATE_LIMIT_MAX: "1000000", AI_PROVIDER: "mock" },
       url: `http://localhost:${API}/health`,
       reuseExistingServer: false,
       timeout: 120_000,

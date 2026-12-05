@@ -50,9 +50,23 @@ describe("login and sessions", () => {
   it("locks the account after repeated failures, even for the right password", async () => {
     for (let i = 0; i < 5; i++) await login(ctx.app, ctx.world.users.Manager.email, "acme", "bad-password-x");
     const ok = await login(ctx.app, ctx.world.users.Manager.email);
-    expect(ok.res.statusCode).toBe(429);
+    // A paused account answers exactly like an unknown one: the response does not say that the account exists.
+    const unknown = await login(ctx.app, "nobody@acme.test");
+    expect(ok.res.statusCode).toBe(401);
+    expect(ok.res.json()).toEqual(unknown.res.json());
+    expect(ok.cookie).toBe("");
     const { rows } = await ctx.db.query("SELECT action FROM audit_log WHERE action LIKE 'login.%' ORDER BY id");
-    expect(rows.map((r) => r.action)).toContain("login.locked");
+    expect(rows.map((r) => r.action)).toEqual(expect.arrayContaining(["login.locked", "login.blocked"]));
+  });
+  it("ends a session that has been idle too long, and keeps one that is in use", async () => {
+    const { cookie } = await login(ctx.app, ctx.world.users.Operator.email);
+    expect((await ctx.app.inject({ method: "GET", url: "/auth/me", headers: { cookie } })).statusCode).toBe(200);
+    await ctx.db.query("UPDATE sessions SET last_seen_at = now() - interval '3 hours'");
+    expect((await ctx.app.inject({ method: "GET", url: "/auth/me", headers: { cookie } })).statusCode).toBe(401);
+    const again = await login(ctx.app, ctx.world.users.Operator.email);
+    await ctx.db.query("UPDATE sessions SET last_seen_at = now() - interval '90 minutes'");
+    expect((await ctx.app.inject({ method: "GET", url: "/auth/me", headers: { cookie: again.cookie } })).statusCode).toBe(200);
+    expect(Number((await ctx.db.query("SELECT count(*) AS n FROM sessions WHERE last_seen_at > now() - interval '5 minutes'")).rows[0].n)).toBe(1); // the use moved the clock
   });
   it("logout ends the session on the server", async () => {
     const { cookie } = await login(ctx.app, ctx.world.users.Operator.email);
