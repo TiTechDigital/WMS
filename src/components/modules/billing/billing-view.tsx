@@ -14,6 +14,7 @@ import { REFERENCE_NOW } from "@/lib/constants";
 import { formatCurrency } from "@/lib/format";
 import { invoiceCsv } from "@/lib/domain/billing";
 import type { Invoice, RateCard } from "@/types";
+import { t as tr, tx } from "@/lib/i18n";
 
 const TONE: Record<Invoice["status"], BadgeTone> = { issued: "primary", paid: "success", void: "neutral" };
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -34,13 +35,13 @@ export function BillingView() {
     e.preventDefault();
     const r = actions.generateInvoice(customerId, from, to) as Invoice | string | undefined;
     if (typeof r === "string") setMsg(r);
-    else if (r) { setMsg(""); toast.success(`${r.id} issued`, { description: `${r.customerName} · ${formatCurrency(r.total, true)}` }); }
+    else if (r) { setMsg(""); toast.success(tr("{id} issued", { id: r.id }), { description: `${r.customerName} · ${formatCurrency(r.total, true)}` }); }
   };
   const saveCard = (e: React.FormEvent) => {
     e.preventDefault();
     const errs = actions.setRateCard(Object.fromEntries(FIELDS.map(([k]) => [k, Number(card[k])])) as unknown as RateCard) as string[] | undefined;
     setCardErrors(errs ?? []);
-    if (errs && errs.length === 0) toast.success("Rate card saved");
+    if (errs && errs.length === 0) toast.success(tr("Rate card saved"));
   };
   const download = (i: Invoice) => {
     const url = URL.createObjectURL(new Blob([invoiceCsv(i)], { type: "text/csv" }));
@@ -51,36 +52,36 @@ export function BillingView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Billing" description="Activity-based invoicing for customers from shipped orders" />
-      <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">Charges cover picks, units, cartons and freight pass-through. Storage billing needs per-customer stock ownership, which arrives with the backend.</p>
+      <PageHeader title={tr("Billing")} description={tr("Activity-based invoicing for customers from shipped orders")} />
+      <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{tr("Charges cover picks, units, cartons and freight pass-through. Storage billing needs per-customer stock ownership, which arrives with the backend.")}</p>
       <Kpis items={[["Invoices", live.length], ["Outstanding", formatCurrency(live.filter((i) => i.status === "issued").reduce((t, i) => t + i.total, 0), true)], ["Paid", formatCurrency(live.filter((i) => i.status === "paid").reduce((t, i) => t + i.total, 0), true)], ["Customers", customers.length]]} />
       <div className="grid gap-3 lg:grid-cols-2">
-        <form onSubmit={generate} aria-label="Generate invoice" className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
-          <h2 className="text-sm font-semibold">Generate invoice</h2>
-          <label className="block text-xs">Customer
+        <form onSubmit={generate} aria-label={tr("Generate invoice")} className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
+          <h2 className="text-sm font-semibold">{tr("Generate invoice")}</h2>
+          <label className="block text-xs">{tr("Customer")}
             <select required value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="mt-1 block h-9 w-full rounded-md border bg-surface px-2 text-sm">
-              <option value="">Select…</option>
+              <option value="">{tr("Select…")}</option>
               {customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
           <div className="flex gap-3">
-            <label className="text-xs">From<Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1" /></label>
-            <label className="text-xs">To<Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1" /></label>
+            <label className="text-xs">{tr("From")}<Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1" /></label>
+            <label className="text-xs">{tr("To")}<Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1" /></label>
           </div>
-          <Button type="submit" disabled={!allowed} title={allowed ? undefined : "Needs the Manager role"}>Generate invoice</Button>
+          <Button type="submit" disabled={!allowed} title={allowed ? undefined : tr("Needs the Manager role")}>{tr("Generate invoice")}</Button>
           {msg && <p role="alert" className="text-sm text-danger-text">{msg}</p>}
         </form>
-        <form onSubmit={saveCard} aria-label="Rate card" className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
-          <h2 className="text-sm font-semibold">Rate card</h2>
+        <form onSubmit={saveCard} aria-label={tr("Rate card")} className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
+          <h2 className="text-sm font-semibold">{tr("Rate card")}</h2>
           <div className="grid grid-cols-2 gap-3">
-            {FIELDS.map(([k, label]) => <label key={k} className="text-xs">{label}<Input inputMode="decimal" value={card[k]} onChange={(e) => setCard((c) => ({ ...c, [k]: e.target.value }))} className="mt-1" /></label>)}
+            {FIELDS.map(([k, label]) => <label key={k} className="text-xs">{tx(label)}<Input inputMode="decimal" value={card[k]} onChange={(e) => setCard((c) => ({ ...c, [k]: e.target.value }))} className="mt-1" /></label>)}
           </div>
-          <Button type="submit" variant="outline" disabled={!allowed}>Save rate card</Button>
+          <Button type="submit" variant="outline" disabled={!allowed}>{tr("Save rate card")}</Button>
           {cardErrors.length > 0 && <ul role="alert" className="text-sm text-danger-text">{cardErrors.map((e) => <li key={e}>{e}</li>)}</ul>}
         </form>
       </div>
-      {invoices.length === 0 ? <EmptyState title="No invoices yet" description="Generate one for a customer with shipped orders." /> : (
-        <MiniTable caption="Invoices" head={["Invoice", "Customer", "Period", { label: "Orders", right: true }, { label: "Total", right: true }, "Status", { label: "Actions", right: true }]}>
+      {invoices.length === 0 ? <EmptyState title={tr("No invoices yet")} description={tr("Generate one for a customer with shipped orders.")} /> : (
+        <MiniTable caption={tr("Invoices")} head={["Invoice", "Customer", "Period", { label: "Orders", right: true }, { label: "Total", right: true }, "Status", { label: "Actions", right: true }]}>
           {invoices.map((i) => (
             <tr key={i.id}>
               <td className="px-3 py-2 font-mono">{i.id}</td>
@@ -91,9 +92,9 @@ export function BillingView() {
               <td className="px-3 py-2"><Badge tone={TONE[i.status]}>{i.status}</Badge></td>
               <td className="px-3 py-2 text-right">
                 <span className="inline-flex gap-1">
-                  <Button size="sm" variant="outline" onClick={() => download(i)} aria-label={`Download CSV for ${i.id}`}>CSV</Button>
-                  {i.status === "issued" && <Button size="sm" variant="outline" disabled={!allowed} onClick={() => actions.setInvoiceStatus(i.id, "paid")} aria-label={`Mark ${i.id} paid`}>Mark paid</Button>}
-                  {i.status === "issued" && <Button size="sm" variant="outline" disabled={!allowed} onClick={() => actions.setInvoiceStatus(i.id, "void")} aria-label={`Void ${i.id}`}>Void</Button>}
+                  <Button size="sm" variant="outline" onClick={() => download(i)} aria-label={tr("Download CSV for {id}", { id: i.id })}>{tr("CSV")}</Button>
+                  {i.status === "issued" && <Button size="sm" variant="outline" disabled={!allowed} onClick={() => actions.setInvoiceStatus(i.id, "paid")} aria-label={tr("Mark {id} paid", { id: i.id })}>{tr("Mark paid")}</Button>}
+                  {i.status === "issued" && <Button size="sm" variant="outline" disabled={!allowed} onClick={() => actions.setInvoiceStatus(i.id, "void")} aria-label={tr("Void {id}", { id: i.id })}>{tr("Void")}</Button>}
                 </span>
               </td>
             </tr>

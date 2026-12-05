@@ -6,6 +6,7 @@ import { Hint } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { LOCATION_STATUS } from "@/lib/status";
 import type { Location, Zone } from "@/types";
+import { t, tx } from "@/lib/i18n";
 
 /** Sequential ramp (one hue, light → dark) for occupancy. */
 const RAMP = [
@@ -60,7 +61,7 @@ function Cell({ l, onSelect, highlight, className, children }: { l: Location; on
         )}
       >
         {children}
-        <span className="sr-only">{`${l.code}, ${pct}% occupied`}</span>
+        <span className="sr-only">{t("{code}, {pct}% occupied", { code: l.code, pct: pct })}</span>
       </button>
     </Hint>
   );
@@ -119,7 +120,7 @@ function ZoneLabel({ zone, pct, count }: { zone: Zone; pct: number; count: numbe
         )}
       </div>
       <span className="text-2xs text-muted-foreground tabular">
-        <span className="font-semibold text-foreground">{pct.toFixed(0)}%</span> · {count} loc
+        <span className="font-semibold text-foreground">{pct.toFixed(0)}%</span> · {count} {t("loc")}
       </span>
     </div>
   );
@@ -137,7 +138,7 @@ export function WarehouseMap({ locations, zones, onSelect, highlight }: { locati
     const ls = code === "R" ? recv : ship;
     return (
       <div className="flex flex-col rounded-md border border-dashed bg-surface p-2">
-        <div className="mb-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</div>
+        <div className="mb-2 text-center text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{tx(title)}</div>
         <div className="flex flex-1 flex-col gap-1">
           {ls.map((l) => (
             <Cell key={l.id} l={l} onSelect={onSelect} highlight={highlight} className="flex h-7 w-full items-center justify-center">
@@ -153,7 +154,7 @@ export function WarehouseMap({ locations, zones, onSelect, highlight }: { locati
     <div className="space-y-3">
       {/* Dock doors */}
       <div className="flex items-center gap-2">
-        <span className="w-16 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Docks</span>
+        <span className="w-16 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{t("Docks")}</span>
         <div className="flex flex-1 gap-1.5">
           {docks.map((d) => (
             <Hint key={d.id} label={`${d.code} · ${d.status !== "active" ? LOCATION_STATUS[d.status].label : d.occupied ? "Trailer at door" : "Available"}`}>
@@ -174,7 +175,7 @@ export function WarehouseMap({ locations, zones, onSelect, highlight }: { locati
       </div>
 
       <div className="grid grid-cols-[72px_1fr_72px] gap-3">
-        {recv.length ? <Staging code="R" title="Receiving" /> : <div />}
+        {recv.length ? <Staging code="R" title={t("Receiving")} /> : <div />}
         <div className="space-y-3">
           <div className="grid gap-3 xl:grid-cols-2">
             {z("A") && <RackZone zone={z("A")!} locs={byZone("A")} onSelect={onSelect} highlight={highlight} />}
@@ -196,7 +197,7 @@ export function WarehouseMap({ locations, zones, onSelect, highlight }: { locati
             </div>
           )}
         </div>
-        {ship.length ? <Staging code="S" title="Shipping" /> : <div />}
+        {ship.length ? <Staging code="S" title={t("Shipping")} /> : <div />}
       </div>
     </div>
   );
@@ -205,7 +206,7 @@ export function WarehouseMap({ locations, zones, onSelect, highlight }: { locati
 export function MapLegend() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-2xs text-muted-foreground">
-      <span className="font-medium text-foreground">Occupancy</span>
+      <span className="font-medium text-foreground">{t("Occupancy")}</span>
       <span className="flex items-center gap-0.5">
         {RAMP.map((r) => (
           <span key={r.label} title={r.label} className={cn("h-3 w-5 border border-black/[0.06] first:rounded-l last:rounded-r", r.cls)} />
@@ -213,13 +214,13 @@ export function MapLegend() {
       </span>
       <span>0% → 90%+</span>
       <span className="flex items-center gap-1.5">
-        <span className="bg-hatch size-3 rounded-[2px] border border-danger/40 bg-danger-soft" /> Blocked
+        <span className="bg-hatch size-3 rounded-[2px] border border-danger/40 bg-danger-soft" /> {t("Blocked")}
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="size-3 rounded-[2px] border border-warning/50 bg-warning-soft" /> Maintenance
+        <span className="size-3 rounded-[2px] border border-warning/50 bg-warning-soft" /> {t("Maintenance")}
       </span>
       <span className="flex items-center gap-1.5">
-        <span className="size-3 rounded-[2px] ring-2 ring-[#eb6834] ring-offset-1" /> Search match
+        <span className="size-3 rounded-[2px] ring-2 ring-[#eb6834] ring-offset-1" /> {t("Search match")}
       </span>
     </div>
   );

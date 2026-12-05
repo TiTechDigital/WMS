@@ -20,6 +20,7 @@ import { Field } from "@/components/shared/form-field";
 import { ORDER_STATUS } from "@/lib/status";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
 import type { Customer, CustomerType, SlaTier } from "@/types";
+import { t as tr, tx } from "@/lib/i18n";
 
 const CUSTOMER_STATUS: Record<Customer["status"], { label: string; tone: BadgeTone }> = {
   active: { label: "Active", tone: "success" },
@@ -58,7 +59,7 @@ export function CustomersView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Customers" description="Accounts, SLA tiers and ship-to data" actions={<Button onClick={() => setAddOpen(true)}><Plus /> Add customer</Button>} />
+      <PageHeader title={tr("Customers")} description={tr("Accounts, SLA tiers and ship-to data")} actions={<Button onClick={() => setAddOpen(true)}><Plus /> {tr("Add customer")}</Button>} />
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border shadow-card md:grid-cols-4">
         {[
           ["Active accounts", `${customers.filter((c) => c.status === "active").length}`],
@@ -75,7 +76,7 @@ export function CustomersView() {
       <DataTable
         columns={columns}
         data={rows}
-        searchPlaceholder="Search customer, contact, city…"
+        searchPlaceholder={tr("Search customer, contact, city…")}
         searchText={(r) => `${r.name} ${r.code} ${r.contactName} ${r.email} ${r.location}`}
         facets={[
           { columnId: "type", title: "Type", options: TYPES.map((t) => ({ label: t, value: t })) },
@@ -98,7 +99,7 @@ export function CustomersView() {
                   <Badge tone={TIER_TONE[sel.slaTier]}>{sel.slaTier}</Badge>
                   <StatusBadge map={CUSTOMER_STATUS} value={sel.status} />
                 </div>
-                <SheetDescription className="font-mono">{sel.code} · {sel.type}</SheetDescription>
+                <SheetDescription className="font-mono">{sel.code} · {tx(sel.type)}</SheetDescription>
               </SheetHeader>
               <SheetBody className="space-y-6">
                 <div className="grid grid-cols-3 gap-2">
@@ -107,11 +108,11 @@ export function CustomersView() {
                   ))}
                 </div>
                 <div>
-                  <SectionTitle>Account</SectionTitle>
+                  <SectionTitle>{tr("Account")}</SectionTitle>
                   <DescriptionList items={[["Contact", sel.contactName], ["Email", <a key="e" href={`mailto:${sel.email}`} className="text-primary hover:underline">{sel.email}</a>], ["Phone", sel.phone], ["Ship-to", `${sel.address.line1}, ${sel.address.city}, ${sel.address.state} ${sel.address.postalCode}`]]} />
                 </div>
                 <div>
-                  <SectionTitle>Recent orders</SectionTitle>
+                  <SectionTitle>{tr("Recent orders")}</SectionTitle>
                   <div className="divide-y rounded-md border">
                     {recent.map((o) => (
                       <Link key={o.id} href={`/orders?id=${o.id}`} className="flex items-center justify-between px-3 py-2 hover:bg-subtle">
@@ -119,14 +120,14 @@ export function CustomersView() {
                         <span className="flex items-center gap-2 text-xs text-muted-foreground">{formatDateTime(o.createdAt)} <StatusBadge map={ORDER_STATUS} value={o.status} /></span>
                       </Link>
                     ))}
-                    {recent.length === 0 && <div className="px-3 py-4 text-center text-xs text-muted-foreground">No orders yet</div>}
+                    {recent.length === 0 && <div className="px-3 py-4 text-center text-xs text-muted-foreground">{tr("No orders yet")}</div>}
                   </div>
                 </div>
               </SheetBody>
               <SheetFooter className="justify-between">
                 <div className="flex gap-1">
-                  <Button variant="ghost" asChild><a href={`mailto:${sel.email}`}><Mail /> Email</a></Button>
-                  <Button variant="ghost" asChild><a href={`tel:${sel.phone.replace(/[^+\d]/g, "")}`}><Phone /> Call</a></Button>
+                  <Button variant="ghost" asChild><a href={`mailto:${sel.email}`}><Mail /> {tr("Email")}</a></Button>
+                  <Button variant="ghost" asChild><a href={`tel:${sel.phone.replace(/[^+\d]/g, "")}`}><Phone /> {tr("Call")}</a></Button>
                 </div>
                 <div className="flex gap-2">
                   <Button
@@ -134,12 +135,12 @@ export function CustomersView() {
                     onClick={() => {
                       const status = sel.status === "credit_hold" ? "active" : "credit_hold";
                       actions.upsertCustomer({ ...sel, status });
-                      toast.success(status === "credit_hold" ? `${sel.name} placed on credit hold` : `Credit hold released`);
+                      toast.success(status === "credit_hold" ? tr("{name} placed on credit hold", { name: sel.name }) : tr("Credit hold released"));
                     }}
                   >
-                    {sel.status === "credit_hold" ? "Release credit hold" : "Credit hold"}
+                    {sel.status === "credit_hold" ? tr("Release credit hold") : tr("Credit hold")}
                   </Button>
-                  <Button asChild><Link href="/orders?new=1"><ClipboardList /> New order</Link></Button>
+                  <Button asChild><Link href="/orders?new=1"><ClipboardList /> {tr("New order")}</Link></Button>
                 </div>
               </SheetFooter>
             </>
@@ -165,9 +166,9 @@ function AddCustomerDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!f.name.trim() || !f.contactName.trim()) return setError("Company and contact name are required.");
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) return setError("Enter a valid email address.");
-    if (!f.line1.trim() || !f.city.trim() || !f.state.trim()) return setError("A complete ship-to address is required.");
+    if (!f.name.trim() || !f.contactName.trim()) return setError(tr("Company and contact name are required."));
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) return setError(tr("Enter a valid email address."));
+    if (!f.line1.trim() || !f.city.trim() || !f.state.trim()) return setError(tr("A complete ship-to address is required."));
     const c: Customer = {
       id: `cus_${Date.now().toString(36)}`,
       code: `CUS-${2800 + customers.length * 13}`,
@@ -184,7 +185,7 @@ function AddCustomerDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       status: "active",
     };
     actions.upsertCustomer(c);
-    toast.success(`${c.name} added`, { description: c.code });
+    toast.success(tr("{name} added", { name: c.name }), { description: c.code });
     onOpenChange(false);
   };
   return (
@@ -192,30 +193,30 @@ function AddCustomerDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       <DialogContent size="md">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>Add customer</DialogTitle>
-            <DialogDescription>Create a ship-to account for order entry.</DialogDescription>
+            <DialogTitle>{tr("Add customer")}</DialogTitle>
+            <DialogDescription>{tr("Create a ship-to account for order entry.")}</DialogDescription>
           </DialogHeader>
           <DialogBody className="grid gap-4 sm:grid-cols-2">
-            <Field label="Company name" required className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name", e.target.value)} autoFocus /></Field>
-            <Field label="Type">
+            <Field label={tr("Company name")} required className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name", e.target.value)} autoFocus /></Field>
+            <Field label={tr("Type")}>
               <Select value={f.type} onValueChange={(v) => set("type", v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select>
             </Field>
-            <Field label="SLA tier">
+            <Field label={tr("SLA tier")}>
               <Select value={f.slaTier} onValueChange={(v) => set("slaTier", v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Platinum", "Gold", "Standard"].map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select>
             </Field>
-            <Field label="Contact name" required><Input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} /></Field>
-            <Field label="Email" required><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
-            <Field label="Street address" required className="sm:col-span-2"><Input value={f.line1} onChange={(e) => set("line1", e.target.value)} /></Field>
-            <Field label="City" required><Input value={f.city} onChange={(e) => set("city", e.target.value)} /></Field>
+            <Field label={tr("Contact name")} required><Input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} /></Field>
+            <Field label={tr("Email")} required><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
+            <Field label={tr("Street address")} required className="sm:col-span-2"><Input value={f.line1} onChange={(e) => set("line1", e.target.value)} /></Field>
+            <Field label={tr("City")} required><Input value={f.city} onChange={(e) => set("city", e.target.value)} /></Field>
             <div className="grid grid-cols-2 gap-2">
-              <Field label="State" required><Input maxLength={2} value={f.state} onChange={(e) => set("state", e.target.value)} /></Field>
-              <Field label="ZIP"><Input value={f.postalCode} onChange={(e) => set("postalCode", e.target.value)} /></Field>
+              <Field label={tr("State")} required><Input maxLength={2} value={f.state} onChange={(e) => set("state", e.target.value)} /></Field>
+              <Field label={tr("ZIP")}><Input value={f.postalCode} onChange={(e) => set("postalCode", e.target.value)} /></Field>
             </div>
             {error && <p className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger-text sm:col-span-2">{error}</p>}
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit">Add customer</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tr("Cancel")}</Button>
+            <Button type="submit">{tr("Add customer")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

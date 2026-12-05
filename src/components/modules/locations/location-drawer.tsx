@@ -14,6 +14,7 @@ import { useWms } from "@/store/wms-store";
 import { LOCATION_STATUS, LOCATION_TYPE_LABEL, STOCK_STATUS } from "@/lib/status";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Location } from "@/types";
+import { t } from "@/lib/i18n";
 
 export function LocationDrawer({ location, onOpenChange }: { location: Location | null; onOpenChange: (v: boolean) => void }) {
   const { inventory, warehouse, zones, actions } = useWms();
@@ -35,7 +36,7 @@ export function LocationDrawer({ location, onOpenChange }: { location: Location 
   const setStatus = (s: Location["status"]) => {
     if (!location) return;
     actions.setLocationStatus(location.id, s);
-    toast.success(`${location.code} set to ${LOCATION_STATUS[s].label.toLowerCase()}`);
+    toast.success(t("{code} set to {v1}", { code: location.code, v1: LOCATION_STATUS[s].label.toLowerCase() }));
   };
 
   return (
@@ -55,7 +56,7 @@ export function LocationDrawer({ location, onOpenChange }: { location: Location 
             </SheetHeader>
             <SheetBody className="space-y-5">
               <div>
-                <SectionTitle>Address</SectionTitle>
+                <SectionTitle>{t("Address")}</SectionTitle>
                 <div className="flex flex-wrap items-center gap-1 text-xs">
                   {hierarchy.map(([k, v], i) => (
                     <span key={k} className="flex items-center gap-1">
@@ -69,18 +70,18 @@ export function LocationDrawer({ location, onOpenChange }: { location: Location 
                 </div>
               </div>
               <div>
-                <SectionTitle>Occupancy</SectionTitle>
+                <SectionTitle>{t("Occupancy")}</SectionTitle>
                 <div className="flex items-baseline justify-between">
                   <span className="text-2xl font-semibold tabular">{pct.toFixed(0)}%</span>
                   <span className="text-xs text-muted-foreground tabular">
-                    {formatNumber(location.occupied)} / {formatNumber(location.capacity)} {location.type === "dock" ? "trailer" : "units"}
+                    {formatNumber(location.occupied)} / {formatNumber(location.capacity)} {location.type === "dock" ? t("trailer") : t("units")}
                   </span>
                 </div>
                 <Progress value={pct} tone={utilizationTone(pct)} size="md" className="mt-2" />
-                <div className="mt-2 text-2xs text-muted-foreground">Last counted {formatDate(location.lastCountedAt)}</div>
+                <div className="mt-2 text-2xs text-muted-foreground">{t("Last counted")} {formatDate(location.lastCountedAt)}</div>
               </div>
               <div>
-                <SectionTitle>Assigned products ({items.length})</SectionTitle>
+                <SectionTitle>{t("Assigned products (")}{items.length})</SectionTitle>
                 {items.length ? (
                   <div className="divide-y rounded-md border">
                     {items.map((r) => (
@@ -100,7 +101,7 @@ export function LocationDrawer({ location, onOpenChange }: { location: Location 
                     ))}
                   </div>
                 ) : (
-                  <EmptyState title="Empty location" description={location.status === "active" ? "Available for putaway." : "Not available for putaway."} className="rounded-md border py-8" />
+                  <EmptyState title={t("Empty location")} description={location.status === "active" ? t("Available for putaway.") : t("Not available for putaway.")} className="rounded-md border py-8" />
                 )}
               </div>
             </SheetBody>
@@ -109,25 +110,25 @@ export function LocationDrawer({ location, onOpenChange }: { location: Location 
                 variant="secondary"
                 onClick={() => {
                   actions.log({ module: "Inventory", action: "Cycle count scheduled", entity: location.code, details: "Ad-hoc count requested", severity: "info" });
-                  toast.success("Count task created", { description: `${location.code} added to the RF count queue` });
+                  toast.success(t("Count task created"), { description: t("{code} added to the RF count queue", { code: location.code }) });
                 }}
               >
-                <ClipboardCheck /> Count
+                <ClipboardCheck /> {t("Count")}
               </Button>
               <div className="flex gap-2">
                 {location.status !== "active" && (
                   <Button variant="secondary" onClick={() => setStatus("active")}>
-                    <CheckCircle2 /> Activate
+                    <CheckCircle2 /> {t("Activate")}
                   </Button>
                 )}
                 {location.status !== "maintenance" && (
                   <Button variant="secondary" onClick={() => setStatus("maintenance")}>
-                    <Wrench /> Maintenance
+                    <Wrench /> {t("Maintenance")}
                   </Button>
                 )}
                 {location.status !== "blocked" && (
                   <Button variant="danger" onClick={() => setStatus("blocked")}>
-                    <Ban /> Block
+                    <Ban /> {t("Block")}
                   </Button>
                 )}
               </div>

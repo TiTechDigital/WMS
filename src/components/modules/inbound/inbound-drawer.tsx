@@ -18,6 +18,7 @@ import { NEXT_ACTION, shipmentTotals } from "./inbound-shared";
 import { PutawayPlan } from "./putaway-plan";
 import { useAuth } from "@/store/auth";
 import { cn } from "@/lib/utils";
+import { t as tr, tx } from "@/lib/i18n";
 
 export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenChange: (v: boolean) => void }) {
   const { inbound, suppliers, actions } = useWms();
@@ -30,7 +31,7 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
   const advance = () => {
     if (!s) return;
     const next = actions.advanceInbound(s.id);
-    if (next) toast.success(`${s.id} → ${INBOUND_STATUS[next].label}`, { description: next === "completed" ? "Stock posted to inventory" : undefined });
+    if (next) toast.success(`${s.id} → ${INBOUND_STATUS[next].label}`, { description: next === "completed" ? tr("Stock posted to inventory") : undefined });
   };
 
   return (
@@ -44,7 +45,7 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                 <div className="flex items-center gap-2">
                   <SheetTitle className="font-mono">{s.id}</SheetTitle>
                   <StatusBadge map={INBOUND_STATUS} value={s.status} />
-                  <Badge tone={PRIORITY[s.priority].tone}>{PRIORITY[s.priority].label}</Badge>
+                  <Badge tone={PRIORITY[s.priority].tone}>{tx(PRIORITY[s.priority].label)}</Badge>
                 </div>
                 <SheetDescription>
                   {s.poNumber} · {s.supplierName}
@@ -67,7 +68,7 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                 </div>
 
                 <div>
-                  <SectionTitle>Shipment</SectionTitle>
+                  <SectionTitle>{tr("Shipment")}</SectionTitle>
                   <DescriptionList
                     columns={3}
                     items={[
@@ -83,7 +84,7 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                 </div>
 
                 <div>
-                  <SectionTitle>Supplier</SectionTitle>
+                  <SectionTitle>{tr("Supplier")}</SectionTitle>
                   <DescriptionList
                     columns={3}
                     items={[
@@ -100,16 +101,16 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                 {(s.status === "quality_check" || s.status === "putaway") && <PutawayPlan shipment={s} />}
 
                 <div>
-                  <SectionTitle action={editable ? <span className="text-2xs text-primary">Enter counted quantities</span> : undefined}>Lines ({s.lines.length})</SectionTitle>
+                  <SectionTitle action={editable ? <span className="text-2xs text-primary">{tr("Enter counted quantities")}</span> : undefined}>{tr("Lines (")}{s.lines.length})</SectionTitle>
                   <div className="overflow-hidden rounded-md border">
                     <table className="w-full text-[13px]">
                       <thead className="bg-subtle text-xs text-muted-foreground">
                         <tr>
-                          <th scope="col" className="px-3 py-2 text-left font-medium">SKU</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Expected</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Received</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Damaged</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Diff.</th>
+                          <th scope="col" className="px-3 py-2 text-left font-medium">{tr("SKU")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Expected")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Received")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Damaged")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Diff.")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -124,14 +125,14 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                               <td className="px-3 py-2 text-right tabular">{formatNumber(l.expected)}</td>
                               <td className="px-3 py-2 text-right">
                                 {editable ? (
-                                  <Input type="number" min={0} className="ml-auto h-7 w-20 text-right" value={l.received} onChange={(e) => actions.updateInboundLine(s.id, l.sku, Math.max(0, Number(e.target.value)), l.damaged)} aria-label={`Received ${l.sku}`} />
+                                  <Input type="number" min={0} className="ml-auto h-7 w-20 text-right" value={l.received} onChange={(e) => actions.updateInboundLine(s.id, l.sku, Math.max(0, Number(e.target.value)), l.damaged)} aria-label={tr("Received {sku}", { sku: l.sku })} />
                                 ) : (
                                   <span className="tabular">{formatNumber(l.received)}</span>
                                 )}
                               </td>
                               <td className="px-3 py-2 text-right">
                                 {editable ? (
-                                  <Input type="number" min={0} className="ml-auto h-7 w-16 text-right" value={l.damaged} onChange={(e) => actions.updateInboundLine(s.id, l.sku, l.received, Math.max(0, Number(e.target.value)))} aria-label={`Damaged ${l.sku}`} />
+                                  <Input type="number" min={0} className="ml-auto h-7 w-16 text-right" value={l.damaged} onChange={(e) => actions.updateInboundLine(s.id, l.sku, l.received, Math.max(0, Number(e.target.value)))} aria-label={tr("Damaged {sku}", { sku: l.sku })} />
                                 ) : (
                                   <span className={cn("tabular", l.damaged > 0 && "text-warning-text")}>{l.damaged}</span>
                                 )}
@@ -153,29 +154,29 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                     variant="ghost"
                     onClick={() => {
                       actions.log({ module: "Inbound", action: "Labels printed", entity: s.id, details: `${s.pallets} LPN labels → ZB-RECV-01`, severity: "info" });
-                      toast.success(`${s.pallets} pallet labels sent to ZB-RECV-01`);
+                      toast.success(tr("{pallets} pallet labels sent to ZB-RECV-01", { pallets: s.pallets }));
                     }}
                   >
-                    <Printer /> Print LPNs
+                    <Printer /> {tr("Print LPNs")}
                   </Button>
                   {t.counted && t.variance !== 0 && (
                     <Button
                       variant="ghost"
                       onClick={() => {
                         actions.log({ module: "Inbound", action: "Discrepancy reported", entity: s.id, details: `${t.variance} units vs ${s.poNumber} — ${s.supplierName} notified`, severity: "warning" });
-                        toast.success("Discrepancy report sent", { description: `${s.supplierName} notified of ${t.variance} unit variance` });
+                        toast.success(tr("Discrepancy report sent"), { description: tr("{supplierName} notified of {variance} unit variance", { supplierName: s.supplierName, variance: t.variance }) });
                       }}
                     >
-                      <AlertTriangle /> Report discrepancy
+                      <AlertTriangle /> {tr("Report discrepancy")}
                     </Button>
                   )}
                 </div>
                 {NEXT_ACTION[s.status] ? (
-                  <Button onClick={advance} disabled={!canReceive} title={canReceive ? undefined : "Needs the Operator role or higher"}>
+                  <Button onClick={advance} disabled={!canReceive} title={canReceive ? undefined : tr("Needs the Operator role or higher")}>
                     {NEXT_ACTION[s.status]} <ArrowRight />
                   </Button>
                 ) : (
-                  <span className="text-xs text-muted-foreground">Completed {s.completedAt ? formatRelative(s.completedAt) : ""}</span>
+                  <span className="text-xs text-muted-foreground">{tr("Completed")} {s.completedAt ? formatRelative(s.completedAt) : ""}</span>
                 )}
               </SheetFooter>
             </>

@@ -13,6 +13,7 @@ import { useWms, nowIso } from "@/store/wms-store";
 import { formatCurrency } from "@/lib/format";
 import { REFERENCE_NOW } from "@/lib/constants";
 import type { Order, Priority, Product } from "@/types";
+import { t } from "@/lib/i18n";
 
 type Line = { product?: Product; qty: string };
 const SERVICES: [string, string][] = [
@@ -55,10 +56,10 @@ export function NewOrderDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const valid = lines.filter((l) => l.product && Number(l.qty) > 0);
-    if (!customerId) return setError("Select a customer.");
-    if (!valid.length) return setError("Add at least one product.");
+    if (!customerId) return setError(t("Select a customer."));
+    if (!valid.length) return setError(t("Add at least one product."));
     const short = valid.find((l) => Number(l.qty) > (stocked.avail.get(l.product!.id) ?? 0));
-    if (short) return setError(`Only ${stocked.avail.get(short.product!.id)} units of ${short.product!.sku} available.`);
+    if (short) return setError(t("Only {v0} units of {sku} available.", { v0: stocked.avail.get(short.product!.id), sku: short.product!.sku }));
     const c = customers.find((x) => x.id === customerId)!;
     const [carrier, svc] = SERVICES[Number(service)];
     const maxId = Math.max(...orders.map((o) => Number(o.id.replace("SO-", "")) || 0));
@@ -85,7 +86,7 @@ export function NewOrderDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       notes: notes.trim() || undefined,
     };
     actions.createOrder(o);
-    toast.success(`${o.id} created`, { description: `${c.name} · ${valid.length} lines · ${formatCurrency(total)}` });
+    toast.success(t("{id} created", { id: o.id }), { description: t("{name} · {length} lines · {v2}", { name: c.name, length: valid.length, v2: formatCurrency(total) }) });
     onOpenChange(false);
   };
 
@@ -94,15 +95,15 @@ export function NewOrderDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       <DialogContent size="lg">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>New sales order</DialogTitle>
-            <DialogDescription>Manual order entry for {warehouse.name}. Only SKUs with available stock are listed.</DialogDescription>
+            <DialogTitle>{t("New sales order")}</DialogTitle>
+            <DialogDescription>{t("Manual order entry for")} {warehouse.name}{t(". Only SKUs with available stock are listed.")}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Customer" required className="sm:col-span-3">
+              <Field label={t("Customer")} required className="sm:col-span-3">
                 <Select value={customerId} onValueChange={setCustomerId}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select customer" />
+                    <SelectValue placeholder={t("Select customer")} />
                   </SelectTrigger>
                   <SelectContent>
                     {customers
@@ -115,7 +116,7 @@ export function NewOrderDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Priority">
+              <Field label={t("Priority")}>
                 <Select value={priority} onValueChange={(v) => setPriority(v as Priority)}>
                   <SelectTrigger>
                     <SelectValue />
@@ -129,7 +130,7 @@ export function NewOrderDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Shipping service" className="sm:col-span-2">
+              <Field label={t("Shipping service")} className="sm:col-span-2">
                 <Select value={service} onValueChange={setService}>
                   <SelectTrigger>
                     <SelectValue />
@@ -146,38 +147,38 @@ export function NewOrderDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             </div>
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-medium">Products</span>
+                <span className="text-xs font-medium">{t("Products")}</span>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setLines((l) => [...l, { qty: "1" }])}>
-                  <Plus /> Add line
+                  <Plus /> {t("Add line")}
                 </Button>
               </div>
               <div className="space-y-2">
                 {lines.map((l, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <SkuPicker products={stocked.list} value={l.product?.id} onChange={(p) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, product: p } : x)))} className="flex-1" />
-                    <Input type="number" min={1} value={l.qty} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} className="w-20 text-right" aria-label="Quantity" />
-                    <span className="w-20 text-right text-2xs text-muted-foreground tabular">{l.product ? `${stocked.avail.get(l.product.id)} avail.` : ""}</span>
-                    <Button type="button" variant="ghost" size="icon" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} aria-label="Remove line">
+                    <Input type="number" min={1} value={l.qty} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} className="w-20 text-right" aria-label={t("Quantity")} />
+                    <span className="w-20 text-right text-2xs text-muted-foreground tabular">{l.product ? t("{v0} avail.", { v0: stocked.avail.get(l.product.id) }) : ""}</span>
+                    <Button type="button" variant="ghost" size="icon" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} aria-label={t("Remove line")}>
                       <Trash2 />
                     </Button>
                   </div>
                 ))}
               </div>
               <div className="mt-3 flex justify-end text-[13px]">
-                <span className="text-muted-foreground">Order total</span>
+                <span className="text-muted-foreground">{t("Order total")}</span>
                 <span className="ml-3 w-28 text-right font-semibold tabular">{formatCurrency(total, true)}</span>
               </div>
             </div>
-            <Field label="Notes" htmlFor="o-notes">
-              <Textarea id="o-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery instructions, references…" />
+            <Field label={t("Notes")} htmlFor="o-notes">
+              <Textarea id="o-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("Delivery instructions, references…")} />
             </Field>
             {error && <p className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger-text">{error}</p>}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
-            <Button type="submit">Create order</Button>
+            <Button type="submit">{t("Create order")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

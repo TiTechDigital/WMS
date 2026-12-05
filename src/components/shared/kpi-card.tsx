@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Sparkline } from "@/components/charts/sparkline";
+import { tx } from "@/lib/i18n";
 
 export function KpiCard({
   label,
@@ -38,7 +39,7 @@ export function KpiCard({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
+        <span className="truncate text-xs font-medium text-muted-foreground">{tx(label)}</span>
         {Icon && (
           <span
             className={cn(
@@ -62,7 +63,7 @@ export function KpiCard({
             {Math.abs(delta).toFixed(1)}%
           </span>
         )}
-        {delta != null && <span className="text-muted-foreground">{deltaLabel}</span>}
+        {delta != null && <span className="text-muted-foreground">{tx(deltaLabel)}</span>}
         {footer}
       </div>
       {trend && (

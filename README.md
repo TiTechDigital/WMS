@@ -140,3 +140,9 @@ Frontend-side:
 Needs the backend:
 
 - Real authentication, server-side authorization, persistence, an append-only stock ledger with transactions, concurrent-allocation safety, integrations (ERP, carriers, EDI) and an offline write queue.
+
+## Languages
+
+Stokka is available in **English, Italian and Albanian**. Pick the language with the switcher in the top bar (or on the sign-in page); the choice is kept in the browser and English is the default.
+
+Texts are keyed by their English wording: write `t("Some text")` (or `t("Hello {name}", { name })`) in code, then add the translation to `src/lib/i18n/it.ts` and `src/lib/i18n/sq.ts`. Missing entries fall back to English; `tests/unit/i18n.test.ts` checks that both dictionaries stay in step. A language is added by creating another dictionary and listing it in `LOCALES` in `src/lib/i18n/index.ts`.

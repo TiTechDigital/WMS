@@ -18,6 +18,7 @@ import { formatCurrency, formatNumber, formatRelative } from "@/lib/format";
 import { CATEGORIES, type InventoryRecord, type StockStatus } from "@/types";
 import { cn } from "@/lib/utils";
 import { useAiPageContext } from "@/components/ai/ai-context";
+import { t, tx } from "@/lib/i18n";
 
 type Row = InventoryRecord & { zone: string };
 
@@ -63,7 +64,7 @@ export function InventoryView() {
             <ProductThumb category={row.original.category} size="sm" />
             <div className="min-w-0">
               <div className="truncate font-medium">{row.original.productName}</div>
-              <div className="font-mono text-2xs text-muted-foreground">Lot {row.original.lot}</div>
+              <div className="font-mono text-2xs text-muted-foreground">{t("Lot")} {row.original.lot}</div>
             </div>
           </div>
         ),
@@ -88,7 +89,7 @@ export function InventoryView() {
   const scheduleCount = (items: Row[]) => {
     const locs = new Set(items.map((r) => r.locationCode));
     actions.log({ module: "Inventory", action: "Cycle count scheduled", entity: `${locs.size} locations`, details: [...locs].slice(0, 3).join(", ") + (locs.size > 3 ? "…" : ""), severity: "info" });
-    toast.success("Cycle count scheduled", { description: `${locs.size} location${locs.size === 1 ? "" : "s"} added to tonight's count plan` });
+    toast.success(t("Cycle count scheduled"), { description: t("{size} location{v1} added to tonight's count plan", { size: locs.size, v1: locs.size === 1 ? "" : "s" }) });
   };
 
   const chips: { key: StockStatus; label: string }[] = [
@@ -101,16 +102,16 @@ export function InventoryView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Inventory"
-        description={`Stock on hand by SKU and location at ${warehouse.name}`}
+        title={t("Inventory")}
+        description={t("Stock on hand by SKU and location at {name}", { name: warehouse.name })}
         actions={
           <>
             <Button variant="secondary" onClick={() => scheduleCount(data)}>
-              <ClipboardCheck /> Cycle count
+              <ClipboardCheck /> {t("Cycle count")}
             </Button>
             <Button asChild>
               <Link href="/adjustments?new=1">
-                <SlidersHorizontal /> Adjust stock
+                <SlidersHorizontal /> {t("Adjust stock")}
               </Link>
             </Button>
           </>
@@ -140,10 +141,10 @@ export function InventoryView() {
             >
               <div className="flex items-center gap-1.5 text-2xs text-muted-foreground">
                 <span className={cn("size-1.5 rounded-full", c.key === "in_stock" ? "bg-success" : c.key === "low_stock" ? "bg-warning" : c.key === "out_of_stock" ? "bg-danger" : "bg-violet-500")} />
-                {c.label}
+                {tx(c.label)}
               </div>
               <div className="mt-0.5 text-base font-semibold tabular">
-                {n} <span className="text-2xs font-normal text-muted-foreground">SKUs</span>
+                {n} <span className="text-2xs font-normal text-muted-foreground">{t("SKUs")}</span>
               </div>
             </button>
           );
@@ -154,7 +155,7 @@ export function InventoryView() {
         key={warehouse.id}
         columns={columns}
         data={data}
-        searchPlaceholder="Search SKU, product, lot or location…"
+        searchPlaceholder={t("Search SKU, product, lot or location…")}
         searchText={(r) => `${r.sku} ${r.productName} ${r.lot} ${r.locationCode} ${r.category}`}
         initialSearch={q ?? ""}
         initialVisibility={{ zone: false }}
@@ -170,7 +171,7 @@ export function InventoryView() {
         bulkActions={(sel, clear) => (
           <>
             <Button size="sm" variant="secondary" onClick={() => { scheduleCount(sel); clear(); }}>
-              <ClipboardCheck /> Schedule count
+              <ClipboardCheck /> {t("Schedule count")}
             </Button>
           </>
         )}

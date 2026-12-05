@@ -17,6 +17,7 @@ import { useWms } from "@/store/wms-store";
 import { STOCK_STATUS, PRODUCT_STATUS } from "@/lib/status";
 import { formatCurrency, formatDate, formatNumber, formatRelative } from "@/lib/format";
 import { WAREHOUSES } from "@/lib/constants";
+import { t as tr, tx } from "@/lib/i18n";
 
 export function InventoryDrawer({ productId, onOpenChange }: { productId: string | null; onOpenChange: (open: boolean) => void }) {
   const { products, suppliers, inventory, all, activity, warehouse, orders, inbound } = useWms();
@@ -52,7 +53,7 @@ export function InventoryDrawer({ productId, onOpenChange }: { productId: string
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {rows[0] && <StatusBadge map={STOCK_STATUS} value={rows[0].status} />}
                     <StatusBadge map={PRODUCT_STATUS} value={product.status} dot={false} />
-                    <Badge>{product.category}</Badge>
+                    <Badge>{tx(product.category)}</Badge>
                     {product.storage !== "ambient" && <Badge tone={product.storage === "chilled" ? "cyan" : product.storage === "hazmat" ? "danger" : "violet"}>{product.storage}</Badge>}
                   </div>
                 </div>
@@ -74,33 +75,33 @@ export function InventoryDrawer({ productId, onOpenChange }: { productId: string
               </div>
               <div>
                 <div className="mb-1.5 flex justify-between text-2xs text-muted-foreground tabular">
-                  <span>Min {formatNumber(min)}</span>
-                  <span>{max ? Math.round((total / max) * 100) : 0}% of max</span>
-                  <span>Max {formatNumber(max)}</span>
+                  <span>{tr("Min")} {formatNumber(min)}</span>
+                  <span>{max ? Math.round((total / max) * 100) : 0}{tr("% of max")}</span>
+                  <span>{tr("Max")} {formatNumber(max)}</span>
                 </div>
                 <div className="relative">
                   <Progress value={max ? (total / max) * 100 : 0} size="md" tone={total < min ? (total === 0 ? "danger" : "warning") : total > max ? "neutral" : "success"} />
-                  <span className="absolute top-[-3px] h-4 w-px bg-foreground/50" style={{ left: `${(min / max) * 100}%` }} title="Minimum" />
+                  <span className="absolute top-[-3px] h-4 w-px bg-foreground/50" style={{ left: `${(min / max) * 100}%` }} title={tr("Minimum")} />
                 </div>
               </div>
 
               <Tabs defaultValue="locations">
                 <TabsList>
-                  <TabsTrigger value="locations">Locations ({rows.length})</TabsTrigger>
-                  <TabsTrigger value="network">Network</TabsTrigger>
-                  <TabsTrigger value="details">Details</TabsTrigger>
-                  <TabsTrigger value="history">History</TabsTrigger>
+                  <TabsTrigger value="locations">{tr("Locations (")}{rows.length})</TabsTrigger>
+                  <TabsTrigger value="network">{tr("Network")}</TabsTrigger>
+                  <TabsTrigger value="details">{tr("Details")}</TabsTrigger>
+                  <TabsTrigger value="history">{tr("History")}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="locations" className="pt-4">
                   <div className="overflow-hidden rounded-md border">
                     <table className="w-full text-[13px]">
                       <thead className="bg-subtle text-xs text-muted-foreground">
                         <tr>
-                          <th scope="col" className="px-3 py-2 text-left font-medium">Location</th>
-                          <th scope="col" className="px-3 py-2 text-left font-medium">Lot</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Avail.</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Res.</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Total</th>
+                          <th scope="col" className="px-3 py-2 text-left font-medium">{tr("Location")}</th>
+                          <th scope="col" className="px-3 py-2 text-left font-medium">{tr("Lot")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Avail.")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Res.")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Total")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -113,7 +114,7 @@ export function InventoryDrawer({ productId, onOpenChange }: { productId: string
                             </td>
                             <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
                               {r.lot}
-                              {r.expiresAt && <div className="text-2xs">exp {formatDate(r.expiresAt)}</div>}
+                              {r.expiresAt && <div className="text-2xs">{tr("exp")} {formatDate(r.expiresAt)}</div>}
                             </td>
                             <td className="px-3 py-2 text-right tabular">{formatNumber(r.available)}</td>
                             <td className="px-3 py-2 text-right tabular text-muted-foreground">{formatNumber(r.reserved)}</td>
@@ -122,29 +123,29 @@ export function InventoryDrawer({ productId, onOpenChange }: { productId: string
                         ))}
                       </tbody>
                     </table>
-                    {rows.length === 0 && <EmptyState title="Not stocked at this site" />}
+                    {rows.length === 0 && <EmptyState title={tr("Not stocked at this site")} />}
                   </div>
                   {(openOrders.length > 0 || incoming.length > 0) && (
                     <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
                       <div className="rounded-md border p-3">
-                        <SectionTitle>Open demand</SectionTitle>
+                        <SectionTitle>{tr("Open demand")}</SectionTitle>
                         {openOrders.slice(0, 4).map((o) => (
                           <Link key={o.id} href={`/orders?id=${o.id}`} className="flex justify-between py-0.5 hover:text-primary">
                             <span className="font-mono">{o.id}</span>
-                            <span className="tabular">{o.lines.find((l) => l.productId === productId)?.quantity} units</span>
+                            <span className="tabular">{o.lines.find((l) => l.productId === productId)?.quantity} {tr("units")}</span>
                           </Link>
                         ))}
-                        {openOrders.length === 0 && <span className="text-muted-foreground">None</span>}
+                        {openOrders.length === 0 && <span className="text-muted-foreground">{tr("None")}</span>}
                       </div>
                       <div className="rounded-md border p-3">
-                        <SectionTitle>Incoming supply</SectionTitle>
+                        <SectionTitle>{tr("Incoming supply")}</SectionTitle>
                         {incoming.slice(0, 4).map((s) => (
                           <Link key={s.id} href={`/inbound?id=${s.id}`} className="flex justify-between py-0.5 hover:text-primary">
                             <span className="font-mono">{s.id}</span>
-                            <span className="tabular">{s.lines.find((l) => l.productId === productId)?.expected} units</span>
+                            <span className="tabular">{s.lines.find((l) => l.productId === productId)?.expected} {tr("units")}</span>
                           </Link>
                         ))}
-                        {incoming.length === 0 && <span className="text-muted-foreground">None</span>}
+                        {incoming.length === 0 && <span className="text-muted-foreground">{tr("None")}</span>}
                       </div>
                     </div>
                   )}
@@ -157,9 +158,9 @@ export function InventoryDrawer({ productId, onOpenChange }: { productId: string
                       <div key={w.id} className="rounded-md border p-3">
                         <div className="mb-1.5 flex items-center justify-between text-[13px]">
                           <span className="font-medium">
-                            {w.name} {w.id === warehouse.id && <Badge tone="primary">Current</Badge>}
+                            {w.name} {w.id === warehouse.id && <Badge tone="primary">{tr("Current")}</Badge>}
                           </span>
-                          <span className="tabular">{formatNumber(t)} units</span>
+                          <span className="tabular">{formatNumber(t)} {tr("units")}</span>
                         </div>
                         <Progress value={(t / net) * 100} size="xs" />
                       </div>
@@ -167,7 +168,7 @@ export function InventoryDrawer({ productId, onOpenChange }: { productId: string
                   })}
                 </TabsContent>
                 <TabsContent value="details" className="pt-4">
-                  <p className="mb-4 text-[13px] text-muted-foreground">{product.description}</p>
+                  <p className="mb-4 text-[13px] text-muted-foreground">{tx(product.description)}</p>
                   <DescriptionList
                     items={[
                       ["Brand", product.brand],
@@ -184,25 +185,25 @@ export function InventoryDrawer({ productId, onOpenChange }: { productId: string
                   />
                 </TabsContent>
                 <TabsContent value="history" className="pt-4">
-                  {events.length ? <ActivityFeed events={events} /> : <EmptyState title="No recent transactions" description="Movements for this SKU at this site will appear here." />}
+                  {events.length ? <ActivityFeed events={events} /> : <EmptyState title={tr("No recent transactions")} description={tr("Movements for this SKU at this site will appear here.")} />}
                 </TabsContent>
               </Tabs>
             </SheetBody>
             <SheetFooter className="justify-between">
               <Button variant="ghost" asChild>
                 <Link href={`/products?edit=${product.id}`}>
-                  <Pencil /> Edit product
+                  <Pencil /> {tr("Edit product")}
                 </Link>
               </Button>
               <div className="flex gap-2">
                 <Button variant="secondary" asChild>
                   <Link href={`/adjustments?new=1&sku=${encodeURIComponent(product.sku)}`}>
-                    <SlidersHorizontal /> Adjust
+                    <SlidersHorizontal /> {tr("Adjust")}
                   </Link>
                 </Button>
                 <Button asChild>
                   <Link href={`/transfers?new=1&sku=${encodeURIComponent(product.sku)}`}>
-                    <ArrowLeftRight /> Transfer
+                    <ArrowLeftRight /> {tr("Transfer")}
                   </Link>
                 </Button>
               </div>

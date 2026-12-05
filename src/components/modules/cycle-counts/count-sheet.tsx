@@ -13,6 +13,7 @@ import { COUNT_STATUS } from "@/lib/status";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { countSummary, isCountComplete, lineValueImpact, lineVariance } from "@/lib/domain/cycle-count";
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 export function CountSheet({ id, onOpenChange }: { id: string | null; onOpenChange: (v: boolean) => void }) {
   const { cycleCounts, actions } = useWms();
@@ -35,12 +36,12 @@ export function CountSheet({ id, onOpenChange }: { id: string | null; onOpenChan
                 <StatusBadge map={COUNT_STATUS} value={c.status} />
               </div>
               <SheetDescription>
-                {c.name} · {s.counted}/{s.lines} counted{c.assignedTo ? ` · ${c.assignedTo}` : ""}
+                {c.name} · {s.counted}/{s.lines} {t("counted")}{c.assignedTo ? ` · ${c.assignedTo}` : ""}
               </SheetDescription>
             </SheetHeader>
             <SheetBody className="space-y-4">
-              {c.status === "scheduled" && <p className="text-[13px] text-muted-foreground">This count has not started. Start it to begin entering quantities.</p>}
-              {counting && <p className="text-[13px] text-muted-foreground">Blind count: system quantities are hidden. Count what is physically in each location and enter it.</p>}
+              {c.status === "scheduled" && <p className="text-[13px] text-muted-foreground">{t("This count has not started. Start it to begin entering quantities.")}</p>}
+              {counting && <p className="text-[13px] text-muted-foreground">{t("Blind count: system quantities are hidden. Count what is physically in each location and enter it.")}</p>}
               {(c.status === "review" || c.status === "completed") && (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {[
@@ -58,14 +59,14 @@ export function CountSheet({ id, onOpenChange }: { id: string | null; onOpenChan
               )}
               <div className="overflow-x-auto rounded-md border">
                 <table className="w-full text-[13px]">
-                  <caption className="sr-only">Lines to count</caption>
+                  <caption className="sr-only">{t("Lines to count")}</caption>
                   <thead className="bg-subtle text-left text-2xs uppercase tracking-wider text-muted-foreground">
                     <tr>
-                      <th scope="col" className="px-3 py-2">Location</th>
-                      <th scope="col" className="px-3 py-2">Product</th>
-                      {showExpected && <th scope="col" className="px-3 py-2 text-right">System</th>}
-                      <th scope="col" className="px-3 py-2 text-right">Counted</th>
-                      {showExpected && <th scope="col" className="px-3 py-2 text-right">Variance</th>}
+                      <th scope="col" className="px-3 py-2">{t("Location")}</th>
+                      <th scope="col" className="px-3 py-2">{t("Product")}</th>
+                      {showExpected && <th scope="col" className="px-3 py-2 text-right">{t("System")}</th>}
+                      <th scope="col" className="px-3 py-2 text-right">{t("Counted")}</th>
+                      {showExpected && <th scope="col" className="px-3 py-2 text-right">{t("Variance")}</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -82,7 +83,7 @@ export function CountSheet({ id, onOpenChange }: { id: string | null; onOpenChan
                           <td className="px-3 py-2 text-right tabular">
                             {counting && canCount ? (
                               <Input
-                                aria-label={`Counted quantity for ${l.sku} at ${l.locationCode}`}
+                                aria-label={t("Counted quantity for {sku} at {locationCode}", { sku: l.sku, locationCode: l.locationCode })}
                                 inputMode="numeric"
                                 className="ml-auto h-8 w-24 text-right tabular"
                                 value={l.counted ?? ""}
@@ -114,52 +115,52 @@ export function CountSheet({ id, onOpenChange }: { id: string | null; onOpenChan
             <SheetFooter>
               {c.status === "scheduled" && (
                 <>
-                  <Button variant="ghost" disabled={!can("count.manage")} onClick={() => confirm({ title: `Cancel ${c.id}?`, description: "No stock changes. The count is closed.", confirmLabel: "Cancel count", tone: "danger", onConfirm: () => actions.cancelCycleCount(c.id) })}>
-                    Cancel count
+                  <Button variant="ghost" disabled={!can("count.manage")} onClick={() => confirm({ title: t("Cancel {id}?", { id: c.id }), description: t("No stock changes. The count is closed."), confirmLabel: t("Cancel count"), tone: "danger", onConfirm: () => actions.cancelCycleCount(c.id) })}>
+                    {t("Cancel count")}
                   </Button>
                   <Button disabled={!canCount} onClick={() => actions.startCycleCount(c.id)}>
-                    Start count
+                    {t("Start count")}
                   </Button>
                 </>
               )}
               {counting && (
                 <>
-                  <Button variant="ghost" disabled={!can("count.manage")} onClick={() => confirm({ title: `Cancel ${c.id}?`, description: "Counted quantities are discarded. No stock changes.", confirmLabel: "Cancel count", tone: "danger", onConfirm: () => actions.cancelCycleCount(c.id) })}>
-                    Cancel count
+                  <Button variant="ghost" disabled={!can("count.manage")} onClick={() => confirm({ title: t("Cancel {id}?", { id: c.id }), description: t("Counted quantities are discarded. No stock changes."), confirmLabel: t("Cancel count"), tone: "danger", onConfirm: () => actions.cancelCycleCount(c.id) })}>
+                    {t("Cancel count")}
                   </Button>
                   <Button
                     disabled={!canCount || !isCountComplete(c)}
                     onClick={() => {
                       const status = actions.submitCycleCount(c.id);
-                      if (status === "review") toast.warning(`${c.id} needs review`, { description: "Variances found. A manager must approve before stock changes." });
-                      else if (status === "completed") toast.success(`${c.id} complete`, { description: "No variances. Stock is accurate." });
+                      if (status === "review") toast.warning(t("{id} needs review", { id: c.id }), { description: t("Variances found. A manager must approve before stock changes.") });
+                      else if (status === "completed") toast.success(t("{id} complete", { id: c.id }), { description: t("No variances. Stock is accurate.") });
                     }}
                   >
-                    Submit count ({s.counted}/{s.lines})
+                    {t("Submit count (")}{s.counted}/{s.lines})
                   </Button>
                 </>
               )}
               {c.status === "review" && (
                 <>
-                  <Button variant="secondary" disabled={!can("count.approve")} onClick={() => { actions.requestRecount(c.id); toast.info("Variance lines sent back for recount"); }}>
-                    Request recount
+                  <Button variant="secondary" disabled={!can("count.approve")} onClick={() => { actions.requestRecount(c.id); toast.info(t("Variance lines sent back for recount")); }}>
+                    {t("Request recount")}
                   </Button>
                   <Button
                     disabled={!can("count.approve")}
-                    title={can("count.approve") ? undefined : "Needs the Manager role or higher"}
+                    title={can("count.approve") ? undefined : t("Needs the Manager role or higher")}
                     onClick={() =>
                       confirm({
-                        title: `Approve ${c.id}?`,
-                        description: `${s.variances} adjustment${s.variances === 1 ? "" : "s"} will be posted. Net ${s.netUnits > 0 ? "+" : ""}${s.netUnits} units (${formatCurrency(s.netValue)}). Inventory is corrected immediately.`,
-                        confirmLabel: "Approve and post",
+                        title: t("Approve {id}?", { id: c.id }),
+                        description: t("{variances} adjustment{v1} will be posted. Net {v2}{netUnits} units ({v4}). Inventory is corrected immediately.", { variances: s.variances, v1: s.variances === 1 ? "" : "s", v2: s.netUnits > 0 ? "+" : "", netUnits: s.netUnits, v4: formatCurrency(s.netValue) }),
+                        confirmLabel: t("Approve and post"),
                         onConfirm: () => {
                           const n = actions.approveCycleCount(c.id);
-                          toast.success(`${n} adjustment${n === 1 ? "" : "s"} posted`);
+                          toast.success(t("{n} adjustment{v1} posted", { n: n, v1: n === 1 ? "" : "s" }));
                         },
                       })
                     }
                   >
-                    Approve and post
+                    {t("Approve and post")}
                   </Button>
                 </>
               )}

@@ -23,6 +23,7 @@ import { INBOUND_STATUS } from "@/lib/status";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { CATEGORIES, type Category, type Supplier } from "@/types";
 import type { BadgeTone } from "@/components/ui/badge";
+import { t } from "@/lib/i18n";
 
 const SUPPLIER_STATUS: Record<Supplier["status"], { label: string; tone: BadgeTone }> = {
   active: { label: "Active", tone: "success" },
@@ -89,11 +90,11 @@ export function SuppliersView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Suppliers"
-        description="Vendor master data and inbound performance across the network"
+        title={t("Suppliers")}
+        description={t("Vendor master data and inbound performance across the network")}
         actions={
           <Button onClick={() => setAddOpen(true)}>
-            <Plus /> Add supplier
+            <Plus /> {t("Add supplier")}
           </Button>
         }
       />
@@ -114,7 +115,7 @@ export function SuppliersView() {
       <DataTable
         columns={columns}
         data={rows}
-        searchPlaceholder="Search supplier, contact, city…"
+        searchPlaceholder={t("Search supplier, contact, city…")}
         searchText={(r) => `${r.name} ${r.code} ${r.contactName} ${r.email} ${r.city} ${r.country}`}
         facets={[
           { columnId: "categories", title: "Category", options: CATEGORIES.map((c) => ({ label: c, value: c })) },
@@ -154,11 +155,11 @@ export function SuppliersView() {
                   ))}
                 </div>
                 <div>
-                  <SectionTitle>Contact</SectionTitle>
+                  <SectionTitle>{t("Contact")}</SectionTitle>
                   <DescriptionList items={[["Name", sel.contactName], ["Email", <a key="e" href={`mailto:${sel.email}`} className="text-primary hover:underline">{sel.email}</a>], ["Phone", sel.phone], ["Location", `${sel.city}, ${sel.country}`], ["Spend YTD", formatCurrency(sel.spendYtd)], ["Categories", sel.categories.join(", ")]]} />
                 </div>
                 <div>
-                  <SectionTitle>Recent shipments</SectionTitle>
+                  <SectionTitle>{t("Recent shipments")}</SectionTitle>
                   <div className="divide-y rounded-md border">
                     {all.inbound.filter((i) => i.supplierId === sel.id).slice(-6).reverse().map((i) => (
                       <Link key={i.id} href={`/inbound?id=${i.id}`} className="flex items-center justify-between px-3 py-2 text-[13px] hover:bg-subtle">
@@ -166,11 +167,11 @@ export function SuppliersView() {
                         <span className="flex items-center gap-2 text-xs text-muted-foreground">{formatDate(i.expectedAt)} <StatusBadge map={INBOUND_STATUS} value={i.status} /></span>
                       </Link>
                     ))}
-                    {!all.inbound.some((i) => i.supplierId === sel.id) && <div className="px-3 py-4 text-center text-xs text-muted-foreground">No shipments on record</div>}
+                    {!all.inbound.some((i) => i.supplierId === sel.id) && <div className="px-3 py-4 text-center text-xs text-muted-foreground">{t("No shipments on record")}</div>}
                   </div>
                 </div>
                 <div>
-                  <SectionTitle>Products supplied ({sel.skus})</SectionTitle>
+                  <SectionTitle>{t("Products supplied (")}{sel.skus})</SectionTitle>
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                     {products.filter((p) => p.supplierId === sel.id).slice(0, 10).map((p) => (
                       <Link key={p.id} href={`/inventory?q=${p.sku}`} className="flex items-center gap-2 rounded-md border px-2 py-1.5 hover:bg-subtle">
@@ -183,8 +184,8 @@ export function SuppliersView() {
               </SheetBody>
               <SheetFooter className="justify-between">
                 <div className="flex gap-1">
-                  <Button variant="ghost" asChild><a href={`mailto:${sel.email}`}><Mail /> Email</a></Button>
-                  <Button variant="ghost" asChild><a href={`tel:${sel.phone.replace(/[^+\d]/g, "")}`}><Phone /> Call</a></Button>
+                  <Button variant="ghost" asChild><a href={`mailto:${sel.email}`}><Mail /> {t("Email")}</a></Button>
+                  <Button variant="ghost" asChild><a href={`tel:${sel.phone.replace(/[^+\d]/g, "")}`}><Phone /> {t("Call")}</a></Button>
                 </div>
                 <div className="flex gap-2">
                   <Button
@@ -192,13 +193,13 @@ export function SuppliersView() {
                     onClick={() => {
                       const status = sel.status === "active" ? "on_hold" : "active";
                       actions.upsertSupplier({ ...sel, status });
-                      toast.success(status === "on_hold" ? `${sel.name} placed on hold` : `${sel.name} reactivated`);
+                      toast.success(status === "on_hold" ? t("{name} placed on hold", { name: sel.name }) : t("{name} reactivated", { name: sel.name }));
                     }}
                   >
-                    {sel.status === "active" ? <><PauseCircle /> Put on hold</> : <><PlayCircle /> Activate</>}
+                    {sel.status === "active" ? <><PauseCircle /> {t("Put on hold")}</> : <><PlayCircle /> {t("Activate")}</>}
                   </Button>
                   <Button asChild>
-                    <Link href="/inbound?new=1"><PackageOpen /> New ASN</Link>
+                    <Link href="/inbound?new=1"><PackageOpen /> {t("New ASN")}</Link>
                   </Button>
                 </div>
               </SheetFooter>
@@ -225,9 +226,9 @@ function AddSupplierDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!f.name.trim() || !f.contactName.trim()) return setError("Company and contact name are required.");
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) return setError("Enter a valid email address.");
-    if (suppliers.some((s) => s.name.toLowerCase() === f.name.trim().toLowerCase())) return setError("A supplier with this name already exists.");
+    if (!f.name.trim() || !f.contactName.trim()) return setError(t("Company and contact name are required."));
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) return setError(t("Enter a valid email address."));
+    if (suppliers.some((s) => s.name.toLowerCase() === f.name.trim().toLowerCase())) return setError(t("A supplier with this name already exists."));
     const s: Supplier = {
       id: `sup_${Date.now().toString(36)}`,
       code: `SUP-${1200 + suppliers.length * 7}`,
@@ -247,7 +248,7 @@ function AddSupplierDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       status: "active",
     };
     actions.upsertSupplier(s);
-    toast.success(`${s.name} added`, { description: s.code });
+    toast.success(t("{name} added", { name: s.name }), { description: s.code });
     onOpenChange(false);
   };
   return (
@@ -255,24 +256,24 @@ function AddSupplierDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       <DialogContent size="md">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>Add supplier</DialogTitle>
-            <DialogDescription>New vendors start with a 100% scorecard until their first receipt.</DialogDescription>
+            <DialogTitle>{t("Add supplier")}</DialogTitle>
+            <DialogDescription>{t("New vendors start with a 100% scorecard until their first receipt.")}</DialogDescription>
           </DialogHeader>
           <DialogBody className="grid gap-4 sm:grid-cols-2">
-            <Field label="Company name" required className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name", e.target.value)} autoFocus /></Field>
-            <Field label="Contact name" required><Input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} /></Field>
-            <Field label="Email" required><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
-            <Field label="Phone"><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
-            <Field label="City"><Input value={f.city} onChange={(e) => set("city", e.target.value)} /></Field>
-            <Field label="Country"><Input value={f.country} onChange={(e) => set("country", e.target.value)} /></Field>
-            <Field label="Lead time (days)"><Input type="number" min={0} value={f.leadTimeDays} onChange={(e) => set("leadTimeDays", e.target.value)} /></Field>
-            <Field label="Primary category">
+            <Field label={t("Company name")} required className="sm:col-span-2"><Input value={f.name} onChange={(e) => set("name", e.target.value)} autoFocus /></Field>
+            <Field label={t("Contact name")} required><Input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} /></Field>
+            <Field label={t("Email")} required><Input type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
+            <Field label={t("Phone")}><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
+            <Field label={t("City")}><Input value={f.city} onChange={(e) => set("city", e.target.value)} /></Field>
+            <Field label={t("Country")}><Input value={f.country} onChange={(e) => set("country", e.target.value)} /></Field>
+            <Field label={t("Lead time (days)")}><Input type="number" min={0} value={f.leadTimeDays} onChange={(e) => set("leadTimeDays", e.target.value)} /></Field>
+            <Field label={t("Primary category")}>
               <Select value={f.category} onValueChange={(v) => set("category", v)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <Field label="Payment terms">
+            <Field label={t("Payment terms")}>
               <Select value={f.paymentTerms} onValueChange={(v) => set("paymentTerms", v)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{["Net 30", "Net 45", "Net 60", "2/10 Net 30"].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
@@ -281,8 +282,8 @@ function AddSupplierDialog({ open, onOpenChange }: { open: boolean; onOpenChange
             {error && <p className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger-text sm:col-span-2">{error}</p>}
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit">Add supplier</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t("Cancel")}</Button>
+            <Button type="submit">{t("Add supplier")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

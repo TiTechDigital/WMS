@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
 
 const toneClass = {
   primary: "bg-primary",
@@ -28,7 +29,7 @@ export function Progress({
   return (
     <div
       role="progressbar"
-      aria-label={label ?? `${Math.round(v)} percent`}
+      aria-label={label ?? t("{v0} percent", { v0: Math.round(v) })}
       aria-valuenow={Math.round(v)}
       aria-valuemin={0}
       aria-valuemax={100}

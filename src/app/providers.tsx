@@ -7,6 +7,7 @@ import { WmsStoreProvider } from "@/store/wms-store";
 import { AuthProvider } from "@/store/auth";
 import { ApiSync } from "@/store/api-sync";
 import { TZ_STORAGE_KEY, setDisplayTimeZone } from "@/lib/format";
+import { I18nProvider } from "@/lib/i18n";
 
 // Applied before any page renders: pages only mount after sign-in, so this cannot cause a hydration mismatch.
 if (typeof window !== "undefined") {
@@ -15,6 +16,7 @@ if (typeof window !== "undefined") {
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
+    <I18nProvider>
     <AuthProvider>
     <WmsStoreProvider>
       <TooltipProvider delayDuration={250}>
@@ -32,5 +34,6 @@ export function Providers({ children }: { children: React.ReactNode }) {
       </TooltipProvider>
     </WmsStoreProvider>
     </AuthProvider>
+    </I18nProvider>
   );
 }

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { WifiOff } from "lucide-react";
+import { t } from "@/lib/i18n";
 
 /** Registers the service worker in production builds only, so dev hot-reload is never cached. */
 export function PwaRegister() {
@@ -36,7 +37,7 @@ export function OfflineBanner() {
   return (
     <div role="status" className="flex items-center justify-center gap-2 bg-warning-soft px-4 py-1.5 text-xs font-medium text-warning-text">
       <WifiOff className="size-3.5" aria-hidden />
-      You are offline. Changes stay on this device and the data on screen may be out of date.
+      {t("You are offline. Changes stay on this device and the data on screen may be out of date.")}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { cn } from "@/lib/utils";
+import { txNode } from "@/lib/i18n";
 
 export const Tabs = TabsPrimitive.Root;
 
@@ -27,7 +28,7 @@ TabsList.displayName = "TabsList";
 export const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
->(({ className, ...props }, ref) => (
+>(({ className, children, ...props }, ref) => (
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
@@ -39,7 +40,9 @@ export const TabsTrigger = React.forwardRef<
     // Inactive panels are unmounted, so Radix's aria-controls would point at an id that is not in the DOM.
     aria-controls={undefined}
     {...props}
-  />
+  >
+    {txNode(children)}
+  </TabsPrimitive.Trigger>
 ));
 TabsTrigger.displayName = "TabsTrigger";
 

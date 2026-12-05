@@ -22,6 +22,7 @@ import { Field } from "@/components/shared/form-field";
 import { EMPLOYEE_STATUS } from "@/lib/status";
 import { formatDate } from "@/lib/format";
 import type { Employee, EmployeeRole } from "@/types";
+import { t as tr, tx } from "@/lib/i18n";
 
 const ROLES: EmployeeRole[] = ["Picker", "Packer", "Receiver", "Forklift Operator", "Inventory Controller", "Shift Supervisor", "Warehouse Manager"];
 const SHIFTS: Employee["shift"][] = ["Morning", "Afternoon", "Night"];
@@ -56,7 +57,7 @@ export function EmployeesView() {
       ),
     },
     { accessorKey: "role", header: "Role", meta: { label: "Role" }, filterFn: inArrayFilter },
-    { accessorKey: "shift", header: "Shift", meta: { label: "Shift" }, filterFn: inArrayFilter, cell: ({ row }) => <div><div>{row.original.shift}</div><div className="text-2xs text-muted-foreground tabular">{SHIFT_HOURS[row.original.shift]}</div></div> },
+    { accessorKey: "shift", header: "Shift", meta: { label: "Shift" }, filterFn: inArrayFilter, cell: ({ row }) => <div><div>{tx(row.original.shift)}</div><div className="text-2xs text-muted-foreground tabular">{SHIFT_HOURS[row.original.shift]}</div></div> },
     { accessorKey: "zone", header: "Zone", meta: { label: "Zone" }, cell: ({ getValue }) => <span className="text-muted-foreground">{getValue() as string}</span> },
     { accessorKey: "status", header: "Status", meta: { label: "Status" }, filterFn: inArrayFilter, cell: ({ row }) => <StatusBadge map={EMPLOYEE_STATUS} value={row.original.status} /> },
     {
@@ -80,7 +81,7 @@ export function EmployeesView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Employees & Operators" description={`Workforce, shifts and productivity · ${warehouse.name}`} actions={<Button onClick={() => setAddOpen(true)}><Plus /> Add operator</Button>} />
+      <PageHeader title={tr("Employees & Operators")} description={tr("Workforce, shifts and productivity · {name}", { name: warehouse.name })} actions={<Button onClick={() => setAddOpen(true)}><Plus /> {tr("Add operator")}</Button>} />
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border shadow-card md:grid-cols-4">
         {[
           ["Headcount", `${employees.length}`, `${employees.filter((e) => e.status === "on_leave").length} on leave`],
@@ -99,7 +100,7 @@ export function EmployeesView() {
         key={warehouse.id}
         columns={columns}
         data={employees}
-        searchPlaceholder="Search name, badge, role…"
+        searchPlaceholder={tr("Search name, badge, role…")}
         searchText={(r) => `${r.name} ${r.badge} ${r.role} ${r.zone} ${r.device ?? ""}`}
         facets={[
           { columnId: "role", title: "Role", options: ROLES.map((r) => ({ label: r, value: r })) },
@@ -120,7 +121,7 @@ export function EmployeesView() {
                   <Avatar name={sel.name} size="lg" />
                   <div>
                     <SheetTitle>{sel.name}</SheetTitle>
-                    <SheetDescription>{sel.role} · <span className="font-mono">{sel.badge}</span></SheetDescription>
+                    <SheetDescription>{tx(sel.role)} · <span className="font-mono">{sel.badge}</span></SheetDescription>
                     <div className="mt-1"><StatusBadge map={EMPLOYEE_STATUS} value={sel.status} /></div>
                   </div>
                 </div>
@@ -132,22 +133,22 @@ export function EmployeesView() {
                   ))}
                 </div>
                 <div>
-                  <SectionTitle>Assignment</SectionTitle>
+                  <SectionTitle>{tr("Assignment")}</SectionTitle>
                   <DescriptionList items={[["Shift", `${sel.shift} · ${SHIFT_HOURS[sel.shift]}`], ["Zone", sel.zone], ["RF device", sel.device ?? "—"], ["Email", sel.email], ["Hired", formatDate(sel.hiredAt)], ["Open pick tasks", pickTasks.filter((t) => t.assigneeId === sel.id && t.status !== "completed").length]]} />
                 </div>
                 <div>
-                  <SectionTitle>Certifications</SectionTitle>
+                  <SectionTitle>{tr("Certifications")}</SectionTitle>
                   <div className="flex flex-wrap gap-1.5">{sel.certifications.map((c) => <Badge key={c} tone="primary">{c}</Badge>)}</div>
                 </div>
                 <div>
-                  <SectionTitle>Recent activity</SectionTitle>
-                  {activity.filter((a) => a.actor === sel.name).length ? <ActivityFeed events={activity.filter((a) => a.actor === sel.name).slice(0, 6)} /> : <p className="text-xs text-muted-foreground">No transactions recorded today.</p>}
+                  <SectionTitle>{tr("Recent activity")}</SectionTitle>
+                  {activity.filter((a) => a.actor === sel.name).length ? <ActivityFeed events={activity.filter((a) => a.actor === sel.name).slice(0, 6)} /> : <p className="text-xs text-muted-foreground">{tr("No transactions recorded today.")}</p>}
                 </div>
               </SheetBody>
               <SheetFooter>
-                {sel.status !== "on_shift" && <Button variant="secondary" onClick={() => setStatus(sel, "on_shift")}><LogIn /> Clock in</Button>}
-                {sel.status === "on_shift" && <Button variant="secondary" onClick={() => setStatus(sel, "on_break")}><Coffee /> Start break</Button>}
-                {(sel.status === "on_shift" || sel.status === "on_break") && <Button variant="secondary" onClick={() => setStatus(sel, "off_shift")}><LogOut /> Clock out</Button>}
+                {sel.status !== "on_shift" && <Button variant="secondary" onClick={() => setStatus(sel, "on_shift")}><LogIn /> {tr("Clock in")}</Button>}
+                {sel.status === "on_shift" && <Button variant="secondary" onClick={() => setStatus(sel, "on_break")}><Coffee /> {tr("Start break")}</Button>}
+                {(sel.status === "on_shift" || sel.status === "on_break") && <Button variant="secondary" onClick={() => setStatus(sel, "off_shift")}><LogOut /> {tr("Clock out")}</Button>}
               </SheetFooter>
             </>
           )}
@@ -176,7 +177,7 @@ function AddOperatorDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   }, [open]);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim().split(" ").length < 2) return setError("Enter first and last name.");
+    if (name.trim().split(" ").length < 2) return setError(tr("Enter first and last name."));
     const n = all.employees.length;
     const emp: Employee = {
       id: `emp_${Date.now().toString(36)}`,
@@ -196,7 +197,7 @@ function AddOperatorDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       hiredAt: nowIso(),
     };
     actions.upsertEmployee(emp);
-    toast.success(`${emp.name} added`, { description: `Badge ${emp.badge}${emp.device ? ` · device ${emp.device}` : ""}` });
+    toast.success(tr("{name} added", { name: emp.name }), { description: tr("Badge {badge}{v1}", { badge: emp.badge, v1: emp.device ? ` · device ${emp.device}` : "" }) });
     onOpenChange(false);
   };
   return (
@@ -204,27 +205,27 @@ function AddOperatorDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       <DialogContent size="sm">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>Add operator</DialogTitle>
-            <DialogDescription>A badge and RF device are issued automatically for {warehouse.name}.</DialogDescription>
+            <DialogTitle>{tr("Add operator")}</DialogTitle>
+            <DialogDescription>{tr("A badge and RF device are issued automatically for")} {warehouse.name}.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <Field label="Full name" required><Input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></Field>
-            <Field label="Role">
+            <Field label={tr("Full name")} required><Input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></Field>
+            <Field label={tr("Role")}>
               <Select value={role} onValueChange={(v) => setRole(v as EmployeeRole)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{ROLES.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select>
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Shift">
+              <Field label={tr("Shift")}>
                 <Select value={shift} onValueChange={(v) => setShift(v as Employee["shift"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{SHIFTS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select>
               </Field>
-              <Field label="Home zone">
+              <Field label={tr("Home zone")}>
                 <Select value={zone} onValueChange={setZone}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Zone A", "Zone B", "Zone C", "Zone D", "Receiving", "Pack Station", "All Zones"].map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent></Select>
               </Field>
             </div>
             {error && <p className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger-text">{error}</p>}
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit">Add operator</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tr("Cancel")}</Button>
+            <Button type="submit">{tr("Add operator")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

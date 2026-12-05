@@ -22,6 +22,7 @@ import { TRANSFER_STATUS } from "@/lib/status";
 import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { WAREHOUSES } from "@/lib/constants";
 import type { Product, StockTransfer } from "@/types";
+import { t as tr } from "@/lib/i18n";
 
 const TYPE_LABEL: Record<StockTransfer["type"], string> = { replenishment: "Replenishment", internal: "Internal move", "inter-warehouse": "Inter-warehouse" };
 type Row = StockTransfer & { qty: number; sku: string };
@@ -37,7 +38,7 @@ export function TransfersView() {
   const rows = React.useMemo<Row[]>(() => transfers.map((t) => ({ ...t, qty: t.lines.reduce((s, l) => s + l.quantity, 0), sku: t.lines[0]?.sku ?? "" })), [transfers]);
   const step = (t: Row, status: StockTransfer["status"]) => {
     actions.setTransferStatus(t.id, status);
-    toast.success(`${t.id} → ${TRANSFER_STATUS[status].label}`, { description: status === "completed" ? "Stock moved between locations" : undefined });
+    toast.success(`${t.id} → ${TRANSFER_STATUS[status].label}`, { description: status === "completed" ? tr("Stock moved between locations") : undefined });
   };
 
   const columns: ColumnDef<Row, unknown>[] = [
@@ -52,7 +53,7 @@ export function TransfersView() {
           <div className="truncate">{row.original.lines[0]?.productName}</div>
           <div className="font-mono text-2xs text-muted-foreground">
             {row.original.sku}
-            {row.original.lines.length > 1 && ` +${row.original.lines.length - 1} more`}
+            {row.original.lines.length > 1 && tr(" +{v0} more", { v0: row.original.lines.length - 1 })}
           </div>
         </div>
       ),
@@ -88,16 +89,16 @@ export function TransfersView() {
           <div className="flex items-center justify-end gap-1">
             {t.status === "in_transit" ? (
               <Button size="sm" variant="secondary" onClick={() => step(t, "completed")}>
-                <Check /> Complete
+                <Check /> {tr("Complete")}
               </Button>
             ) : (
               <Button size="sm" variant="secondary" onClick={() => step(t, t.status === "draft" ? "requested" : "in_transit")}>
-                {t.status === "draft" ? "Submit" : <><Truck /> Dispatch</>}
+                {t.status === "draft" ? tr("Submit") : <><Truck /> {tr("Dispatch")}</>}
               </Button>
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="icon-sm" variant="ghost" aria-label={`More actions for ${t.id}`}>
+                <Button size="icon-sm" variant="ghost" aria-label={tr("More actions for {id}", { id: t.id })}>
                   <MoreHorizontal />
                 </Button>
               </DropdownMenuTrigger>
@@ -106,15 +107,15 @@ export function TransfersView() {
                   destructive
                   onSelect={() =>
                     confirm({
-                      title: `Cancel ${t.id}?`,
-                      description: `${t.qty} units of ${t.sku} stay at ${t.fromLocation}. Any operator task for this move is withdrawn.`,
-                      confirmLabel: "Cancel transfer",
+                      title: tr("Cancel {id}?", { id: t.id }),
+                      description: tr("{qty} units of {sku} stay at {fromLocation}. Any operator task for this move is withdrawn.", { qty: t.qty, sku: t.sku, fromLocation: t.fromLocation }),
+                      confirmLabel: tr("Cancel transfer"),
                       tone: "danger",
                       onConfirm: () => step(t, "cancelled"),
                     })
                   }
                 >
-                  <Ban /> Cancel transfer
+                  <Ban /> {tr("Cancel transfer")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -128,8 +129,8 @@ export function TransfersView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Stock Transfers"
-        description={`Replenishment, internal moves and inter-site rebalancing · ${warehouse.name}`}
+        title={tr("Stock Transfers")}
+        description={tr("Replenishment, internal moves and inter-site rebalancing · {name}", { name: warehouse.name })}
         actions={
           <Button
             onClick={() => {
@@ -137,7 +138,7 @@ export function TransfersView() {
               setOpen(true);
             }}
           >
-            <Plus /> New transfer
+            <Plus /> {tr("New transfer")}
           </Button>
         }
       />
@@ -158,7 +159,7 @@ export function TransfersView() {
         key={warehouse.id}
         columns={columns}
         data={rows}
-        searchPlaceholder="Search transfer, SKU, location…"
+        searchPlaceholder={tr("Search transfer, SKU, location…")}
         searchText={(r) => `${r.id} ${r.lines.map((l) => `${l.sku} ${l.productName}`).join(" ")} ${r.fromLocation} ${r.toLocation} ${r.requestedBy}`}
         facets={[
           { columnId: "type", title: "Type", options: Object.entries(TYPE_LABEL).map(([value, label]) => ({ label, value })) },
@@ -211,13 +212,13 @@ function NewTransferDialog({ open, onOpenChange, presetSku }: { open: boolean; o
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!product) return setError("Select a product.");
-    if (!src) return setError("Select a source location.");
+    if (!product) return setError(tr("Select a product."));
+    if (!src) return setError(tr("Select a source location."));
     const destination = type === "inter-warehouse" ? `${toWh.slice(3)}-R-STG-01` : to;
-    if (!destination) return setError("Select a destination location.");
+    if (!destination) return setError(tr("Select a destination location."));
     const n = Number(qty);
-    if (!(n > 0)) return setError("Enter a quantity.");
-    if (n > src.available) return setError(`Only ${src.available} units available at ${src.locationCode}.`);
+    if (!(n > 0)) return setError(tr("Enter a quantity."));
+    if (n > src.available) return setError(tr("Only {available} units available at {locationCode}.", { available: src.available, locationCode: src.locationCode }));
     const max = Math.max(...transfers.map((t) => Number(t.id.replace("TR-", "")) || 0), 31800);
     const t: StockTransfer = {
       id: `TR-${max + 3}`,
@@ -232,7 +233,7 @@ function NewTransferDialog({ open, onOpenChange, presetSku }: { open: boolean; o
       reason: reason.trim() || (type === "replenishment" ? "Pick face below min" : type === "inter-warehouse" ? "Rebalance network stock" : "Slotting optimisation"),
     };
     actions.createTransfer(t);
-    toast.success(`${t.id} requested`, { description: `${n} × ${product.sku} · ${t.fromLocation} → ${t.toLocation}` });
+    toast.success(tr("{id} requested", { id: t.id }), { description: `${n} × ${product.sku} · ${t.fromLocation} → ${t.toLocation}` });
     onOpenChange(false);
   };
 
@@ -241,38 +242,38 @@ function NewTransferDialog({ open, onOpenChange, presetSku }: { open: boolean; o
       <DialogContent size="lg">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>New stock transfer</DialogTitle>
-            <DialogDescription>Move stock between locations or sites. A task is sent to forklift operators.</DialogDescription>
+            <DialogTitle>{tr("New stock transfer")}</DialogTitle>
+            <DialogDescription>{tr("Move stock between locations or sites. A task is sent to forklift operators.")}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
             <div className="grid grid-cols-3 gap-2">
               {(Object.keys(TYPE_LABEL) as StockTransfer["type"][]).map((k) => (
                 <button type="button" key={k} onClick={() => setType(k)} className={`rounded-md border px-3 py-2 text-left text-xs transition-colors ${type === k ? "border-primary bg-primary-soft text-primary" : "hover:bg-accent"}`}>
                   <div className="font-medium">{TYPE_LABEL[k]}</div>
-                  <div className="text-2xs text-muted-foreground">{k === "replenishment" ? "Reserve → pick face" : k === "internal" ? "Re-slot within site" : "Ship to another DC"}</div>
+                  <div className="text-2xs text-muted-foreground">{k === "replenishment" ? tr("Reserve → pick face") : k === "internal" ? tr("Re-slot within site") : tr("Ship to another DC")}</div>
                 </button>
               ))}
             </div>
-            <Field label="Product" required>
+            <Field label={tr("Product")} required>
               <SkuPicker products={stocked} value={product?.id} onChange={(p) => { setProduct(p); setFrom(""); }} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="From location" required hint={src ? `${src.available} available · lot ${src.lot}` : undefined}>
+              <Field label={tr("From location")} required hint={src ? tr("{available} available · lot {lot}", { available: src.available, lot: src.lot }) : undefined}>
                 <Select value={from} onValueChange={setFrom} disabled={!product}>
                   <SelectTrigger>
-                    <SelectValue placeholder={product ? "Select source" : "Select product first"} />
+                    <SelectValue placeholder={product ? tr("Select source") : tr("Select product first")} />
                   </SelectTrigger>
                   <SelectContent>
                     {sources.map((r) => (
                       <SelectItem key={r.id} value={r.locationCode}>
-                        {r.locationCode} · {r.available} avail.
+                        {r.locationCode} · {r.available} {tr("avail.")}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </Field>
               {type === "inter-warehouse" ? (
-                <Field label="Destination site" required>
+                <Field label={tr("Destination site")} required>
                   <Select value={toWh} onValueChange={setToWh}>
                     <SelectTrigger>
                       <SelectValue />
@@ -287,15 +288,15 @@ function NewTransferDialog({ open, onOpenChange, presetSku }: { open: boolean; o
                   </Select>
                 </Field>
               ) : (
-                <Field label="To location" required>
+                <Field label={tr("To location")} required>
                   <Select value={to} onValueChange={setTo}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select destination" />
+                      <SelectValue placeholder={tr("Select destination")} />
                     </SelectTrigger>
                     <SelectContent>
                       {suggested.map((c) => (
                         <SelectItem key={"s" + c} value={c}>
-                          {c} · existing slot
+                          {c} {tr("· existing slot")}
                         </SelectItem>
                       ))}
                       {freeLocs
@@ -303,32 +304,32 @@ function NewTransferDialog({ open, onOpenChange, presetSku }: { open: boolean; o
                         .slice(0, 60)
                         .map((l) => (
                           <SelectItem key={l.id} value={l.code}>
-                            {l.code} · {l.occupied === 0 ? "empty" : `${Math.round((l.occupied / l.capacity) * 100)}% full`}
+                            {l.code} · {l.occupied === 0 ? tr("empty") : tr("{v0}% full", { v0: Math.round((l.occupied / l.capacity) * 100) })}
                           </SelectItem>
                         ))}
                     </SelectContent>
                   </Select>
                 </Field>
               )}
-              <Field label="Quantity" htmlFor="tr-qty" required>
+              <Field label={tr("Quantity")} htmlFor="tr-qty" required>
                 <div className="flex gap-2">
                   <Input id="tr-qty" type="number" min={1} max={src?.available} value={qty} onChange={(e) => setQty(e.target.value)} />
                   <Button type="button" variant="secondary" disabled={!src} onClick={() => setQty(String(src?.available ?? ""))}>
-                    All
+                    {tr("All")}
                   </Button>
                 </div>
               </Field>
-              <Field label="Reason" htmlFor="tr-reason">
-                <Textarea id="tr-reason" rows={1} className="min-h-8" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Optional" />
+              <Field label={tr("Reason")} htmlFor="tr-reason">
+                <Textarea id="tr-reason" rows={1} className="min-h-8" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tr("Optional")} />
               </Field>
             </div>
             {error && <p className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger-text">{error}</p>}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {tr("Cancel")}
             </Button>
-            <Button type="submit">Request transfer</Button>
+            <Button type="submit">{tr("Request transfer")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

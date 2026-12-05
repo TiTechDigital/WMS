@@ -2,6 +2,7 @@ import { ArrowLeftRight, Boxes, ClipboardCheck, Cog, MapPin, PackageOpen, Packag
 import type { ActivityEvent, LogModule } from "@/types";
 import { cn } from "@/lib/utils";
 import { formatRelative } from "@/lib/format";
+import { tx } from "@/lib/i18n";
 
 export const MODULE_ICON: Record<LogModule, React.ElementType> = {
   Inventory: Boxes,
@@ -43,14 +44,14 @@ export function ActivityFeed({ events, className }: { events: ActivityEvent[]; c
           <ActivityIcon event={e} />
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
-              <span className="truncate text-[13px] font-medium">{e.action}</span>
+              <span className="truncate text-[13px] font-medium">{tx(e.action)}</span>
               <span className="ml-auto shrink-0 text-2xs text-muted-foreground">{formatRelative(e.timestamp)}</span>
             </div>
             <div className="truncate text-xs text-muted-foreground">
               <span className="font-mono text-[11px] text-foreground/80">{e.entity}</span> · {e.details}
             </div>
             <div className="text-2xs text-muted-foreground">
-              {e.actor} · {e.source}
+              {e.actor} · {tx(e.source)}
             </div>
           </div>
         </li>

@@ -21,6 +21,7 @@ import { formatCompact, formatNumber } from "@/lib/format";
 import { downloadCsv } from "@/lib/csv";
 import { CATEGORIES, type DailyMetric } from "@/types";
 import { ProductThumb } from "@/components/shared/product-thumb";
+import { t as tr } from "@/lib/i18n";
 
 function agg(m: DailyMetric[]) {
   const n = m.length || 1;
@@ -89,24 +90,24 @@ export function AnalyticsView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Analytics"
-        description={`Operational performance · ${warehouse.name}`}
+        title={tr("Analytics")}
+        description={tr("Operational performance · {name}", { name: warehouse.name })}
         actions={
           <>
             <div className="flex items-center gap-2 rounded-md border bg-surface px-2.5 py-1.5 shadow-card">
               <Switch id="cmp" checked={compare} onCheckedChange={setCompare} />
               <Label htmlFor="cmp" className="text-xs font-normal">
-                Compare to previous period
+                {tr("Compare to previous period")}
               </Label>
             </div>
             <Select value={grain} onValueChange={(v) => setGrain(v as typeof grain)}>
-              <SelectTrigger className="w-32" aria-label="Chart interval">
+              <SelectTrigger className="w-32" aria-label={tr("Chart interval")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="auto">Auto interval</SelectItem>
-                <SelectItem value="day">Daily</SelectItem>
-                <SelectItem value="week">Weekly</SelectItem>
+                <SelectItem value="auto">{tr("Auto interval")}</SelectItem>
+                <SelectItem value="day">{tr("Daily")}</SelectItem>
+                <SelectItem value="week">{tr("Weekly")}</SelectItem>
               </SelectContent>
             </Select>
             <DateRangePicker value={range} onChange={setRange} />
@@ -114,34 +115,34 @@ export function AnalyticsView() {
               variant="secondary"
               onClick={() => {
                 downloadCsv(`analytics-${warehouse.id}-${range.from}_${range.to}.csv`, curr.map((m) => ({ ...m })) as unknown as Record<string, string | number>[]);
-                toast.success("Analytics exported", { description: `${curr.length} days of KPI data` });
+                toast.success(tr("Analytics exported"), { description: tr("{length} days of KPI data", { length: curr.length }) });
               }}
             >
-              <Download /> Export
+              <Download /> {tr("Export")}
             </Button>
           </>
         }
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-        <KpiCard label="Inventory turnover" value={a.turnover.toFixed(1)} unit="× / yr" delta={d(a.turnover, b.turnover)} deltaLabel="vs prev." />
-        <KpiCard label="Stock accuracy" value={`${a.accuracy.toFixed(2)}%`} delta={d(a.accuracy, b.accuracy)} deltaLabel="vs prev." />
-        <KpiCard label="Fulfillment rate" value={`${a.fulfillment.toFixed(1)}%`} delta={d(a.fulfillment, b.fulfillment)} deltaLabel="vs prev." />
-        <KpiCard label="Avg. picking time" value={a.pickTime.toFixed(1)} unit="min / line" delta={d(a.pickTime, b.pickTime)} positiveIsGood={false} deltaLabel="vs prev." />
-        <KpiCard label="Capacity utilization" value={`${a.utilization.toFixed(1)}%`} delta={d(a.utilization, b.utilization)} deltaLabel="vs prev." />
-        <KpiCard label="Inbound volume" value={formatCompact(a.inbound)} unit="units" delta={d(a.inbound, b.inbound)} deltaLabel="vs prev." />
-        <KpiCard label="Outbound volume" value={formatCompact(a.outbound)} unit="units" delta={d(a.outbound, b.outbound)} deltaLabel="vs prev." />
+        <KpiCard label={tr("Inventory turnover")} value={a.turnover.toFixed(1)} unit={tr("× / yr")} delta={d(a.turnover, b.turnover)} deltaLabel="vs prev." />
+        <KpiCard label={tr("Stock accuracy")} value={`${a.accuracy.toFixed(2)}%`} delta={d(a.accuracy, b.accuracy)} deltaLabel="vs prev." />
+        <KpiCard label={tr("Fulfillment rate")} value={`${a.fulfillment.toFixed(1)}%`} delta={d(a.fulfillment, b.fulfillment)} deltaLabel="vs prev." />
+        <KpiCard label={tr("Avg. picking time")} value={a.pickTime.toFixed(1)} unit={tr("min / line")} delta={d(a.pickTime, b.pickTime)} positiveIsGood={false} deltaLabel="vs prev." />
+        <KpiCard label={tr("Capacity utilization")} value={`${a.utilization.toFixed(1)}%`} delta={d(a.utilization, b.utilization)} deltaLabel="vs prev." />
+        <KpiCard label={tr("Inbound volume")} value={formatCompact(a.inbound)} unit={tr("units")} delta={d(a.inbound, b.inbound)} deltaLabel="vs prev." />
+        <KpiCard label={tr("Outbound volume")} value={formatCompact(a.outbound)} unit={tr("units")} delta={d(a.outbound, b.outbound)} deltaLabel="vs prev." />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Inbound & outbound volume" description={volume.length < curr.length ? "Units per week" : "Units per day"} />
+          <CardHeader title={tr("Inbound & outbound volume")} description={volume.length < curr.length ? tr("Units per week") : tr("Units per day")} />
           <CardContent>
             <InOutChart data={volume} height={260} />
           </CardContent>
         </Card>
         <Card>
-          <CardHeader title="Inventory turnover by category" description="Annualised · current stock" />
+          <CardHeader title={tr("Inventory turnover by category")} description={tr("Annualised · current stock")} />
           <CardContent>
             <div style={{ height: 290 }}>
               <ResponsiveContainer width="100%" height="100%">
@@ -161,25 +162,25 @@ export function AnalyticsView() {
 
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
         <Card>
-          <CardHeader title="Order fulfillment rate" description="On-time shipped %" />
+          <CardHeader title={tr("Order fulfillment rate")} description={tr("On-time shipped %")} />
           <CardContent>
             <TrendChart data={curr} dataKey="onTimeRate" name="On-time" format={(v) => `${v.toFixed(0)}%`} domain={[90, 100]} target={{ value: 97, label: "SLA 97%" }} />
           </CardContent>
         </Card>
         <Card>
-          <CardHeader title="Stock accuracy" description="Cycle count match rate" />
+          <CardHeader title={tr("Stock accuracy")} description={tr("Cycle count match rate")} />
           <CardContent>
             <TrendChart data={curr} dataKey="accuracy" name="Accuracy" format={(v) => `${v.toFixed(1)}%`} domain={[98.8, 100]} target={{ value: 99.5, label: "Target" }} />
           </CardContent>
         </Card>
         <Card>
-          <CardHeader title="Average picking time" description="Minutes per order line" />
+          <CardHeader title={tr("Average picking time")} description={tr("Minutes per order line")} />
           <CardContent>
             <TrendChart data={curr} dataKey="avgPickMinutes" name="Pick time" format={(v) => `${v.toFixed(1)}m`} domain={[2, 5]} />
           </CardContent>
         </Card>
         <Card>
-          <CardHeader title="Capacity utilization" description="Occupied storage %" />
+          <CardHeader title={tr("Capacity utilization")} description={tr("Occupied storage %")} />
           <CardContent>
             <TrendChart data={curr} dataKey="utilization" name="Utilization" format={(v) => `${v.toFixed(0)}%`} domain={[50, 100]} target={{ value: 85, label: "Comfort 85%" }} />
           </CardContent>
@@ -188,7 +189,7 @@ export function AnalyticsView() {
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Orders received vs shipped" description={volume.length < curr.length ? "Orders per week" : "Orders per day"} />
+          <CardHeader title={tr("Orders received vs shipped")} description={volume.length < curr.length ? tr("Orders per week") : tr("Orders per day")} />
           <CardContent>
             <Legend className="mb-3" items={[{ label: "Received", color: SERIES[0] }, { label: "Shipped", color: SERIES[1] }]} />
             <div style={{ height: 240 }}>
@@ -206,7 +207,7 @@ export function AnalyticsView() {
           </CardContent>
         </Card>
         <Card>
-          <CardHeader title="Top movers" description="Units ordered · last 10 days" />
+          <CardHeader title={tr("Top movers")} description={tr("Units ordered · last 10 days")} />
           <div className="divide-y">
             {topMovers.map((t, i) => (
               <div key={t.sku} className="flex items-center gap-3 px-4 py-2">
@@ -218,7 +219,7 @@ export function AnalyticsView() {
                 </div>
                 <div className="text-right">
                   <div className="text-[13px] font-medium tabular">{formatNumber(t.units)}</div>
-                  <div className="text-2xs text-muted-foreground">{t.orders} orders</div>
+                  <div className="text-2xs text-muted-foreground">{t.orders} {tr("orders")}</div>
                 </div>
               </div>
             ))}

@@ -3,6 +3,7 @@ import * as React from "react";
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { txNode } from "@/lib/i18n";
 
 export const DropdownMenu = DropdownMenuPrimitive.Root;
 export const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
@@ -53,7 +54,7 @@ export const DropdownMenuCheckboxItem = React.forwardRef<
         <Check className="!size-3.5 !text-primary" />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
-    {children}
+    {txNode(children)}
   </DropdownMenuPrimitive.CheckboxItem>
 ));
 DropdownMenuCheckboxItem.displayName = "DropdownMenuCheckboxItem";
@@ -68,7 +69,7 @@ export const DropdownMenuRadioItem = React.forwardRef<
         <Check className="!size-3.5 !text-primary" />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
-    {children}
+    {txNode(children)}
   </DropdownMenuPrimitive.RadioItem>
 ));
 DropdownMenuRadioItem.displayName = "DropdownMenuRadioItem";
@@ -78,7 +79,7 @@ export const DropdownMenuSubTrigger = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubTrigger>
 >(({ className, children, ...props }, ref) => (
   <DropdownMenuPrimitive.SubTrigger ref={ref} className={cn(itemBase, "data-[state=open]:bg-accent", className)} {...props}>
-    {children}
+    {txNode(children)}
     <ChevronRight className="ml-auto" />
   </DropdownMenuPrimitive.SubTrigger>
 ));

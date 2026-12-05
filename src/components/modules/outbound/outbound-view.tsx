@@ -24,6 +24,7 @@ import { REFERENCE_NOW } from "@/lib/constants";
 import { ORDER_STAGES, type Order, type OrderStatus } from "@/types";
 import { cn } from "@/lib/utils";
 import { useAiPageContext } from "@/components/ai/ai-context";
+import { t, tx } from "@/lib/i18n";
 
 const ICONS: Record<string, React.ElementType> = { new: ClipboardList, allocated: Layers, picking: ScanLine, packing: Boxes, ready_to_ship: PackageCheck, shipped: Truck };
 const CUTOFFS: Record<string, string> = { UPS: "16:30", FedEx: "17:00", USPS: "15:00", "XPO Logistics": "14:00", "Old Dominion": "15:30" };
@@ -61,32 +62,32 @@ export function OutboundView() {
 
   const releaseWave = () => {
     const n = active.filter((o) => o.status === "new");
-    if (!n.length) return toast.info("No new orders to release");
+    if (!n.length) return toast.info(t("No new orders to release"));
     confirm({
-      title: `Release ${n.length} order${n.length === 1 ? "" : "s"} to picking?`,
-      description: `Each order is allocated and a pick task is created in the Picking console. ${n.filter((o) => o.priority === "urgent").length} urgent.`,
+      title: t("Release {length} order{v1} to picking?", { length: n.length, v1: n.length === 1 ? "" : "s" }),
+      description: t("Each order is allocated and a pick task is created in the Picking console. {length} urgent.", { length: n.filter((o) => o.priority === "urgent").length }),
       items: n.map((o) => `${o.id} · ${o.customerName}`),
-      confirmLabel: `Release ${n.length} orders`,
+      confirmLabel: t("Release {length} orders", { length: n.length }),
       onConfirm: () => doReleaseWave(n),
     });
   };
   const doReleaseWave = (n: Row[]) => {
     n.forEach((o) => actions.advanceOrder(o.id));
     actions.log({ module: "Picking", action: "Wave released", entity: `W-${REFERENCE_NOW.toISOString().slice(5, 10).replace("-", "")}-${String(n.length).padStart(2, "0")}`, details: `${n.length} orders allocated to pick tasks`, severity: "info" });
-    toast.success(`Wave released · ${n.length} orders allocated`, { description: "Pick tasks created in the Picking console" });
+    toast.success(t("Wave released · {length} orders allocated", { length: n.length }), { description: t("Pick tasks created in the Picking console") });
   };
 
   const closeManifest = (carrier: string, list: Row[]) =>
     confirm({
-      title: `Close ${carrier} manifest?`,
-      description: `${list.length} shipment${list.length === 1 ? "" : "s"} will be marked as shipped and handed over to ${carrier}. This can't be undone from the WMS.`,
+      title: t("Close {carrier} manifest?", { carrier: carrier }),
+      description: t("{length} shipment{v1} will be marked as shipped and handed over to {carrier}. This can't be undone from the WMS.", { length: list.length, v1: list.length === 1 ? "" : "s", carrier: carrier }),
       items: list.map((o) => `${o.id} · ${o.trackingNumber ?? "label pending"}`),
-      confirmLabel: `Ship ${list.length} with ${carrier}`,
+      confirmLabel: t("Ship {length} with {carrier}", { length: list.length, carrier: carrier }),
       onConfirm: () => doCloseManifest(carrier, list),
     });
   const doCloseManifest = (carrier: string, list: Row[]) => {
     list.forEach((o) => actions.setOrderStatus(o.id, "shipped"));
-    toast.success(`${carrier} manifest closed`, { description: `${list.length} shipment${list.length === 1 ? "" : "s"} handed over` });
+    toast.success(t("{carrier} manifest closed", { carrier: carrier }), { description: t("{length} shipment{v1} handed over", { length: list.length, v1: list.length === 1 ? "" : "s" }) });
   };
 
   const columns: ColumnDef<Row, unknown>[] = [
@@ -97,7 +98,7 @@ export function OutboundView() {
       cell: ({ row }) => (
         <div>
           <div className="font-mono text-xs font-medium">{row.original.id}</div>
-          <div className="text-2xs text-muted-foreground">{row.original.channel}</div>
+          <div className="text-2xs text-muted-foreground">{tx(row.original.channel)}</div>
         </div>
       ),
     },
@@ -114,7 +115,7 @@ export function OutboundView() {
         </div>
       ),
     },
-    { accessorKey: "priority", header: "Priority", meta: { label: "Priority" }, filterFn: inArrayFilter, sortingFn: (a, b) => PRIORITY[a.original.priority].rank - PRIORITY[b.original.priority].rank, cell: ({ row }) => <Badge tone={PRIORITY[row.original.priority].tone}>{PRIORITY[row.original.priority].label}</Badge> },
+    { accessorKey: "priority", header: "Priority", meta: { label: "Priority" }, filterFn: inArrayFilter, sortingFn: (a, b) => PRIORITY[a.original.priority].rank - PRIORITY[b.original.priority].rank, cell: ({ row }) => <Badge tone={PRIORITY[row.original.priority].tone}>{tx(PRIORITY[row.original.priority].label)}</Badge> },
     {
       id: "products",
       header: "Requested products",
@@ -138,8 +139,8 @@ export function OutboundView() {
             <div className="max-w-[200px] cursor-default">
               <div className="truncate text-xs">{l[0]?.productName}</div>
               <div className="text-2xs text-muted-foreground">
-                {l.length > 1 ? `+${l.length - 1} more · ` : ""}
-                {row.original.qty} units
+                {l.length > 1 ? t("+{v0} more · ", { v0: l.length - 1 }) : ""}
+                {row.original.qty} {t("units")}
               </div>
             </div>
           </Hint>
@@ -170,7 +171,7 @@ export function OutboundView() {
           <div className="text-xs">
             {row.original.carrier} <span className="text-muted-foreground">{row.original.service}</span>
           </div>
-          <div className="font-mono text-2xs text-muted-foreground">{row.original.trackingNumber ?? (row.original.status === "shipped" ? "" : "Awaiting label")}</div>
+          <div className="font-mono text-2xs text-muted-foreground">{row.original.trackingNumber ?? (row.original.status === "shipped" ? "" : t("Awaiting label"))}</div>
         </div>
       ),
     },
@@ -183,7 +184,7 @@ export function OutboundView() {
         return (
           <div>
             <div className="tabular text-xs">{formatDateTime(row.original.requestedShipAt)}</div>
-            <div className={cn("text-2xs", isLate ? "font-medium text-danger-text" : "text-muted-foreground")}>{isLate ? `Late · ${formatRelative(row.original.requestedShipAt)}` : formatRelative(row.original.requestedShipAt)}</div>
+            <div className={cn("text-2xs", isLate ? "font-medium text-danger-text" : "text-muted-foreground")}>{isLate ? t("Late · {v0}", { v0: formatRelative(row.original.requestedShipAt) }) : formatRelative(row.original.requestedShipAt)}</div>
           </div>
         );
       },
@@ -216,11 +217,11 @@ export function OutboundView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Outbound Operations"
-        description={`Fulfilment pipeline for ${warehouse.name} · ${late} shipment${late === 1 ? "" : "s"} past promise date`}
+        title={t("Outbound Operations")}
+        description={t("Fulfilment pipeline for {name} · {late} shipment{v2} past promise date", { name: warehouse.name, late: late, v2: late === 1 ? "" : "s" })}
         actions={
           <Button onClick={releaseWave}>
-            <Send /> Release wave ({active.filter((o) => o.status === "new").length})
+            <Send /> {t("Release wave (")}{active.filter((o) => o.status === "new").length})
           </Button>
         }
       />
@@ -232,7 +233,7 @@ export function OutboundView() {
           key={warehouse.id}
           columns={columns}
           data={data}
-          searchPlaceholder="Search order, customer, SKU, tracking…"
+          searchPlaceholder={t("Search order, customer, SKU, tracking…")}
           searchText={(r) => `${r.id} ${r.customerName} ${r.shippingAddress.city} ${r.trackingNumber ?? ""} ${r.lines.map((l) => l.sku).join(" ")}`}
           facets={[
             { columnId: "priority", title: "Priority", options: Object.entries(PRIORITY).map(([value, m]) => ({ label: m.label, value })) },
@@ -246,7 +247,7 @@ export function OutboundView() {
           exportRow={(r) => ({ order: r.id, customer: r.customerName, city: r.shippingAddress.city, priority: r.priority, units: r.qty, picked: r.picked, packed: r.packed, carrier: `${r.carrier} ${r.service}`, tracking: r.trackingNumber ?? "", ship_by: r.requestedShipAt, status: r.status })}
         />
         <Card className="h-fit">
-          <CardHeader title="Carrier cut-offs" description={`Today · ${ready.length} parcels ready to ship`} />
+          <CardHeader title={t("Carrier cut-offs")} description={t("Today · {length} parcels ready to ship", { length: ready.length })} />
           <div className="divide-y">
             {carriers.map((c) => (
               <div key={c.carrier} className="flex items-center gap-3 px-4 py-3">
@@ -256,11 +257,11 @@ export function OutboundView() {
                 <div className="min-w-0 flex-1">
                   <div className="text-[13px] font-medium">{c.carrier}</div>
                   <div className="text-2xs text-muted-foreground">
-                    Pickup {c.cutoff} · {c.orders.length} ready
+                    {t("Pickup")} {c.cutoff} · {c.orders.length} {t("ready")}
                   </div>
                 </div>
                 <Button size="sm" variant="secondary" disabled={!c.orders.length} onClick={() => closeManifest(c.carrier, c.orders)}>
-                  Close manifest
+                  {t("Close manifest")}
                 </Button>
               </div>
             ))}
@@ -279,7 +280,7 @@ function MiniProgress({ done, total, active }: { done: number; total: number; ac
   return (
     <div className="w-20">
       <div className="mb-1 flex justify-between text-2xs tabular">
-        <span className={cn(pct === 100 ? "text-success-text" : active ? "font-medium text-primary" : "text-muted-foreground")}>{pct === 100 ? "Done" : active ? "Active" : pct ? "Partial" : "Pending"}</span>
+        <span className={cn(pct === 100 ? "text-success-text" : active ? "font-medium text-primary" : "text-muted-foreground")}>{pct === 100 ? t("Done") : active ? t("Active") : pct ? t("Partial") : t("Pending")}</span>
         <span className="text-muted-foreground">{Math.round(pct)}%</span>
       </div>
       <Progress value={pct} size="xs" tone={pct === 100 ? "success" : "primary"} />

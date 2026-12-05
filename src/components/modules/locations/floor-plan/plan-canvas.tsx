@@ -7,6 +7,7 @@ import {
   bayAt, bayKey, bayRect, bbox, heat, heatText, hotColor, hotText, HANDLES, hitTest, inBand, intersects, moveMany, newItem, rackBays, rackHorizontal, rectFrom, resizeItem, sortedForDrawing, typeInfo,
   type BayInfo, type Handle, type PlanItem, type Rect, type StorageType,
 } from "@/lib/domain/floor-plan";
+import { t as tr, tx } from "@/lib/i18n";
 
 export type Tool = "select" | "hand" | "zone" | "rack" | "wall" | "door" | "column" | "label";
 export type HeatMode = "occupancy" | "activity";
@@ -89,7 +90,7 @@ const Layers = React.memo(function Layers(p: LayerProps) {
           return (
             <g key={i.id}>
               <rect x={i.x} y={i.y} width={i.w} height={i.h} fill={`${color}12`} stroke={bad ? "#dc2626" : selected ? "#111827" : color} strokeWidth={selected ? 2 : 1.2} strokeDasharray={selected || room < 40 ? undefined : "6 4"} vectorEffect="non-scaling-stroke" rx={Math.min(0.5, i.w / 8)} />
-              {wPx > 70 && hPx > 24 && <text x={i.x + 0.7} y={i.y + fs(1.1) * 1.1} fontSize={fs(1.1)} fontWeight={700} fill={color} {...HALO} strokeWidth={3 / v.k} pointerEvents="none">{i.label}{i.props.temperature ? ` · ${String(i.props.temperature)}` : ""}</text>}
+              {wPx > 70 && hPx > 24 && <text x={i.x + 0.7} y={i.y + fs(1.1) * 1.1} fontSize={fs(1.1)} fontWeight={700} fill={color} {...HALO} strokeWidth={3 / v.k} pointerEvents="none">{tx(i.label)}{i.props.temperature ? ` · ${String(i.props.temperature)}` : ""}</text>}
             </g>
           );
         }
@@ -101,11 +102,11 @@ const Layers = React.memo(function Layers(p: LayerProps) {
           return (
             <g key={i.id}>
               <rect x={i.x} y={i.y} width={i.w} height={i.h} fill={c} stroke={selected ? "#111827" : "#fff"} strokeWidth={selected ? 2 : 0.8} vectorEffect="non-scaling-stroke" rx={0.1} />
-              {(horiz ? wPx : hPx) > 46 && v.k >= 2 && <text x={i.x + i.w / 2} y={horiz ? i.y + i.h + fs(0.7) * 1.05 : i.y - 0.3} fontSize={fs(0.7)} textAnchor="middle" fontWeight={600} fill={c} {...HALO} strokeWidth={3 / v.k} pointerEvents="none">{i.label}</text>}
+              {(horiz ? wPx : hPx) > 46 && v.k >= 2 && <text x={i.x + i.w / 2} y={horiz ? i.y + i.h + fs(0.7) * 1.05 : i.y - 0.3} fontSize={fs(0.7)} textAnchor="middle" fontWeight={600} fill={c} {...HALO} strokeWidth={3 / v.k} pointerEvents="none">{tx(i.label)}</text>}
             </g>
           );
         }
-        if (i.kind === "label") return <text key={i.id} x={i.x} y={i.y + fs(Number(i.props.size) || 1.2)} fontSize={fs(Number(i.props.size) || 1.2)} fill="#111827" fontWeight={600} textDecoration={selected ? "underline" : undefined} {...HALO} strokeWidth={3 / v.k} pointerEvents="none">{i.label}</text>;
+        if (i.kind === "label") return <text key={i.id} x={i.x} y={i.y + fs(Number(i.props.size) || 1.2)} fontSize={fs(Number(i.props.size) || 1.2)} fill="#111827" fontWeight={600} textDecoration={selected ? "underline" : undefined} {...HALO} strokeWidth={3 / v.k} pointerEvents="none">{tx(i.label)}</text>;
 
         /* Rack */
         const n = rackBays(i), horiz = rackHorizontal(i);
@@ -180,7 +181,7 @@ function Minimap({ W, H, items, view, size, onJump }: { W: number; H: number; it
     onJump((e.clientX - r.left) / scale, (e.clientY - r.top) / scale);
   };
   return (
-    <svg width={w} height={h} className="cursor-pointer touch-none rounded border bg-white shadow-card" aria-label="Overview of the whole plan. Click to go there." role="img" data-testid="plan-minimap"
+    <svg width={w} height={h} className="cursor-pointer touch-none rounded border bg-white shadow-card" aria-label={tr("Overview of the whole plan. Click to go there.")} role="img" data-testid="plan-minimap"
       onPointerDown={(e) => { e.stopPropagation(); (e.currentTarget as Element).setPointerCapture?.(e.pointerId); jump(e); }}
       onPointerMove={(e) => { if (e.buttons === 1) jump(e); }}>
       <g transform={`scale(${scale})`}>
@@ -426,7 +427,7 @@ export function PlanCanvas(p: Props) {
 
   return (
     <div ref={wrap} className={`relative ${p.tall ? "h-[calc(100vh-250px)]" : "h-[min(72vh,760px)]"} min-h-[380px] overflow-hidden rounded-lg border bg-[#e8ebf0] shadow-inner`} style={{ cursor: toolCursor }} data-testid="plan-canvas">
-      <svg className="size-full touch-none select-none" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => { setCursor(null); setHover(null); }} role="img" aria-label="Warehouse floor plan">
+      <svg className="size-full touch-none select-none" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => { setCursor(null); setHover(null); }} role="img" aria-label={tr("Warehouse floor plan")}>
         <defs>
           <pattern id="plan-grid" width={grid} height={grid} patternUnits="userSpaceOnUse"><path d={`M ${grid} 0 L 0 0 0 ${grid}`} fill="none" stroke="#e2e8f0" strokeWidth={1} vectorEffect="non-scaling-stroke" /></pattern>
           <pattern id="plan-major" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M 10 0 L 0 0 0 10" fill="none" stroke="#eef1f6" strokeWidth={1} vectorEffect="non-scaling-stroke" /></pattern>
@@ -455,19 +456,19 @@ export function PlanCanvas(p: Props) {
 
       {hover && !gesture.current && (
         <div className="pointer-events-none absolute z-10 max-w-[260px] rounded-md border bg-foreground px-2.5 py-1.5 text-xs text-white shadow-pop" style={{ left: Math.min(hover.x + 14, size.w - 270), top: Math.min(hover.y + 14, size.h - 56) }} role="tooltip">
-          <div className="font-semibold">{hover.text}</div>
-          {hover.sub && <div className="text-white/75">{hover.sub}</div>}
+          <div className="font-semibold">{tx(hover.text)}</div>
+          {hover.sub && <div className="text-white/75">{tx(hover.sub)}</div>}
         </div>
       )}
 
       {big && size.w >= 520 && <div className="absolute bottom-2 left-2"><Minimap W={W} H={H} items={p.items} view={v} size={size} onJump={jumpTo} /></div>}
       <div className="absolute bottom-2 right-2 flex items-center gap-1 rounded-md border bg-surface p-0.5 shadow-card">
-        <Hint label="Zoom out"><button className="rounded p-1.5 hover:bg-accent" onClick={() => zoomBy(1 / 1.3)} aria-label="Zoom out"><Minus className="size-3.5" /></button></Hint>
-        <Hint label="Zoom in"><button className="rounded p-1.5 hover:bg-accent" onClick={() => zoomBy(1.3)} aria-label="Zoom in"><Plus className="size-3.5" /></button></Hint>
-        <Hint label="Fit the whole plan"><button className="rounded p-1.5 hover:bg-accent" onClick={() => fitView()} aria-label="Fit plan to screen"><Maximize2 className="size-3.5" /></button></Hint>
+        <Hint label={tr("Zoom out")}><button className="rounded p-1.5 hover:bg-accent" onClick={() => zoomBy(1 / 1.3)} aria-label={tr("Zoom out")}><Minus className="size-3.5" /></button></Hint>
+        <Hint label={tr("Zoom in")}><button className="rounded p-1.5 hover:bg-accent" onClick={() => zoomBy(1.3)} aria-label={tr("Zoom in")}><Plus className="size-3.5" /></button></Hint>
+        <Hint label={tr("Fit the whole plan")}><button className="rounded p-1.5 hover:bg-accent" onClick={() => fitView()} aria-label={tr("Fit plan to screen")}><Maximize2 className="size-3.5" /></button></Hint>
       </div>
       <div className="pointer-events-none absolute right-2 top-2 rounded bg-surface/90 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground shadow-card">
-        {cursor && cursor.x >= 0 && cursor.x <= W && cursor.y >= 0 && cursor.y <= H ? `${cursor.x.toFixed(1)} m, ${cursor.y.toFixed(1)} m · ` : ""}{W} × {H} m · {Math.round(v.k * 100) / 100} px/m
+        {cursor && cursor.x >= 0 && cursor.x <= W && cursor.y >= 0 && cursor.y <= H ? `${cursor.x.toFixed(1)} m, ${cursor.y.toFixed(1)} m · ` : ""}{W} × {H} m · {Math.round(v.k * 100) / 100} {tr("px/m")}
       </div>
       <ScaleBar k={v.k} />
     </div>
@@ -482,7 +483,7 @@ function ScaleBar({ k }: { k: number }) {
   return (
     <div className="pointer-events-none absolute right-2 top-8 flex flex-col items-end gap-0.5 text-[10px] text-muted-foreground" aria-hidden>
       <div className="h-1.5 border-x border-b border-slate-500" style={{ width: m * k }} />
-      <span className="rounded bg-surface/90 px-1 font-mono">{m >= 1000 ? `${m / 1000} km` : `${m} m`}</span>
+      <span className="rounded bg-surface/90 px-1 font-mono">{m >= 1000 ? tr("{v0} km", { v0: m / 1000 }) : `${m} m`}</span>
     </div>
   );
 }

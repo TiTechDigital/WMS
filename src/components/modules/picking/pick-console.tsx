@@ -17,6 +17,7 @@ import { PRIORITY, TASK_STATUS } from "@/lib/status";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PickTask } from "@/types";
+import { t as tr, tx } from "@/lib/i18n";
 
 /**
  * RF-style pick execution panel. Designed with large touch targets and a single
@@ -74,7 +75,7 @@ export function PickConsole({ task }: { task: PickTask }) {
     const { completed } = res;
     pulse("ok");
     if (completed) {
-      toast.success(`${task.id} complete`, { description: `${task.orderId} released to packing` });
+      toast.success(tr("{id} complete", { id: task.id }), { description: tr("{orderId} released to packing", { orderId: task.orderId }) });
       return;
     }
     if (newPicked >= line.quantity) {
@@ -101,20 +102,20 @@ export function PickConsole({ task }: { task: PickTask }) {
     if (v === line.sku.toUpperCase() || v === barcode) {
       if (!locOk) {
         pulse("err");
-        toast.error("Scan the location first", { description: `Expected ${line.locationCode}` });
+        toast.error(tr("Scan the location first"), { description: tr("Expected {locationCode}", { locationCode: line.locationCode }) });
         return;
       }
       confirm(1);
       return;
     }
     pulse("err");
-    toast.error("Unrecognised scan", { description: `“${v}” doesn't match location or SKU for this line` });
+    toast.error(tr("Unrecognised scan"), { description: tr("“{v}” doesn't match location or SKU for this line", { v: v }) });
   };
 
   const shortPick = () => {
     if (!line) return;
     actions.log({ module: "Picking", action: "Short pick reported", entity: task.id, details: `${line.sku} at ${line.locationCode} — ${line.quantity - line.picked} missing`, severity: "warning", source: "RF Scanner" });
-    toast.warning("Short pick reported", { description: `Inventory control notified to recount ${line.locationCode}` });
+    toast.warning(tr("Short pick reported"), { description: tr("Inventory control notified to recount {locationCode}", { locationCode: line.locationCode }) });
     const next = task.lines.findIndex((l, i) => i > idx && l.picked < l.quantity);
     if (next >= 0) setIdx(next);
   };
@@ -123,7 +124,7 @@ export function PickConsole({ task }: { task: PickTask }) {
     const wrap = task.lines.findIndex((l, i) => i !== idx && l.picked < l.quantity);
     if (next >= 0) setIdx(next);
     else if (wrap >= 0) setIdx(wrap);
-    else toast.info("No other open lines");
+    else toast.info(tr("No other open lines"));
   };
 
   /* Hands-free picking: speak each line, listen for commands. The latest handlers are kept in a ref so the
@@ -154,7 +155,7 @@ export function PickConsole({ task }: { task: PickTask }) {
   };
   React.useEffect(() => {
     if (!voice) return;
-    const stop = listen((t) => onVoice.current(t), (reason) => { setVoice(false); toast.error("Voice picking stopped", { description: reason === "not-allowed" ? "Microphone access was blocked." : `Speech recognition: ${reason}.` }); });
+    const stop = listen((t) => onVoice.current(t), (reason) => { setVoice(false); toast.error(tr("Voice picking stopped"), { description: reason === "not-allowed" ? tr("Microphone access was blocked.") : tr("Speech recognition: {reason}.", { reason: reason }) }); });
     return stop;
   }, [voice]);
   React.useEffect(() => { if (voice && line) speak(promptFor(line)); }, [voice, idx, line?.sku, line?.picked]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -170,7 +171,7 @@ export function PickConsole({ task }: { task: PickTask }) {
               <StatusBadge map={TASK_STATUS} value={task.status} />
             </div>
             <div className="mt-0.5 text-xs text-sidebar-muted">
-              {task.orderId} · {task.customerName} · Zone {task.zone} · {task.type} pick
+              {task.orderId} · {task.customerName} {tr("· Zone")} {task.zone} · {tx(task.type)} {tr("pick")}
             </div>
           </div>
           <div className="flex items-center gap-1.5">
@@ -178,17 +179,17 @@ export function PickConsole({ task }: { task: PickTask }) {
               <DropdownMenuTrigger asChild>
                 <button className="flex items-center gap-2 rounded-md border border-sidebar-border px-2 py-1 text-xs text-sidebar-foreground hover:bg-sidebar-accent">
                   {task.assigneeName ? <Avatar name={task.assigneeName} size="xs" /> : <UserPlus className="size-3.5" />}
-                  {task.assigneeName ?? "Assign"}
+                  {task.assigneeName ?? tr("Assign")}
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="max-h-72 w-56 overflow-y-auto">
-                <DropdownMenuLabel>Assign picker</DropdownMenuLabel>
+                <DropdownMenuLabel>{tr("Assign picker")}</DropdownMenuLabel>
                 {pickers.map((p) => (
                   <DropdownMenuItem
                     key={p.id}
                     onSelect={() => {
                       actions.assignTask(task.id, p);
-                      toast.success(`${task.id} assigned to ${p.name}`);
+                      toast.success(tr("{id} assigned to {name}", { id: task.id, name: p.name }));
                     }}
                   >
                     <Avatar name={p.name} size="xs" />
@@ -201,11 +202,11 @@ export function PickConsole({ task }: { task: PickTask }) {
             {!done &&
               (task.status === "in_progress" ? (
                 <Button size="sm" variant="ghost" className="text-white hover:bg-sidebar-accent hover:text-white" onClick={() => actions.setTaskStatus(task.id, "paused")}>
-                  <Pause /> Pause
+                  <Pause /> {tr("Pause")}
                 </Button>
               ) : (
                 <Button size="sm" onClick={() => actions.setTaskStatus(task.id, "in_progress")}>
-                  <Play /> {task.status === "paused" ? "Resume" : "Start"}
+                  <Play /> {task.status === "paused" ? tr("Resume") : tr("Start")}
                 </Button>
               ))}
           </div>
@@ -215,7 +216,7 @@ export function PickConsole({ task }: { task: PickTask }) {
             <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(picked / total) * 100}%` }} />
           </div>
           <span className="text-xs tabular text-sidebar-foreground">
-            {picked}/{total} units · {task.lines.filter((l) => l.picked >= l.quantity).length}/{task.lines.length} lines
+            {picked}/{total} {tr("units ·")} {task.lines.filter((l) => l.picked >= l.quantity).length}/{task.lines.length} {tr("lines")}
           </span>
         </div>
       </div>
@@ -225,8 +226,8 @@ export function PickConsole({ task }: { task: PickTask }) {
           <span className="flex size-12 items-center justify-center rounded-full bg-success-soft text-success-text">
             <Check className="size-6" />
           </span>
-          <div className="mt-3 text-sm font-semibold">Task complete</div>
-          <p className="mt-1 text-xs text-muted-foreground">All {total} units picked. {task.orderId} is waiting at the pack station.</p>
+          <div className="mt-3 text-sm font-semibold">{tr("Task complete")}</div>
+          <p className="mt-1 text-xs text-muted-foreground">{tr("All")} {total} {tr("units picked.")} {task.orderId} {tr("is waiting at the pack station.")}</p>
         </div>
       ) : (
         line && (
@@ -234,33 +235,33 @@ export function PickConsole({ task }: { task: PickTask }) {
             {/* Current line */}
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>
-                Line {idx + 1} of {task.lines.length}
+                {tr("Line")} {idx + 1} {tr("of")} {task.lines.length}
               </span>
               <div className="flex gap-1">
-                <Button variant="ghost" size="icon-sm" disabled={idx === 0} onClick={() => setIdx(idx - 1)} aria-label="Previous line">
+                <Button variant="ghost" size="icon-sm" disabled={idx === 0} onClick={() => setIdx(idx - 1)} aria-label={tr("Previous line")}>
                   <ChevronLeft />
                 </Button>
-                <Button variant="ghost" size="icon-sm" disabled={idx === task.lines.length - 1} onClick={() => setIdx(idx + 1)} aria-label="Next line">
+                <Button variant="ghost" size="icon-sm" disabled={idx === task.lines.length - 1} onClick={() => setIdx(idx + 1)} aria-label={tr("Next line")}>
                   <ChevronRight />
                 </Button>
               </div>
             </div>
             <div className={cn("rounded-lg border-2 p-4 transition-colors", locOk ? "border-success/60 bg-success-soft/40" : "border-dashed border-primary/40 bg-primary-soft/40")}>
               <div className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-                <MapPin className="size-3" /> Go to location {locOk && <Badge tone="success" className="ml-1">Verified</Badge>}
+                <MapPin className="size-3" /> {tr("Go to location")} {locOk && <Badge tone="success" className="ml-1">{tr("Verified")}</Badge>}
               </div>
               <div className="mt-1 font-mono text-3xl font-semibold tracking-tight">{line.locationCode}</div>
             </div>
             <div className="grid grid-cols-[1fr_auto] items-end gap-4">
               <div className="min-w-0">
-                <div className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Pick item</div>
+                <div className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("Pick item")}</div>
                 <div className="mt-1 truncate text-base font-semibold">{line.productName}</div>
                 <div className="font-mono text-xs text-muted-foreground">
                   {line.sku} · {barcode}
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">Qty</div>
+                <div className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("Qty")}</div>
                 <div className="text-3xl font-semibold tabular">
                   {line.picked}
                   <span className="text-lg text-muted-foreground">/{line.quantity}</span>
@@ -275,17 +276,17 @@ export function PickConsole({ task }: { task: PickTask }) {
                 ref={inputRef}
                 value={scan}
                 onChange={(e) => setScan(e.target.value)}
-                placeholder={locOk ? "Scan item barcode or SKU…" : "Scan location label…"}
+                placeholder={locOk ? tr("Scan item barcode or SKU…") : tr("Scan location label…")}
                 className="h-12 w-full rounded-lg border-2 border-input bg-surface pl-11 pr-24 font-mono text-sm outline-none focus:border-primary"
-                aria-label="Scan input"
+                aria-label={tr("Scan input")}
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground">Enter ↵</span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground">{tr("Enter ↵")}</span>
             </form>
             <div className="flex flex-wrap gap-1.5 text-2xs text-muted-foreground">
               <Button type="button" variant="secondary" size="sm" onClick={() => setCamera(true)}>
-                <Camera /> Scan with camera
+                <Camera /> {tr("Scan with camera")}
               </Button>
-              <span>Simulate scan:</span>
+              <span>{tr("Simulate scan:")}</span>
               <button type="button" className="rounded border px-2 py-1 font-mono hover:bg-accent" onClick={() => { setScan(line.locationCode); inputRef.current?.focus(); }}>
                 {line.locationCode}
               </button>
@@ -294,24 +295,24 @@ export function PickConsole({ task }: { task: PickTask }) {
               </button>
             </div>
 
-            {voice && <p role="status" className="rounded-md border bg-subtle px-3 py-2 text-xs">Listening. Say “location 0 1 0 1”, “ready”, a number, “short three”, “skip” or “repeat”.{heard && <> Heard: <strong>{heard}</strong></>}</p>}
+            {voice && <p role="status" className="rounded-md border bg-subtle px-3 py-2 text-xs">{tr("Listening. Say “location 0 1 0 1”, “ready”, a number, “short three”, “skip” or “repeat”.")}{heard && <> {tr("Heard:")} <strong>{heard}</strong></>}</p>}
             {voiceSupported() && (
               <Button type="button" variant={voice ? "default" : "secondary"} size="sm" onClick={() => setVoice((v) => !v)} aria-pressed={voice} className="self-start">
-                {voice ? <MicOff /> : <Mic />} {voice ? "Stop voice" : "Voice picking"}
+                {voice ? <MicOff /> : <Mic />} {voice ? tr("Stop voice") : tr("Voice picking")}
               </Button>
             )}
             <div className="flex items-center gap-2">
               <div className="flex items-center rounded-lg border">
-                <Button variant="ghost" size="xl" className="px-4" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Decrease">
+                <Button variant="ghost" size="xl" className="px-4" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label={tr("Decrease")}>
                   <Minus />
                 </Button>
                 <span className="w-12 text-center text-lg font-semibold tabular">{qty}</span>
-                <Button variant="ghost" size="xl" className="px-4" onClick={() => setQty((q) => Math.min(line.quantity - line.picked, q + 1))} aria-label="Increase">
+                <Button variant="ghost" size="xl" className="px-4" onClick={() => setQty((q) => Math.min(line.quantity - line.picked, q + 1))} aria-label={tr("Increase")}>
                   <Plus />
                 </Button>
               </div>
               <Button size="xl" className="flex-1" disabled={!canPick || line.picked >= line.quantity} onClick={() => confirm(qty)}>
-                <Check /> Confirm {qty}
+                <Check /> {tr("Confirm")} {qty}
               </Button>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -320,14 +321,14 @@ export function PickConsole({ task }: { task: PickTask }) {
                 size="lg"
                 onClick={() => shortPick()}
               >
-                <AlertTriangle /> Short pick
+                <AlertTriangle /> {tr("Short pick")}
               </Button>
               <Button
                 variant="secondary"
                 size="lg"
                 onClick={() => skipLine()}
               >
-                <SkipForward /> Skip line
+                <SkipForward /> {tr("Skip line")}
               </Button>
             </div>
           </div>
@@ -354,14 +355,14 @@ export function PickConsole({ task }: { task: PickTask }) {
       </div>
       <div className="flex items-center justify-between border-t bg-subtle px-5 py-2 text-2xs text-muted-foreground">
         <span>
-          <Badge tone={PRIORITY[task.priority].tone}>{PRIORITY[task.priority].label}</Badge> · due {formatRelative(task.dueAt)}
+          <Badge tone={PRIORITY[task.priority].tone}>{tx(PRIORITY[task.priority].label)}</Badge> {tr("· due")} {formatRelative(task.dueAt)}
         </span>
-        <span>{task.cart ?? "No cart"}</span>
+        <span>{task.cart ?? tr("No cart")}</span>
       </div>
       <CameraScanner open={camera} onOpenChange={setCamera} onScan={handleScan} />
       {!canPick && (
         <p role="note" className="border-t px-5 py-2 text-xs text-muted-foreground">
-          Your role is read-only here. Picking needs the Operator role or higher.
+          {tr("Your role is read-only here. Picking needs the Operator role or higher.")}
         </p>
       )}
     </div>

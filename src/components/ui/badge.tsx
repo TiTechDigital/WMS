@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
+import { txNode } from "@/lib/i18n";
 
 export const badgeVariants = cva(
   "inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-px text-2xs font-medium whitespace-nowrap",
@@ -42,7 +43,7 @@ export function Badge({ className, tone, dot, children, ...props }: BadgeProps) 
   return (
     <span className={cn(badgeVariants({ tone }), className)} {...props}>
       {dot && <span className={cn("size-1.5 rounded-full", dotColor[tone ?? "neutral"])} />}
-      {children}
+      {txNode(children)}
     </span>
   );
 }

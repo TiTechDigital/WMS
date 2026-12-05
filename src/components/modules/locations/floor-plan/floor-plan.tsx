@@ -19,6 +19,7 @@ import {
   type AlignMode, type History, type PlanDoc, type PlanItem, type PlanSettings, type Rect, type StorageType,
 } from "@/lib/domain/floor-plan";
 import type { Location } from "@/types";
+import { t, t as tr, tx } from "@/lib/i18n";
 
 interface BgPlace { x: number; y: number; w: number; h: number; opacity: number }
 interface Draft { items: PlanItem[]; widthM: number; heightM: number; gridM: number; background: BgPlace | null }
@@ -77,7 +78,7 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
       setDoc(next);
       setError("");
       return next;
-    } catch (e) { setError((e as Error).message || "Could not load the floor plan."); return null; }
+    } catch (e) { setError((e as Error).message || tr("Could not load the floor plan.")); return null; }
   }, [siteId]);
 
   // Load on arrival, and again when stock or locations change (someone else working), unless the plan is being edited.
@@ -87,7 +88,7 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
   // The picking-activity map is loaded the first time it is asked for.
   React.useEffect(() => {
     if (mode !== "activity" || !siteId || activityRows) return;
-    api.layoutActivity(siteId, 30).then((r) => setActivityRows(r.locations)).catch(() => { toast.error("Could not load the picking activity."); setMode("occupancy"); });
+    api.layoutActivity(siteId, 30).then((r) => setActivityRows(r.locations)).catch(() => { toast.error(tr("Could not load the picking activity.")); setMode("occupancy"); });
   }, [mode, siteId, activityRows]);
 
   const draft = editing && hist ? hist.present : null;
@@ -144,7 +145,7 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
   const stopEditing = () => { setEditing(false); setHist(null); setPreview(null); setTool("select"); setSelectedIds(EMPTY); setRepeatOpen(false); };
   const discard = () => {
     if (!dirty) return stopEditing();
-    confirm({ title: "Discard your changes?", description: "The plan goes back to the last saved version.", confirmLabel: "Discard", tone: "danger", onConfirm: stopEditing });
+    confirm({ title: t("Discard your changes?"), description: t("The plan goes back to the last saved version."), confirmLabel: t("Discard"), tone: "danger", onConfirm: stopEditing });
   };
 
   const apply = (next: Partial<Draft>) => setHist((h) => (h ? commit(h, { ...h.present, ...next }) : h));
@@ -173,10 +174,10 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
     try {
       const d = hist.present;
       const r = await api.saveLayout(siteId, { revision: doc.layout.revision, widthM: d.widthM, heightM: d.heightM, gridM: d.gridM, items: d.items, ...(d.background ? { background: d.background } : {}) });
-      toast.success(r.unplaced ? `Plan saved. ${r.unplaced} location${r.unplaced === 1 ? " is" : "s are"} no longer on the plan.` : "Plan saved");
+      toast.success(r.unplaced ? tr("Plan saved. {unplaced} location{v1} no longer on the plan.", { unplaced: r.unplaced, v1: r.unplaced === 1 ? " is" : "s are" }) : tr("Plan saved"));
       await reload();
       stopEditing();
-    } catch (e) { toast.error((e as Error).message || "Could not save the plan."); }
+    } catch (e) { toast.error((e as Error).message || tr("Could not save the plan.")); }
     finally { setBusy(false); }
   };
 
@@ -185,10 +186,10 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
     setBusy(true);
     try {
       const r = await api.generateRackLocations(siteId, only.id);
-      toast.success(r.created + r.adopted ? `${r.created} location${r.created === 1 ? "" : "s"} created${r.adopted ? `, ${r.adopted} existing placed` : ""}` : "Every location of this rack already exists");
+      toast.success(r.created + r.adopted ? tr("{created} location{v1} created{v2}", { created: r.created, v1: r.created === 1 ? "" : "s", v2: r.adopted ? `, ${r.adopted} existing placed` : "" }) : tr("Every location of this rack already exists"));
       await apiSession.refresh();
       await reload();
-    } catch (e) { toast.error((e as Error).message || "Could not create the locations."); }
+    } catch (e) { toast.error((e as Error).message || tr("Could not create the locations.")); }
     finally { setBusy(false); }
   };
 
@@ -206,12 +207,12 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
         parts[parts.length - 1].push(r.id); slots += n;
       }
       for (let i = 0; i < parts.length; i++) {
-        if (parts.length > 1) toast.message(`Creating locations… part ${i + 1} of ${parts.length}`, { id: "gen-progress" });
+        if (parts.length > 1) toast.message(tr("Creating locations… part {v0} of {length}", { v0: i + 1, length: parts.length }), { id: "gen-progress" });
         const r = await api.generateLocations(siteId, parts[i]);
         created += r.created; adopted += r.adopted;
       }
       toast.dismiss("gen-progress");
-      toast.success(created + adopted ? `${created.toLocaleString("en-US")} location${created === 1 ? "" : "s"} created${adopted ? `, ${adopted.toLocaleString("en-US")} existing placed` : ""}` : "Every location already exists");
+      toast.success(created + adopted ? tr("{v0} location{v1} created{v2}", { v0: created.toLocaleString("en-US"), v1: created === 1 ? "" : "s", v2: adopted ? `, ${adopted.toLocaleString("en-US")} existing placed` : "" }) : tr("Every location already exists"));
       await apiSession.refresh();
       await reload();
     } catch (e) {
@@ -222,8 +223,8 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
 
   const uploadBackground = async (file: File) => {
     if (!siteId) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return void toast.error("Use a PNG, JPEG or WebP picture.");
-    if (file.size > BG_MAX_BYTES) return void toast.error("The picture must be at most 5 MB. Export it smaller, or as JPEG.");
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) return void toast.error(tr("Use a PNG, JPEG or WebP picture."));
+    if (file.size > BG_MAX_BYTES) return void toast.error(tr("The picture must be at most 5 MB. Export it smaller, or as JPEG."));
     setBusy(true);
     try {
       const url = URL.createObjectURL(file);
@@ -232,8 +233,8 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
       await api.uploadBackground(siteId, { mime: file.type, data, aspect });
       const next = await reload();
       setHist((h) => (h ? { ...h, present: { ...h.present, background: place(next?.background ?? null) } } : h));
-      toast.success("Picture added. Size it so a known wall matches its real length.");
-    } catch (e) { toast.error((e as Error).message || "Could not add the picture."); }
+      toast.success(tr("Picture added. Size it so a known wall matches its real length."));
+    } catch (e) { toast.error((e as Error).message || tr("Could not add the picture.")); }
     finally { setBusy(false); }
   };
   const removeBackground = async () => {
@@ -243,7 +244,7 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
       await api.removeBackground(siteId);
       const next = await reload();
       setHist((h) => (h ? { ...h, present: { ...h.present, background: place(next?.background ?? null) } } : h));
-    } catch (e) { toast.error((e as Error).message || "Could not remove the picture."); }
+    } catch (e) { toast.error((e as Error).message || tr("Could not remove the picture.")); }
     finally { setBusy(false); }
   };
 
@@ -270,9 +271,9 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
     }
   };
 
-  if (!siteId) return <Card><CardContent className="py-8 text-sm text-muted-foreground">The floor plan needs the live server. Sign in with a company account.</CardContent></Card>;
-  if (error && !doc) return <Card><CardContent className="space-y-2 py-8 text-sm"><p className="text-destructive">{error}</p><Button size="sm" variant="outline" onClick={() => void reload()}>Try again</Button></CardContent></Card>;
-  if (!doc) return <Card><CardContent className="py-10 text-sm text-muted-foreground">Loading the floor plan…</CardContent></Card>;
+  if (!siteId) return <Card><CardContent className="py-8 text-sm text-muted-foreground">{tr("The floor plan needs the live server. Sign in with a company account.")}</CardContent></Card>;
+  if (error && !doc) return <Card><CardContent className="space-y-2 py-8 text-sm"><p className="text-destructive">{error}</p><Button size="sm" variant="outline" onClick={() => void reload()}>{tr("Try again")}</Button></CardContent></Card>;
+  if (!doc) return <Card><CardContent className="py-10 text-sm text-muted-foreground">{tr("Loading the floor plan…")}</CardContent></Card>;
 
   const empty = doc.items.length === 0 && !editing;
   const selBay = selectedBay && !editing ? selectedBay : null;
@@ -286,38 +287,38 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
   return (
     <Card className={full ? "fixed inset-0 z-40 overflow-auto rounded-none" : undefined}>
       <CardHeader
-        title={`${warehouse.name} — floor plan`}
-        description={editing ? "Editing. Nothing is shared until you save." : mode === "activity" ? "Colour shows how much was picked from each bay in the last 30 days. Darker means busier." : "Colour shows how full each bay is. Click a bay for its levels, or search a product to find where it is."}
+        title={tr("{name} — floor plan", { name: warehouse.name })}
+        description={editing ? tr("Editing. Nothing is shared until you save.") : mode === "activity" ? tr("Colour shows how much was picked from each bay in the last 30 days. Darker means busier.") : tr("Colour shows how full each bay is. Click a bay for its levels, or search a product to find where it is.")}
         actions={
           editing ? (
             <div className="flex items-center gap-1.5">
-              <Button variant="ghost" size="icon-sm" aria-label="Undo" disabled={!hist?.past.length} onClick={() => hist && setHist(undo(hist))}><Undo2 /></Button>
-              <Button variant="ghost" size="icon-sm" aria-label="Redo" disabled={!hist?.future.length} onClick={() => hist && setHist(redo(hist))}><Redo2 /></Button>
-              <Button variant="outline" size="sm" onClick={discard}>Discard</Button>
-              <Button size="sm" onClick={save} disabled={busy || !dirty}><Save /> {busy ? "Saving…" : "Save plan"}</Button>
+              <Button variant="ghost" size="icon-sm" aria-label={tr("Undo")} disabled={!hist?.past.length} onClick={() => hist && setHist(undo(hist))}><Undo2 /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={tr("Redo")} disabled={!hist?.future.length} onClick={() => hist && setHist(redo(hist))}><Redo2 /></Button>
+              <Button variant="outline" size="sm" onClick={discard}>{tr("Discard")}</Button>
+              <Button size="sm" onClick={save} disabled={busy || !dirty}><Save /> {busy ? tr("Saving…") : tr("Save plan")}</Button>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-end gap-2">
               <div className="relative w-52">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input type="search" aria-label="Locate SKU or location on the floor plan" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Locate SKU or location…" className="h-7 pl-8 pr-7 text-xs" />
-                {query && <button onClick={() => setQuery("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground" aria-label="Clear"><X className="size-3" /></button>}
+                <Input type="search" aria-label={tr("Locate SKU or location on the floor plan")} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Locate SKU or location…")} className="h-7 pl-8 pr-7 text-xs" />
+                {query && <button onClick={() => setQuery("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground" aria-label={tr("Clear")}><X className="size-3" /></button>}
               </div>
-              <Button variant="outline" size="icon-sm" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen" : "Full screen"} onClick={() => setFull((f) => !f)}>{full ? <Minimize /> : <Maximize />}</Button>
-              {canEdit && <Button size="sm" onClick={startEditing}><Pencil /> Edit plan</Button>}
+              <Button variant="outline" size="icon-sm" aria-label={full ? tr("Leave full screen") : tr("Full screen")} title={full ? tr("Leave full screen") : tr("Full screen")} onClick={() => setFull((f) => !f)}>{full ? <Minimize /> : <Maximize />}</Button>
+              {canEdit && <Button size="sm" onClick={startEditing}><Pencil /> {tr("Edit plan")}</Button>}
             </div>
           )
         }
       />
       <CardContent className="space-y-3" onKeyDown={onKeyDown}>
         {editing && (
-          <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Drawing tools">
+          <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label={tr("Drawing tools")}>
             {TOOLS.map((t) => (
-              <Button key={t.tool} size="sm" variant={tool === t.tool ? "default" : "outline"} aria-pressed={tool === t.tool} aria-label={t.label} title={`${t.label} (${t.key})`} onClick={() => { setTool(t.tool); if (t.tool !== "select" && t.tool !== "hand") setSelectedIds(EMPTY); }}>{t.icon} {t.label}</Button>
+              <Button key={t.tool} size="sm" variant={tool === t.tool ? "default" : "outline"} aria-pressed={tool === t.tool} aria-label={t.label} title={`${t.label} (${t.key})`} onClick={() => { setTool(t.tool); if (t.tool !== "select" && t.tool !== "hand") setSelectedIds(EMPTY); }}>{t.icon} {tx(t.label)}</Button>
             ))}
             {(tool === "rack" || tool === "zone") && (
-              <select aria-label="Storage type for the next shape" className="h-8 rounded-md border border-input bg-surface px-2 text-[13px]" value={rackType} onChange={(e) => setRackType(e.target.value as StorageType)}>
-                {STORAGE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              <select aria-label={tr("Storage type for the next shape")} className="h-8 rounded-md border border-input bg-surface px-2 text-[13px]" value={rackType} onChange={(e) => setRackType(e.target.value as StorageType)}>
+                {STORAGE_TYPES.map((t) => <option key={t.value} value={t.value}>{tx(t.label)}</option>)}
               </select>
             )}
             <span className="basis-full truncate text-2xs text-muted-foreground" title={HINT[tool]}>{HINT[tool]}</span>
@@ -326,22 +327,22 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
 
         {!editing && !empty && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="view-tools">
-            <div className="inline-flex rounded-md border bg-surface p-0.5" role="group" aria-label="What the colours show">
-              <button type="button" aria-pressed={mode === "occupancy"} onClick={() => setMode("occupancy")} className={`rounded px-2.5 py-1 text-xs font-medium ${mode === "occupancy" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>How full</button>
-              <button type="button" aria-pressed={mode === "activity"} onClick={() => setMode("activity")} className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium ${mode === "activity" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}><Flame className="size-3" /> Picking activity</button>
+            <div className="inline-flex rounded-md border bg-surface p-0.5" role="group" aria-label={tr("What the colours show")}>
+              <button type="button" aria-pressed={mode === "occupancy"} onClick={() => setMode("occupancy")} className={`rounded px-2.5 py-1 text-xs font-medium ${mode === "occupancy" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>{tr("How full")}</button>
+              <button type="button" aria-pressed={mode === "activity"} onClick={() => setMode("activity")} className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium ${mode === "activity" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}><Flame className="size-3" /> {tr("Picking activity")}</button>
             </div>
             {zones.length > 1 && (
-              <select aria-label="Go to zone" className="h-8 rounded-md border border-input bg-surface px-2 text-xs" value="" onChange={(e) => { const z = zones.find((x) => x.id === e.target.value); if (z) flyTo(z); }}>
-                <option value="">Go to zone…</option>
-                {zones.map((z) => <option key={z.id} value={z.id}>{z.label || `Zone ${String(z.props.code)}`}</option>)}
+              <select aria-label={tr("Go to zone")} className="h-8 rounded-md border border-input bg-surface px-2 text-xs" value="" onChange={(e) => { const z = zones.find((x) => x.id === e.target.value); if (z) flyTo(z); }}>
+                <option value="">{tr("Go to zone…")}</option>
+                {zones.map((z) => <option key={z.id} value={z.id}>{z.label || tr("Zone {v0}", { v0: String(z.props.code) })}</option>)}
               </select>
             )}
             {matches && (
               <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="search-results">
-                <span className="text-muted-foreground">{matches.onPlan ? `Found in ${matches.rackIds.size} rack${matches.rackIds.size === 1 ? "" : "s"}:` : matches.total ? "Found, but not on the plan." : "Nothing found."}</span>
+                <span className="text-muted-foreground">{matches.onPlan ? tr("Found in {size} rack{v1}:", { size: matches.rackIds.size, v1: matches.rackIds.size === 1 ? "" : "s" }) : matches.total ? tr("Found, but not on the plan.") : tr("Nothing found.")}</span>
                 {[...matches.rackIds].slice(0, 8).map((id) => { const r = doc.items.find((i) => i.id === id); return r ? <button key={id} type="button" className="rounded-full border bg-surface px-2 py-0.5 font-mono text-2xs hover:bg-accent" onClick={() => flyTo(r)}>{String(r.props.prefix)}</button> : null; })}
                 {matches.rackIds.size > 8 && <span className="text-muted-foreground">+{matches.rackIds.size - 8}</span>}
-                {matches.rackIds.size > 0 && <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => flyTo(bbox(doc.items.filter((i) => matches.rackIds.has(i.id))))}>Show all</button>}
+                {matches.rackIds.size > 0 && <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => flyTo(bbox(doc.items.filter((i) => matches.rackIds.has(i.id))))}>{tr("Show all")}</button>}
               </div>
             )}
           </div>
@@ -349,8 +350,8 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
 
         {empty && (canEdit ? <TemplatePicker hasPlan={false} onStart={startFromTemplate} /> : (
           <div className="rounded-md border border-dashed bg-subtle p-4 text-sm">
-            <p className="font-medium">No floor plan has been drawn for this warehouse yet.</p>
-            <p className="mt-1 text-muted-foreground">A manager can draw it from the Edit plan button.</p>
+            <p className="font-medium">{tr("No floor plan has been drawn for this warehouse yet.")}</p>
+            <p className="mt-1 text-muted-foreground">{tr("A manager can draw it from the Edit plan button.")}</p>
           </div>
         ))}
 
@@ -382,7 +383,7 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
             />
             {!editing && mode === "activity" ? <ActivityLegend cuts={cuts} loaded={!!activity} /> : <MapLegend />}
           </div>
-          <aside className={`space-y-3 rounded-md border bg-surface p-3 lg:overflow-y-auto ${full ? "lg:max-h-[calc(100vh-250px)]" : "lg:max-h-[760px]"}`} aria-label="Details">
+          <aside className={`space-y-3 rounded-md border bg-surface p-3 lg:overflow-y-auto ${full ? "lg:max-h-[calc(100vh-250px)]" : "lg:max-h-[760px]"}`} aria-label={tr("Details")}>
             {editing ? (
               only ? (
                 <ItemEditor item={only} saved={savedIds.has(only.id) && !dirty} busy={busy} onChange={changeSelected} onDelete={removeSelected} onDuplicate={duplicateSelected} onRotate={rotateSelected} onGenerate={generate} onRepeat={only.kind === "rack" ? () => setRepeatOpen(true) : undefined} />
@@ -398,9 +399,9 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
                 <PlanSettingsEditor settings={settings} onChange={(s) => apply({ ...(s.widthM !== undefined ? { widthM: s.widthM } : {}), ...(s.heightM !== undefined ? { heightM: s.heightM } : {}), ...(s.gridM !== undefined ? { gridM: s.gridM } : {}) })} problems={issues} unplacedCount={unplaced.length} unplaced={unplaced.map((l) => l.code)}>
                   {allRacks.length > 1 && (
                     <div className="rounded-md border bg-subtle p-2.5 text-xs text-muted-foreground" data-testid="generate-all">
-                      <p><span className="font-semibold text-foreground">{allRacks.length.toLocaleString("en-US")}</span> racks, <span className="font-semibold text-foreground">{allRacks.reduce((n, r) => n + (Number(r.props.bays) || 1) * (Number(r.props.levels) || 1), 0).toLocaleString("en-US")}</span> locations in total.</p>
-                      <Button size="sm" className="mt-2 w-full" disabled={!allSaved || busy} onClick={() => void generateMany(allRacks)}><LayersIcon /> Create locations for every rack</Button>
-                      <p className="mt-1.5">{allSaved ? "Only missing locations are created; existing ones are left alone." : "Save the plan first, then create the locations."}</p>
+                      <p><span className="font-semibold text-foreground">{allRacks.length.toLocaleString("en-US")}</span> {tr("racks,")} <span className="font-semibold text-foreground">{allRacks.reduce((n, r) => n + (Number(r.props.bays) || 1) * (Number(r.props.levels) || 1), 0).toLocaleString("en-US")}</span> {tr("locations in total.")}</p>
+                      <Button size="sm" className="mt-2 w-full" disabled={!allSaved || busy} onClick={() => void generateMany(allRacks)}><LayersIcon /> {tr("Create locations for every rack")}</Button>
+                      <p className="mt-1.5">{allSaved ? tr("Only missing locations are created; existing ones are left alone.") : tr("Save the plan first, then create the locations.")}</p>
                     </div>
                   )}
                   <BackgroundEditor
@@ -419,7 +420,7 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
           </aside>
         </div>
       </CardContent>
-      <RepeatDialog open={repeatOpen} onOpenChange={setRepeatOpen} source={only?.kind === "rack" ? only : null} items={items} bounds={{ w: settings.widthM, h: settings.heightM }} onApply={(created) => { apply({ items: [...items, ...created] }); setSelectedIds(new Set(created.map((c) => c.id))); toast.success(`${created.length.toLocaleString("en-US")} racks added`); }} />
+      <RepeatDialog open={repeatOpen} onOpenChange={setRepeatOpen} source={only?.kind === "rack" ? only : null} items={items} bounds={{ w: settings.widthM, h: settings.heightM }} onApply={(created) => { apply({ items: [...items, ...created] }); setSelectedIds(new Set(created.map((c) => c.id))); toast.success(tr("{v0} racks added", { v0: created.length.toLocaleString("en-US") })); }} />
       {dialog}
     </Card>
   );
@@ -428,9 +429,9 @@ export function FloorPlan({ onOpenLocation }: { onOpenLocation: (code: string) =
 function ActivityLegend({ cuts, loaded }: { cuts: number[]; loaded: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-2xs text-muted-foreground" data-testid="activity-legend">
-      <span className="font-medium text-foreground">Picking activity, last 30 days</span>
+      <span className="font-medium text-foreground">{tr("Picking activity, last 30 days")}</span>
       <span className="flex items-center gap-0.5">{HOT_RAMP.map((c) => <span key={c} className="h-3 w-5 border border-black/[0.06] first:rounded-l last:rounded-r" style={{ background: c }} />)}</span>
-      <span>{!loaded ? "Loading…" : cuts.length ? `quiet → busiest (top bays above ${cuts[3].toLocaleString("en-US")} units)` : "No picks recorded in this period"}</span>
+      <span>{!loaded ? tr("Loading…") : cuts.length ? tr("quiet → busiest (top bays above {v0} units)", { v0: cuts[3].toLocaleString("en-US") }) : tr("No picks recorded in this period")}</span>
     </div>
   );
 }
@@ -441,15 +442,15 @@ function ViewSummary({ doc, placed, unplaced, locations }: { doc: PlanDoc; place
   const cap = onPlan.reduce((s, l) => s + l.capacity, 0), occ = onPlan.reduce((s, l) => s + l.occupied, 0);
   return (
     <div className="space-y-3" data-testid="plan-summary">
-      <h3 className="text-sm font-semibold">On this plan</h3>
+      <h3 className="text-sm font-semibold">{tr("On this plan")}</h3>
       <dl className="grid grid-cols-2 gap-2 text-xs">
-        <div><dt className="text-muted-foreground">Zones</dt><dd className="text-base font-semibold tabular">{zones.length}</dd></div>
-        <div><dt className="text-muted-foreground">Racks</dt><dd className="text-base font-semibold tabular">{racks.toLocaleString("en-US")}</dd></div>
-        <div><dt className="text-muted-foreground">Locations placed</dt><dd className="text-base font-semibold tabular">{placed.toLocaleString("en-US")}</dd></div>
-        <div><dt className="text-muted-foreground">Utilization</dt><dd className="text-base font-semibold tabular">{cap ? `${((occ / cap) * 100).toFixed(0)}%` : "—"}</dd></div>
+        <div><dt className="text-muted-foreground">{tr("Zones")}</dt><dd className="text-base font-semibold tabular">{zones.length}</dd></div>
+        <div><dt className="text-muted-foreground">{tr("Racks")}</dt><dd className="text-base font-semibold tabular">{racks.toLocaleString("en-US")}</dd></div>
+        <div><dt className="text-muted-foreground">{tr("Locations placed")}</dt><dd className="text-base font-semibold tabular">{placed.toLocaleString("en-US")}</dd></div>
+        <div><dt className="text-muted-foreground">{tr("Utilization")}</dt><dd className="text-base font-semibold tabular">{cap ? `${((occ / cap) * 100).toFixed(0)}%` : "—"}</dd></div>
       </dl>
-      {unplaced.length > 0 && <p className="rounded-md border bg-subtle p-2.5 text-xs text-muted-foreground"><span className="font-semibold text-foreground">{unplaced.length.toLocaleString("en-US")}</span> location{unplaced.length === 1 ? " is" : "s are"} not on the plan yet. They still work; they just are not drawn.</p>}
-      <p className="text-xs text-muted-foreground">Click a bay to see its levels and what is stored in each. Scroll or pinch to zoom, drag the background to move around, and use the small map in the corner to jump across a big warehouse.</p>
+      {unplaced.length > 0 && <p className="rounded-md border bg-subtle p-2.5 text-xs text-muted-foreground"><span className="font-semibold text-foreground">{unplaced.length.toLocaleString("en-US")}</span> {tr("location")}{unplaced.length === 1 ? tr(" is") : tr("s are")} {tr("not on the plan yet. They still work; they just are not drawn.")}</p>}
+      <p className="text-xs text-muted-foreground">{tr("Click a bay to see its levels and what is stored in each. Scroll or pinch to zoom, drag the background to move around, and use the small map in the corner to jump across a big warehouse.")}</p>
     </div>
   );
 }

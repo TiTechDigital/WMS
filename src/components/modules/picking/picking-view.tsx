@@ -18,6 +18,7 @@ import { PRIORITY, TASK_STATUS } from "@/lib/status";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { PickTask } from "@/types";
+import { t as tr, tx } from "@/lib/i18n";
 
 export function PickingView() {
   const { pickTasks, orders, employees, metrics, warehouse } = useWms();
@@ -56,16 +57,16 @@ export function PickingView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Picking & Packing"
-        description={`Operator task execution · ${warehouse.name}`}
+        title={tr("Picking & Packing")}
+        description={tr("Operator task execution · {name}", { name: warehouse.name })}
         actions={
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList variant="segmented">
               <TabsTrigger value="pick">
-                <ScanLine /> Picking
+                <ScanLine /> {tr("Picking")}
               </TabsTrigger>
               <TabsTrigger value="pack">
-                <Boxes /> Pack station
+                <Boxes /> {tr("Pack station")}
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -77,7 +78,7 @@ export function PickingView() {
           <div key={s.label} className="flex items-center gap-3 bg-surface px-4 py-3">
             <s.icon className="size-4 text-muted-foreground" />
             <div>
-              <div className="text-2xs text-muted-foreground">{s.label}</div>
+              <div className="text-2xs text-muted-foreground">{tx(s.label)}</div>
               <div className="text-base font-semibold tabular">{s.value}</div>
             </div>
           </div>
@@ -106,16 +107,16 @@ export function PickingView() {
                   </TabsList>
                 </Tabs>
                 <div className="flex gap-2">
-                  <Input type="search" aria-label="Search pick tasks by task, order or picker" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Task, order, picker…" />
+                  <Input type="search" aria-label={tr("Search pick tasks by task, order or picker")} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Task, order, picker…")} />
                   <Select value={zone} onValueChange={setZone}>
-                    <SelectTrigger className="w-28" aria-label="Filter by zone">
+                    <SelectTrigger className="w-28" aria-label={tr("Filter by zone")}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All zones</SelectItem>
+                      <SelectItem value="all">{tr("All zones")}</SelectItem>
                       {zones.map((z) => (
                         <SelectItem key={z} value={z}>
-                          Zone {z}
+                          {tr("Zone")} {z}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -126,10 +127,10 @@ export function PickingView() {
                 {list.map((t) => (
                   <TaskRow key={t.id} t={t} active={selected?.id === t.id} onClick={() => setSelectedId(t.id)} />
                 ))}
-                {list.length === 0 && <EmptyState icon={ScanLine} title="No tasks match" description="Change the filter or release a new wave from Outbound." />}
+                {list.length === 0 && <EmptyState icon={ScanLine} title={tr("No tasks match")} description={tr("Change the filter or release a new wave from Outbound.")} />}
               </div>
             </div>
-            <div>{selected ? <PickConsole key={selected.id} task={selected} /> : <div className="rounded-lg border bg-surface"><EmptyState title="Select a task" /></div>}</div>
+            <div>{selected ? <PickConsole key={selected.id} task={selected} /> : <div className="rounded-lg border bg-surface"><EmptyState title={tr("Select a task")} /></div>}</div>
           </div>
         </TabsContent>
         <TabsContent value="pack" className="mt-0">
@@ -148,13 +149,13 @@ function TaskRow({ t, active, onClick }: { t: PickTask; active: boolean; onClick
       {active && <span className="absolute inset-y-0 left-0 w-[3px] bg-primary" />}
       <div className="flex items-center gap-2">
         <span className="font-mono text-xs font-semibold">{t.orderId}</span>
-        <Badge tone={PRIORITY[t.priority].tone}>{PRIORITY[t.priority].label}</Badge>
+        <Badge tone={PRIORITY[t.priority].tone}>{tx(PRIORITY[t.priority].label)}</Badge>
         <span className="ml-auto">
           <StatusBadge map={TASK_STATUS} value={t.status} />
         </span>
       </div>
       <div className="mt-0.5 truncate text-xs text-muted-foreground">
-        {t.customerName} · Zone {t.zone} · {t.lines.length} SKU{t.lines.length === 1 ? "" : "s"}
+        {t.customerName} {tr("· Zone")} {t.zone} · {t.lines.length} {tr("SKU")}{t.lines.length === 1 ? "" : "s"}
       </div>
       <div className="mt-2 flex items-center gap-2">
         <Progress value={(picked / qty) * 100} size="xs" className="flex-1" tone={t.status === "completed" ? "success" : t.status === "paused" ? "warning" : "primary"} />
@@ -163,8 +164,8 @@ function TaskRow({ t, active, onClick }: { t: PickTask; active: boolean; onClick
         </span>
       </div>
       <div className="mt-1.5 flex justify-between text-2xs text-muted-foreground">
-        <span>{t.assigneeName ?? "Unassigned"}</span>
-        <span>due {formatRelative(t.dueAt)}</span>
+        <span>{t.assigneeName ?? tr("Unassigned")}</span>
+        <span>{tr("due")} {formatRelative(t.dueAt)}</span>
       </div>
     </button>
   );

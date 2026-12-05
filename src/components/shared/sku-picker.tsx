@@ -7,6 +7,7 @@ import { ProductThumb } from "./product-thumb";
 import { cn } from "@/lib/utils";
 import type { Product } from "@/types";
 import { useFieldControlProps } from "@/components/ui/field-context";
+import { t } from "@/lib/i18n";
 
 /** Searchable product combobox (by name, SKU or barcode — scanner friendly). */
 export function SkuPicker({ products, value, onChange, placeholder = "Select SKU…", className }: { products: Product[]; value?: string; onChange: (p: Product) => void; placeholder?: string; className?: string }) {
@@ -44,7 +45,7 @@ export function SkuPicker({ products, value, onChange, placeholder = "Select SKU
                 setOpen(false);
               }
             }}
-            placeholder="Search or scan barcode…"
+            placeholder={t("Search or scan barcode…")}
             className="h-9 flex-1 bg-transparent text-[13px] outline-none"
           />
         </div>
@@ -67,7 +68,7 @@ export function SkuPicker({ products, value, onChange, placeholder = "Select SKU
               {p.id === value && <Check className="size-3.5 text-primary" />}
             </button>
           ))}
-          {list.length === 0 && <div className="py-6 text-center text-xs text-muted-foreground">No products found</div>}
+          {list.length === 0 && <div className="py-6 text-center text-xs text-muted-foreground">{t("No products found")}</div>}
         </div>
       </PopoverContent>
     </Popover>

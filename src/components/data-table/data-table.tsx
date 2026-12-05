@@ -37,6 +37,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { cn } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv";
 import { toast } from "sonner";
+import { t, tx } from "@/lib/i18n";
 
 export interface Facet {
   columnId: string;
@@ -70,6 +71,17 @@ export interface DataTableProps<T> {
   emptyDescription?: string;
   dense?: boolean;
   className?: string;
+}
+
+/** Plain-text cells (a category, a reason, a status word) are translated; anything drawn by a renderer is left alone. */
+function cellText(v: React.ReactNode) {
+  return typeof v === "string" ? tx(v) : v;
+}
+
+/** A column heading: plain text is translated, a custom renderer is left to draw itself. */
+function hdr<T>(h: { column: { columnDef: { header?: unknown } }; getContext: () => unknown }) {
+  const d = h.column.columnDef.header;
+  return typeof d === "string" ? tx(d) : flexRender(d as Parameters<typeof flexRender>[0], h.getContext() as Parameters<typeof flexRender>[1]);
 }
 
 export function DataTable<T>({
@@ -116,13 +128,13 @@ export function DataTable<T>({
         size: 32,
         header: ({ table }) => (
           <Checkbox
-            aria-label="Select all"
+            aria-label={t("Select all")}
             checked={table.getIsAllPageRowsSelected() ? true : table.getIsSomePageRowsSelected() ? "indeterminate" : false}
             onCheckedChange={(v) => table.toggleAllPageRowsSelected(!!v)}
           />
         ),
         cell: ({ row }) => (
-          <Checkbox aria-label="Select row" checked={row.getIsSelected()} onCheckedChange={(v) => row.toggleSelected(!!v)} onClick={(e) => e.stopPropagation()} />
+          <Checkbox aria-label={t("Select row")} checked={row.getIsSelected()} onCheckedChange={(v) => row.toggleSelected(!!v)} onClick={(e) => e.stopPropagation()} />
         ),
       },
       ...columns,
@@ -164,7 +176,7 @@ export function DataTable<T>({
     if (!exportRow) return;
     const rows = (selected.length ? selected : filtered.map((r) => r.original)).map(exportRow);
     downloadCsv(`${exportName ?? "export"}.csv`, rows);
-    toast.success(`Exported ${rows.length} rows`, { description: `${exportName ?? "export"}.csv downloaded` });
+    toast.success(t("Exported {length} rows", { length: rows.length }), { description: t("{v0}.csv downloaded", { v0: exportName ?? "export" }) });
   };
 
   return (
@@ -175,7 +187,7 @@ export function DataTable<T>({
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" aria-label={searchPlaceholder.replace(/…$/, "")} value={globalFilter} onChange={(e) => setGlobalFilter(e.target.value)} placeholder={searchPlaceholder} className="pl-8 pr-7 [&::-webkit-search-cancel-button]:hidden" />
           {globalFilter && (
-            <button onClick={() => setGlobalFilter("")} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-accent" aria-label="Clear search">
+            <button onClick={() => setGlobalFilter("")} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-accent" aria-label={t("Clear search")}>
               <X className="size-3" />
             </button>
           )}
@@ -194,38 +206,38 @@ export function DataTable<T>({
               setGlobalFilter("");
             }}
           >
-            Reset <X />
+            {t("Reset")} <X />
           </Button>
         )}
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
           {toolbar}
           {exportRow && (
             <Button variant="secondary" size="sm" onClick={doExport}>
-              <Download /> Export{selected.length ? ` (${selected.length})` : ""}
+              <Download /> {t("Export")}{selected.length ? ` (${selected.length})` : ""}
             </Button>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="secondary" size="icon-sm" aria-label="Table settings: columns and density">
+              <Button variant="secondary" size="icon-sm" aria-label={t("Table settings: columns and density")}>
                 <Settings2 />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
+              <DropdownMenuLabel>{t("Visible columns")}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {table
                 .getAllLeafColumns()
                 .filter((c) => c.getCanHide())
                 .map((c) => (
                   <DropdownMenuCheckboxItem key={c.id} checked={c.getIsVisible()} onCheckedChange={(v) => c.toggleVisibility(!!v)} onSelect={(e) => e.preventDefault()}>
-                    {(c.columnDef.meta as { label?: string } | undefined)?.label ?? (typeof c.columnDef.header === "string" ? c.columnDef.header : c.id)}
+                    {(c.columnDef.meta as { label?: string } | undefined)?.label ?? (typeof c.columnDef.header === "string" ? tx(c.columnDef.header) : c.id)}
                   </DropdownMenuCheckboxItem>
                 ))}
               <DropdownMenuSeparator />
-              <DropdownMenuLabel>Row density</DropdownMenuLabel>
+              <DropdownMenuLabel>{t("Row density")}</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={density} onValueChange={(v) => setDensity(v as "comfortable" | "compact")}>
-                <DropdownMenuRadioItem value="comfortable">Comfortable</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="compact">Compact</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="comfortable">{t("Comfortable")}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="compact">{t("Compact")}</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -234,18 +246,18 @@ export function DataTable<T>({
 
       {selectable && selected.length > 0 && (
         <div className="flex items-center gap-3 border-b bg-primary-soft/60 px-3 py-2 text-xs">
-          <span className="font-medium text-primary">{selected.length} selected</span>
+          <span className="font-medium text-primary">{selected.length} {t("selected")}</span>
           <div className="flex items-center gap-1.5">{bulkActions?.(selected, () => setRowSelection({}))}</div>
           <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setRowSelection({})}>
-            Clear selection
+            {t("Clear selection")}
           </Button>
         </div>
       )}
 
       {/* Table */}
       <p className="sr-only" aria-live="polite">
-        {filtered.length} {filtered.length === 1 ? "result" : "results"}
-        {selected.length ? `, ${selected.length} selected` : ""}
+        {filtered.length} {filtered.length === 1 ? t("result") : t("results")}
+        {selected.length ? t(", {length} selected", { length: selected.length }) : ""}
       </p>
       <div className="scrollbar-thin overflow-x-auto" role="region" aria-label={tableName} tabIndex={0}>
         <table className="w-full border-collapse text-[13px]">
@@ -270,11 +282,11 @@ export function DataTable<T>({
                           onClick={h.column.getToggleSortingHandler()}
                           className={cn("-mx-1 inline-flex min-h-7 items-center gap-1 rounded px-1 hover:text-foreground", align === "right" && "flex-row-reverse", sorted && "text-foreground")}
                         >
-                          {flexRender(h.column.columnDef.header, h.getContext())}
+                          {hdr(h)}
                           {sorted === "asc" ? <ArrowUp className="size-3" /> : sorted === "desc" ? <ArrowDown className="size-3" /> : <ChevronsUpDown className="size-3 opacity-40" />}
                         </button>
                       ) : (
-                        flexRender(h.column.columnDef.header, h.getContext())
+                        hdr(h)
                       )}
                     </th>
                   );
@@ -309,7 +321,7 @@ export function DataTable<T>({
                   const align = (cell.column.columnDef.meta as { align?: string } | undefined)?.align;
                   return (
                     <td key={cell.id} className={cn("whitespace-nowrap px-3", density === "compact" ? "h-9 py-1" : "h-11", align === "right" && "text-right tabular")}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      {cellText(flexRender(cell.column.columnDef.cell, cell.getContext()))}
                     </td>
                   );
                 })}
@@ -323,14 +335,14 @@ export function DataTable<T>({
       {/* Pagination */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
         <span>
-          {from}–{to} of <span className="font-medium text-foreground tabular">{filtered.length.toLocaleString("en-US")}</span>
-          {filtered.length !== data.length && <> (filtered from {data.length.toLocaleString("en-US")})</>}
+          {from}–{to} {t("of")} <span className="font-medium text-foreground tabular">{filtered.length.toLocaleString("en-US")}</span>
+          {filtered.length !== data.length && <> {t("(filtered from")} {data.length.toLocaleString("en-US")})</>}
         </span>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5">
-            <span>Rows</span>
+            <span>{t("Rows")}</span>
             <Select value={String(ps)} onValueChange={(v) => table.setPageSize(Number(v))}>
-              <SelectTrigger className="h-7 w-[64px] text-xs" aria-label="Rows per page">
+              <SelectTrigger className="h-7 w-[64px] text-xs" aria-label={t("Rows per page")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -343,19 +355,19 @@ export function DataTable<T>({
             </Select>
           </div>
           <span className="tabular">
-            Page {table.getPageCount() ? pageIndex + 1 : 0} of {table.getPageCount()}
+            {t("Page")} {table.getPageCount() ? pageIndex + 1 : 0} {t("of")} {table.getPageCount()}
           </span>
           <div className="flex items-center gap-0.5">
-            <Button variant="ghost" size="icon-sm" onClick={() => table.setPageIndex(0)} disabled={!table.getCanPreviousPage()} aria-label="First page">
+            <Button variant="ghost" size="icon-sm" onClick={() => table.setPageIndex(0)} disabled={!table.getCanPreviousPage()} aria-label={t("First page")}>
               <ChevronsLeft />
             </Button>
-            <Button variant="ghost" size="icon-sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()} aria-label="Previous page">
+            <Button variant="ghost" size="icon-sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()} aria-label={t("Previous page")}>
               <ChevronLeft />
             </Button>
-            <Button variant="ghost" size="icon-sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()} aria-label="Next page">
+            <Button variant="ghost" size="icon-sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()} aria-label={t("Next page")}>
               <ChevronRight />
             </Button>
-            <Button variant="ghost" size="icon-sm" onClick={() => table.setPageIndex(table.getPageCount() - 1)} disabled={!table.getCanNextPage()} aria-label="Last page">
+            <Button variant="ghost" size="icon-sm" onClick={() => table.setPageIndex(table.getPageCount() - 1)} disabled={!table.getCanNextPage()} aria-label={t("Last page")}>
               <ChevronsRight />
             </Button>
           </div>

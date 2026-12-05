@@ -24,6 +24,7 @@ import { daysToExpiry, isExpired } from "@/lib/domain/expiry";
 import { API_MODE } from "@/lib/api-mode";
 import { looseUnits } from "@/lib/domain/lpn";
 import type { HoldStatus, Lpn } from "@/types";
+import { t, tx } from "@/lib/i18n";
 
 export function LpnsView() {
   const { warehouse, lpns, inventory, actions } = useWms();
@@ -33,7 +34,7 @@ export function LpnsView() {
   const expired = inventory.filter((r) => r.total > 0 && isExpired(r, REFERENCE_NOW));
   return (
     <div className="space-y-4">
-      <PageHeader title="Pallets & Stock Status" description={`License plates, holds and expiry · ${warehouse.name}`} actions={API_MODE ? <Button variant="outline" onClick={() => (actions as { generateLpns: () => void }).generateLpns()}>Label loose stock</Button> : undefined} />
+      <PageHeader title={t("Pallets & Stock Status")} description={t("License plates, holds and expiry · {name}", { name: warehouse.name })} actions={API_MODE ? <Button variant="outline" onClick={() => (actions as { generateLpns: () => void }).generateLpns()}>{t("Label loose stock")}</Button> : undefined} />
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border shadow-card md:grid-cols-4">
         {[["License plates", formatNumber(lpns.length)], ["Units on LPNs", formatNumber(units)], ["Records on hold", held.length], ["Expired, not yet held", expired.filter((r) => r.hold !== "expired").length]].map(([k, v]) => (
           <div key={k} className="bg-surface px-4 py-3">
@@ -44,8 +45,8 @@ export function LpnsView() {
       </div>
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="lpns">License plates</TabsTrigger>
-          <TabsTrigger value="status">Stock status &amp; expiry</TabsTrigger>
+          <TabsTrigger value="lpns">{t("License plates")}</TabsTrigger>
+          <TabsTrigger value="status">{t("Stock status & expiry")}</TabsTrigger>
         </TabsList>
         <TabsContent value="lpns" className="mt-4">
           <LpnTable />
@@ -76,11 +77,11 @@ function LpnTable() {
       cell: ({ row }) => (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label={`Actions for ${row.original.id}`} onClick={(e) => e.stopPropagation()}><MoreHorizontal /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label={t("Actions for {id}", { id: row.original.id })} onClick={(e) => e.stopPropagation()}><MoreHorizontal /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={!allowed} onSelect={() => setMove(row.original)}>Move to location…</DropdownMenuItem>
-            <DropdownMenuItem disabled={!allowed || row.original.quantity < 2} onSelect={() => setSplit(row.original)}>Split…</DropdownMenuItem>
+            <DropdownMenuItem disabled={!allowed} onSelect={() => setMove(row.original)}>{t("Move to location…")}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!allowed || row.original.quantity < 2} onSelect={() => setSplit(row.original)}>{t("Split…")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ),
@@ -90,11 +91,11 @@ function LpnTable() {
     <>
       <DataTable
         key={warehouse.id}
-        caption="License plates"
+        caption={t("License plates")}
         columns={columns}
         data={lpns}
         selectable
-        searchPlaceholder="Search LPN, SKU, lot or location…"
+        searchPlaceholder={t("Search LPN, SKU, lot or location…")}
         searchText={(r) => `${r.id} ${r.sku} ${r.productName} ${r.lot} ${r.locationCode}`}
         facets={[{ columnId: "type", title: "Type", options: ["pallet", "case", "tote"].map((v) => ({ label: v, value: v })) }]}
         getRowId={(r) => r.id}
@@ -107,14 +108,14 @@ function LpnTable() {
             disabled={!allowed || sel.length < 2}
             onClick={() => {
               const err = actions.mergeLpns(sel.map((s) => s.id));
-              if (err) toast.error("Cannot merge", { description: err });
+              if (err) toast.error(t("Cannot merge"), { description: err });
               else {
-                toast.success(`${sel.length} LPNs merged`);
+                toast.success(t("{length} LPNs merged", { length: sel.length }));
                 clear();
               }
             }}
           >
-            Merge {sel.length}
+            {t("Merge")} {sel.length}
           </Button>
         )}
       />
@@ -137,12 +138,12 @@ function MoveDialog({ lpn, onClose }: { lpn: Lpn | null; onClose: () => void }) 
           if (!lpn) return;
           const err = actions.moveLpn(lpn.id, code.trim().toUpperCase());
           if (err) return setError(err);
-          toast.success(`${lpn.id} moved to ${code.trim().toUpperCase()}`);
+          toast.success(t("{id} moved to {v1}", { id: lpn.id, v1: code.trim().toUpperCase() }));
           onClose();
         }} noValidate>
-          <DialogHeader><DialogTitle>Move {lpn?.id}</DialogTitle><DialogDescription>{lpn?.quantity} units of {lpn?.sku} from {lpn?.locationCode}. The destination must be active, have room, and not hold a different lot of this SKU.</DialogDescription></DialogHeader>
-          <DialogBody><Field label="Destination location" error={error} required><Input value={code} onChange={(e) => { setCode(e.target.value); setError(undefined); }} placeholder="ATL-B-01-01-A-01" className="font-mono" /></Field></DialogBody>
-          <DialogFooter><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit">Move LPN</Button></DialogFooter>
+          <DialogHeader><DialogTitle>{t("Move")} {lpn?.id}</DialogTitle><DialogDescription>{lpn?.quantity} {t("units of")} {lpn?.sku} {t("from")} {lpn?.locationCode}{t(". The destination must be active, have room, and not hold a different lot of this SKU.")}</DialogDescription></DialogHeader>
+          <DialogBody><Field label={t("Destination location")} error={error} required><Input value={code} onChange={(e) => { setCode(e.target.value); setError(undefined); }} placeholder={t("ATL-B-01-01-A-01")} className="font-mono" /></Field></DialogBody>
+          <DialogFooter><Button type="button" variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button type="submit">{t("Move LPN")}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -162,12 +163,12 @@ function SplitDialog({ lpn, onClose }: { lpn: Lpn | null; onClose: () => void })
           if (!lpn) return;
           const err = actions.splitLpn(lpn.id, Number(qty));
           if (err) return setError(err);
-          toast.success(`${lpn.id} split`, { description: `${qty} units moved to a new LPN` });
+          toast.success(t("{id} split", { id: lpn.id }), { description: t("{qty} units moved to a new LPN", { qty: qty }) });
           onClose();
         }} noValidate>
-          <DialogHeader><DialogTitle>Split {lpn?.id}</DialogTitle><DialogDescription>Create a new LPN in the same location from part of this one.</DialogDescription></DialogHeader>
-          <DialogBody><Field label={`Units for the new LPN (of ${lpn?.quantity})`} error={error} required><Input inputMode="numeric" value={qty} onChange={(e) => { setQty(e.target.value); setError(undefined); }} /></Field></DialogBody>
-          <DialogFooter><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit">Split LPN</Button></DialogFooter>
+          <DialogHeader><DialogTitle>{t("Split")} {lpn?.id}</DialogTitle><DialogDescription>{t("Create a new LPN in the same location from part of this one.")}</DialogDescription></DialogHeader>
+          <DialogBody><Field label={t("Units for the new LPN (of {quantity})", { quantity: lpn?.quantity })} error={error} required><Input inputMode="numeric" value={qty} onChange={(e) => { setQty(e.target.value); setError(undefined); }} /></Field></DialogBody>
+          <DialogFooter><Button type="button" variant="ghost" onClick={onClose}>{t("Cancel")}</Button><Button type="submit">{t("Split LPN")}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -194,8 +195,8 @@ function StatusTable() {
       sortUndefined: "last",
       cell: ({ row }) => {
         const d = row.original.days;
-        if (d === null) return <span className="text-muted-foreground">No expiry</span>;
-        return <span className={d < 0 ? "font-medium text-danger-text" : d <= 30 ? "font-medium text-warning-text" : ""}>{d < 0 ? `Expired ${-d}d ago` : `${d}d left`} <span className="text-2xs text-muted-foreground">({formatDate(row.original.expiresAt!)})</span></span>;
+        if (d === null) return <span className="text-muted-foreground">{t("No expiry")}</span>;
+        return <span className={d < 0 ? "font-medium text-danger-text" : d <= 30 ? "font-medium text-warning-text" : ""}>{d < 0 ? t("Expired {v0}d ago", { v0: -d }) : t("{d}d left", { d: d })} <span className="text-2xs text-muted-foreground">({formatDate(row.original.expiresAt!)})</span></span>;
       },
     },
     { accessorKey: "holdStatus", header: "Status", meta: { label: "Status" }, filterFn: inArrayFilter, cell: ({ row }) => <StatusBadge map={HOLD_STATUS} value={row.original.holdStatus} /> },
@@ -203,11 +204,11 @@ function StatusTable() {
       id: "actions", header: "", enableHiding: false, enableSorting: false,
       cell: ({ row }) => (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button size="sm" variant="secondary" disabled={!allowed} aria-label={`Change status of ${row.original.sku} at ${row.original.locationCode}`}>Set status</Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button size="sm" variant="secondary" disabled={!allowed} aria-label={t("Change status of {sku} at {locationCode}", { sku: row.original.sku, locationCode: row.original.locationCode })}>{t("Set status")}</Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel>Set stock status</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("Set stock status")}</DropdownMenuLabel>
             {HOLDS.filter((h) => h !== row.original.holdStatus).map((h) => (
-              <DropdownMenuItem key={h} onSelect={() => { actions.setInventoryHold(row.original.id, h); toast.success(`${row.original.sku}: ${HOLD_STATUS[h].label}`); }}>{HOLD_STATUS[h].label}</DropdownMenuItem>
+              <DropdownMenuItem key={h} onSelect={() => { actions.setInventoryHold(row.original.id, h); toast.success(`${row.original.sku}: ${HOLD_STATUS[h].label}`); }}>{tx(HOLD_STATUS[h].label)}</DropdownMenuItem>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -218,19 +219,19 @@ function StatusTable() {
     <>
       <DataTable
         key={warehouse.id}
-        caption="Stock status and expiry"
+        caption={t("Stock status and expiry")}
         columns={columns}
         data={rows}
         initialSorting={[{ id: "days", desc: false }]}
-        searchPlaceholder="Search SKU, lot or location…"
+        searchPlaceholder={t("Search SKU, lot or location…")}
         searchText={(r) => `${r.sku} ${r.productName} ${r.lot} ${r.locationCode}`}
         facets={[{ columnId: "holdStatus", title: "Status", options: HOLDS.map((h) => ({ label: HOLD_STATUS[h].label, value: h })) }]}
         getRowId={(r) => r.id}
         exportName={`stock-status-${warehouse.id}`}
         exportRow={(r) => ({ sku: r.sku, location: r.locationCode, lot: r.lot, on_hand: r.total, expires: r.expiresAt ?? "", days_left: r.days ?? "", status: r.holdStatus })}
         toolbar={
-          <Button size="sm" variant="secondary" disabled={!allowed || expiredToHold === 0} onClick={() => confirm({ title: `Quarantine ${expiredToHold} expired record${expiredToHold === 1 ? "" : "s"}?`, description: "Expired stock is put on hold so it can never be allocated or picked. It stays on hand until written off.", confirmLabel: "Quarantine expired", tone: "danger", onConfirm: () => { const n = actions.quarantineExpired(); toast.success(`${n} records quarantined`); } })}>
-            Quarantine expired ({expiredToHold})
+          <Button size="sm" variant="secondary" disabled={!allowed || expiredToHold === 0} onClick={() => confirm({ title: t("Quarantine {expiredToHold} expired record{v1}?", { expiredToHold: expiredToHold, v1: expiredToHold === 1 ? "" : "s" }), description: t("Expired stock is put on hold so it can never be allocated or picked. It stays on hand until written off."), confirmLabel: t("Quarantine expired"), tone: "danger", onConfirm: () => { const n = actions.quarantineExpired(); toast.success(t("{n} records quarantined", { n: n })); } })}>
+            {t("Quarantine expired (")}{expiredToHold})
           </Button>
         }
       />

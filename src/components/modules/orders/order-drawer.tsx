@@ -18,6 +18,7 @@ import { ORDER_NEXT_ACTION, orderTotals } from "./order-shared";
 import { cn } from "@/lib/utils";
 import { OrderEditor } from "./order-editor";
 import { useConfirm } from "@/components/shared/confirm-dialog";
+import { t as tr, tx } from "@/lib/i18n";
 
 export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenChange: (v: boolean) => void }) {
   const { orders, customers, pickTasks, actions } = useWms();
@@ -45,11 +46,11 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                 <div className="flex flex-wrap items-center gap-2">
                   <SheetTitle className="font-mono">{o.id}</SheetTitle>
                   <StatusBadge map={ORDER_STATUS} value={o.status} />
-                  <Badge tone={PRIORITY[o.priority].tone}>{PRIORITY[o.priority].label} priority</Badge>
-                  <Badge>{o.channel}</Badge>
+                  <Badge tone={PRIORITY[o.priority].tone}>{tx(PRIORITY[o.priority].label)} {tr("priority")}</Badge>
+                  <Badge>{tx(o.channel)}</Badge>
                 </div>
                 <SheetDescription>
-                  {o.customerName} · placed {formatDateTime(o.createdAt)} ({formatRelative(o.createdAt)})
+                  {o.customerName} {tr("· placed")} {formatDateTime(o.createdAt)} ({formatRelative(o.createdAt)})
                 </SheetDescription>
                 <Stepper className="mt-4" steps={ORDER_STAGES.map((k) => ({ key: k, label: ORDER_STATUS[k].label }))} current={stepCurrent} />
               </SheetHeader>
@@ -69,7 +70,7 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                 </div>
                 <div className="grid gap-6 sm:grid-cols-2">
                   <div>
-                    <SectionTitle>Ship to</SectionTitle>
+                    <SectionTitle>{tr("Ship to")}</SectionTitle>
                     <div className="text-[13px] leading-relaxed">
                       <div className="font-medium">{o.customerName}</div>
                       <div className="text-muted-foreground">{o.shippingAddress.line1}</div>
@@ -80,7 +81,7 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                     </div>
                   </div>
                   <div>
-                    <SectionTitle>Shipping</SectionTitle>
+                    <SectionTitle>{tr("Shipping")}</SectionTitle>
                     <DescriptionList
                       items={[
                         ["Carrier", `${o.carrier} ${o.service}`],
@@ -94,13 +95,13 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                 {o.notes && <div className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-xs">{o.notes}</div>}
                 {!!(o.reservations?.length || o.backorder?.length) && (
                   <div>
-                    <SectionTitle>Allocation</SectionTitle>
+                    <SectionTitle>{tr("Allocation")}</SectionTitle>
                     {o.reservations?.length ? (
-                      <ul className="divide-y rounded-md border text-[13px]" aria-label="Reserved stock">
+                      <ul className="divide-y rounded-md border text-[13px]" aria-label={tr("Reserved stock")}>
                         {o.reservations.map((r) => (
                           <li key={r.inventoryId + r.lot} className="flex items-center justify-between gap-3 px-3 py-2">
                             <span className="font-mono text-xs">{r.sku}</span>
-                            <span className="font-mono text-xs text-muted-foreground">{r.locationCode} · lot {r.lot}{r.expiresAt ? ` · exp ${formatDate(r.expiresAt)}` : ""}</span>
+                            <span className="font-mono text-xs text-muted-foreground">{r.locationCode} {tr("· lot")} {r.lot}{r.expiresAt ? tr(" · exp {v0}", { v0: formatDate(r.expiresAt) }) : ""}</span>
                             <span className="tabular font-medium">{r.quantity}</span>
                           </li>
                         ))}
@@ -108,24 +109,24 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                     ) : null}
                     {o.backorder?.length ? (
                       <p role="note" className="mt-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning-text">
-                        Backorder: {o.backorder.map((b) => `${b.sku} × ${b.quantity}`).join(", ")}. These units ship when stock arrives.
+                        {tr("Backorder:")} {o.backorder.map((b) => `${b.sku} × ${b.quantity}`).join(", ")}{tr(". These units ship when stock arrives.")}
                       </p>
                     ) : null}
                   </div>
                 )}
 
                 <div>
-                  <SectionTitle action={task ? <span className="font-mono text-2xs text-muted-foreground">{task.id} · {task.assigneeName ?? "Unassigned"}</span> : undefined}>Lines ({o.lines.length})</SectionTitle>
+                  <SectionTitle action={task ? <span className="font-mono text-2xs text-muted-foreground">{task.id} · {task.assigneeName ?? tr("Unassigned")}</span> : undefined}>{tr("Lines (")}{o.lines.length})</SectionTitle>
                   <div className="overflow-hidden rounded-md border">
                     <table className="w-full text-[13px]">
                       <thead className="bg-subtle text-xs text-muted-foreground">
                         <tr>
-                          <th scope="col" className="px-3 py-2 text-left font-medium">Product</th>
-                          <th scope="col" className="px-3 py-2 text-left font-medium">Location</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Qty</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Picked</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Packed</th>
-                          <th scope="col" className="px-3 py-2 text-right font-medium">Amount</th>
+                          <th scope="col" className="px-3 py-2 text-left font-medium">{tr("Product")}</th>
+                          <th scope="col" className="px-3 py-2 text-left font-medium">{tr("Location")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Qty")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Picked")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Packed")}</th>
+                          <th scope="col" className="px-3 py-2 text-right font-medium">{tr("Amount")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -145,7 +146,7 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                       </tbody>
                       <tfoot className="border-t bg-subtle text-xs">
                         <tr>
-                          <td colSpan={5} className="px-3 py-2 text-right text-muted-foreground">Total</td>
+                          <td colSpan={5} className="px-3 py-2 text-right text-muted-foreground">{tr("Total")}</td>
                           <td className="px-3 py-2 text-right font-semibold tabular">{formatCurrency(t.value, true)}</td>
                         </tr>
                       </tfoot>
@@ -159,21 +160,21 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost">
-                        More <ChevronDown />
+                        {tr("More")} <ChevronDown />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" side="top" className="w-52">
-                      <DropdownMenuLabel>Priority</DropdownMenuLabel>
+                      <DropdownMenuLabel>{tr("Priority")}</DropdownMenuLabel>
                       <DropdownMenuRadioGroup
                         value={o.priority}
                         onValueChange={(v) => {
                           actions.setOrderPriority(o.id, v as Priority);
-                          toast.success(`Priority set to ${PRIORITY[v as Priority].label}`);
+                          toast.success(tr("Priority set to {label}", { label: PRIORITY[v as Priority].label }));
                         }}
                       >
                         {(["urgent", "high", "normal", "low"] as Priority[]).map((p) => (
                           <DropdownMenuRadioItem key={p} value={p} disabled={closed}>
-                            {PRIORITY[p].label}
+                            {tx(PRIORITY[p].label)}
                           </DropdownMenuRadioItem>
                         ))}
                       </DropdownMenuRadioGroup>
@@ -181,27 +182,27 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                       <DropdownMenuItem
                         onSelect={() => {
                           actions.log({ module: "Outbound", action: "Packing slip printed", entity: o.id, details: "Sent to ZB-PACK-02", severity: "info" });
-                          toast.success("Packing slip sent to ZB-PACK-02");
+                          toast.success(tr("Packing slip sent to ZB-PACK-02"));
                         }}
                       >
-                        <Printer /> Print packing slip
+                        <Printer /> {tr("Print packing slip")}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onSelect={() => {
                           navigator.clipboard?.writeText(o.id).catch(() => undefined);
-                          toast.success(`${o.id} copied to clipboard`);
+                          toast.success(tr("{id} copied to clipboard", { id: o.id }));
                         }}
                       >
-                        <Copy /> Copy order ID
+                        <Copy /> {tr("Copy order ID")}
                       </DropdownMenuItem>
                       {!closed && o.status !== "on_hold" && (
                         <DropdownMenuItem
                           onSelect={() => {
                             actions.setOrderStatus(o.id, "on_hold");
-                            toast.warning(`${o.id} placed on hold`);
+                            toast.warning(tr("{id} placed on hold", { id: o.id }));
                           }}
                         >
-                          <PauseCircle /> Place on hold
+                          <PauseCircle /> {tr("Place on hold")}
                         </DropdownMenuItem>
                       )}
                       {!closed && (
@@ -209,18 +210,18 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                           destructive
                           onSelect={() =>
                             confirm({
-                              title: `Cancel ${o.id}?`,
-                              description: `${o.customerName} · ${o.lines.length} lines. Reserved stock is released and open pick tasks stop. Cancelled orders can't be reopened.`,
-                              confirmLabel: "Cancel order",
+                              title: tr("Cancel {id}?", { id: o.id }),
+                              description: tr("{customerName} · {length} lines. Reserved stock is released and open pick tasks stop. Cancelled orders can't be reopened.", { customerName: o.customerName, length: o.lines.length }),
+                              confirmLabel: tr("Cancel order"),
                               tone: "danger",
                               onConfirm: () => {
                                 actions.setOrderStatus(o.id, "cancelled");
-                                toast.error(`${o.id} cancelled`);
+                                toast.error(tr("{id} cancelled", { id: o.id }));
                               },
                             })
                           }
                         >
-                          <Ban /> Cancel order
+                          <Ban /> {tr("Cancel order")}
                         </DropdownMenuItem>
                       )}
                     </DropdownMenuContent>
@@ -231,7 +232,7 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                     {ORDER_NEXT_ACTION[o.status]} <ArrowRight />
                   </Button>
                 ) : (
-                  <span className="text-xs text-muted-foreground">{o.shippedAt ? `Shipped ${formatRelative(o.shippedAt)}` : ORDER_STATUS[o.status].label}</span>
+                  <span className="text-xs text-muted-foreground">{o.shippedAt ? tr("Shipped {v0}", { v0: formatRelative(o.shippedAt) }) : ORDER_STATUS[o.status].label}</span>
                 )}
               </SheetFooter>
             </>

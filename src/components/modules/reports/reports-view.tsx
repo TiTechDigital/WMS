@@ -19,6 +19,7 @@ import { REPORTS, type ReportDef, type ReportRow } from "./report-catalog";
 import { downloadCsv } from "@/lib/csv";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { REFERENCE_NOW } from "@/lib/constants";
+import { t, tx } from "@/lib/i18n";
 
 type Run = { id: string; reportId: string; at: string; rows: number; by: string; site: string; data: ReportRow[] };
 type Schedule = { id: string; reportId: string; frequency: string; time: string; recipients: string; enabled: boolean };
@@ -50,12 +51,12 @@ export function ReportsView() {
   };
   const download = (r: Run) => {
     downloadCsv(`${r.reportId}-${r.site}-${r.at.slice(0, 10)}.csv`, r.data);
-    toast.success("Report downloaded", { description: `${name(r.reportId)} · ${r.rows} rows` });
+    toast.success(t("Report downloaded"), { description: t("{v0} · {rows} rows", { v0: name(r.reportId), rows: r.rows }) });
   };
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Reports" description={`Generate, download and schedule operational reports · ${warehouse.name}`} />
+      <PageHeader title={t("Reports")} description={t("Generate, download and schedule operational reports · {name}", { name: warehouse.name })} />
 
       <Tabs value={cat} onValueChange={(v) => setCat(v as typeof cat)}>
         <TabsList>
@@ -79,12 +80,12 @@ export function ReportsView() {
                 </span>
                 <div className="min-w-0">
                   <div className="text-[13px] font-semibold">{r.name}</div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{r.description}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{tx(r.description)}</p>
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <Badge>{r.category}</Badge>
-                <Badge>CSV</Badge>
+                <Badge>{tx(r.category)}</Badge>
+                <Badge>{t("CSV")}</Badge>
                 {sched && (
                   <Badge tone="primary">
                     <CalendarClock className="size-3" /> {sched.frequency}
@@ -92,13 +93,13 @@ export function ReportsView() {
                 )}
               </div>
               <div className="mt-auto flex items-center justify-between pt-4">
-                <span className="text-2xs text-muted-foreground">{last ? `Last run ${formatRelative(last.at)}` : "Not run this session"}</span>
+                <span className="text-2xs text-muted-foreground">{last ? t("Last run {v0}", { v0: formatRelative(last.at) }) : t("Not run this session")}</span>
                 <div className="flex gap-1.5">
                   <Button size="sm" variant="ghost" onClick={() => setScheduling(r)}>
-                    <Clock /> Schedule
+                    <Clock /> {t("Schedule")}
                   </Button>
                   <Button size="sm" variant="secondary" onClick={() => run(r)}>
-                    <Play /> Run
+                    <Play /> {t("Run")}
                   </Button>
                 </div>
               </div>
@@ -109,7 +110,7 @@ export function ReportsView() {
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader title="Scheduled reports" description="Delivered by email as CSV attachments" />
+          <CardHeader title={t("Scheduled reports")} description={t("Delivered by email as CSV attachments")} />
           <div className="divide-y">
             {schedules.map((s) => (
               <div key={s.id} className="flex items-center gap-3 px-4 py-3">
@@ -117,55 +118,55 @@ export function ReportsView() {
                   checked={s.enabled}
                   onCheckedChange={(v) => {
                     setSchedules((prev) => prev.map((x) => (x.id === s.id ? { ...x, enabled: v } : x)));
-                    toast.success(v ? "Schedule enabled" : "Schedule paused", { description: name(s.reportId) });
+                    toast.success(v ? t("Schedule enabled") : t("Schedule paused"), { description: name(s.reportId) });
                   }}
-                  aria-label={`Enable ${name(s.reportId)} schedule`}
+                  aria-label={t("Enable {v0} schedule", { v0: name(s.reportId) })}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-medium">
                     {name(s.reportId)}
-                    {!s.enabled && <span className="ml-2 rounded bg-accent px-1.5 py-0.5 text-2xs font-normal text-muted-foreground">Paused</span>}
+                    {!s.enabled && <span className="ml-2 rounded bg-accent px-1.5 py-0.5 text-2xs font-normal text-muted-foreground">{t("Paused")}</span>}
                   </div>
                   <div className="truncate text-2xs text-muted-foreground">
-                    {s.frequency} at {s.time} · {s.recipients}
+                    {s.frequency} {t("at")} {s.time} · {s.recipients}
                   </div>
                 </div>
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Delete schedule"
+                  aria-label={t("Delete schedule")}
                   onClick={() => {
                     setSchedules((prev) => prev.filter((x) => x.id !== s.id));
-                    toast.success("Schedule removed");
+                    toast.success(t("Schedule removed"));
                   }}
                 >
                   <Trash2 />
                 </Button>
               </div>
             ))}
-            {schedules.length === 0 && <EmptyState icon={CalendarClock} title="No scheduled reports" description="Use “Schedule” on any report to deliver it automatically." />}
+            {schedules.length === 0 && <EmptyState icon={CalendarClock} title={t("No scheduled reports")} description={t("Use “Schedule” on any report to deliver it automatically.")} />}
           </div>
         </Card>
         <Card>
-          <CardHeader title="Recent runs" description="Generated in this session" />
+          <CardHeader title={t("Recent runs")} description={t("Generated in this session")} />
           <div className="divide-y">
             {runs.map((r) => (
               <div key={r.id} className="flex items-center gap-3 px-4 py-2.5">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px]">{name(r.reportId)}</div>
                   <div className="text-2xs text-muted-foreground">
-                    {formatDateTime(r.at)} · {r.rows} rows · {r.site} · {r.by}
+                    {formatDateTime(r.at)} · {r.rows} {t("rows ·")} {r.site} · {r.by}
                   </div>
                 </div>
                 <Button size="sm" variant="ghost" onClick={() => setPreview(r)}>
-                  Preview
+                  {t("Preview")}
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => download(r)}>
-                  <Download /> CSV
+                  <Download /> {t("CSV")}
                 </Button>
               </div>
             ))}
-            {runs.length === 0 && <EmptyState icon={Play} title="No reports run yet" description="Run any report above to preview and download it." />}
+            {runs.length === 0 && <EmptyState icon={Play} title={t("No reports run yet")} description={t("Run any report above to preview and download it.")} />}
           </div>
         </Card>
       </div>
@@ -177,7 +178,7 @@ export function ReportsView() {
               <DialogHeader>
                 <DialogTitle>{name(preview.reportId)}</DialogTitle>
                 <DialogDescription>
-                  {preview.rows} rows · {preview.site} · generated {formatDateTime(preview.at)}
+                  {preview.rows} {t("rows ·")} {preview.site} {t("· generated")} {formatDateTime(preview.at)}
                 </DialogDescription>
               </DialogHeader>
               <DialogBody className="p-0">
@@ -204,13 +205,13 @@ export function ReportsView() {
                       ))}
                     </tbody>
                   </table>
-                  {preview.rows === 0 && <EmptyState title="No rows" description="Nothing matches this report at the current site." />}
+                  {preview.rows === 0 && <EmptyState title={t("No rows")} description={t("Nothing matches this report at the current site.")} />}
                 </div>
               </DialogBody>
               <DialogFooter className="justify-between">
-                <span className="text-2xs text-muted-foreground">{preview.rows > 100 ? `Showing first 100 of ${preview.rows} rows` : `${preview.rows} rows`}</span>
+                <span className="text-2xs text-muted-foreground">{preview.rows > 100 ? t("Showing first 100 of {rows} rows", { rows: preview.rows }) : t("{rows} rows", { rows: preview.rows })}</span>
                 <Button onClick={() => download(preview)} disabled={!preview.rows}>
-                  <Download /> Download CSV
+                  <Download /> {t("Download CSV")}
                 </Button>
               </DialogFooter>
             </>
@@ -223,7 +224,7 @@ export function ReportsView() {
         onOpenChange={(o) => !o && setScheduling(null)}
         onSave={(s) => {
           setSchedules((prev) => [s, ...prev]);
-          toast.success("Report scheduled", { description: `${name(s.reportId)} · ${s.frequency} at ${s.time}` });
+          toast.success(t("Report scheduled"), { description: t("{v0} · {frequency} at {time}", { v0: name(s.reportId), frequency: s.frequency, time: s.time }) });
           setScheduling(null);
         }}
       />
@@ -253,17 +254,17 @@ function ScheduleDialog({ report, onOpenChange, onSave }: { report: ReportDef | 
           onSubmit={(e) => {
             e.preventDefault();
             const emails = recipients.split(/[,;\s]+/).filter(Boolean);
-            if (!emails.length || emails.some((m) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m))) return setError("Enter one or more valid email addresses.");
+            if (!emails.length || emails.some((m) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m))) return setError(t("Enter one or more valid email addresses."));
             onSave({ id: `sch_${Date.now()}`, reportId: report!.id, frequency, time, recipients: emails.join(", "), enabled: true });
           }}
         >
           <DialogHeader>
-            <DialogTitle>Schedule report</DialogTitle>
+            <DialogTitle>{t("Schedule report")}</DialogTitle>
             <DialogDescription>{report?.name}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Frequency">
+              <Field label={t("Frequency")}>
                 <Select value={frequency} onValueChange={setFrequency}>
                   <SelectTrigger>
                     <SelectValue />
@@ -277,21 +278,21 @@ function ScheduleDialog({ report, onOpenChange, onSave }: { report: ReportDef | 
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Time (site local)">
+              <Field label={t("Time (site local)")}>
                 <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
               </Field>
             </div>
-            <Field label="Recipients" hint="Separate multiple addresses with commas">
+            <Field label={t("Recipients")} hint={t("Separate multiple addresses with commas")}>
               <Input value={recipients} onChange={(e) => setRecipients(e.target.value)} />
             </Field>
-            <p className="rounded-md bg-subtle px-3 py-2 text-2xs text-muted-foreground">First delivery: {firstRun} at {time}</p>
+            <p className="rounded-md bg-subtle px-3 py-2 text-2xs text-muted-foreground">{t("First delivery:")} {firstRun} {t("at")} {time}</p>
             {error && <p className="rounded-md bg-danger-soft px-3 py-2 text-xs text-danger-text">{error}</p>}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
-            <Button type="submit">Save schedule</Button>
+            <Button type="submit">{t("Save schedule")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

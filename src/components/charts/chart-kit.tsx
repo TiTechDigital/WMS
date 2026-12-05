@@ -8,6 +8,7 @@
 import * as React from "react";
 import type { TooltipProps } from "recharts";
 import { cn } from "@/lib/utils";
+import { t, tx } from "@/lib/i18n";
 
 export const SERIES = ["#2563EB", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"] as const;
 /** Single-hue sequential ramp (light → dark) for magnitude. */
@@ -55,7 +56,7 @@ export function Legend({ items, className }: { items: { label: string; color: st
       {items.map((i) => (
         <span key={i.label} className="inline-flex items-center gap-1.5">
           <span className="size-2 rounded-[2px]" style={{ background: i.color }} />
-          {i.label}
+          {tx(i.label)}
           {i.value != null && <span className="font-medium tabular text-foreground">{i.value}</span>}
         </span>
       ))}

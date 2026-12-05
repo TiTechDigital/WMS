@@ -21,6 +21,7 @@ import { ORDER_STATUS, PRIORITY } from "@/lib/status";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
 import type { Order } from "@/types";
 import { useAiPageContext } from "@/components/ai/ai-context";
+import { t, tx } from "@/lib/i18n";
 
 type Row = Order & { qty: number; value: number; items: number };
 
@@ -68,7 +69,7 @@ export function OrdersView() {
     { accessorKey: "items", header: "Items", meta: { align: "right", label: "Items" } },
     { accessorKey: "qty", header: "Total qty", meta: { align: "right", label: "Total qty" }, cell: ({ getValue }) => formatNumber(getValue() as number) },
     { accessorKey: "value", header: "Value", meta: { align: "right", label: "Value" }, cell: ({ getValue }) => formatCurrency(getValue() as number) },
-    { accessorKey: "priority", header: "Priority", meta: { label: "Priority" }, filterFn: inArrayFilter, sortingFn: (a, b) => PRIORITY[a.original.priority].rank - PRIORITY[b.original.priority].rank, cell: ({ row }) => <Badge tone={PRIORITY[row.original.priority].tone}>{PRIORITY[row.original.priority].label}</Badge> },
+    { accessorKey: "priority", header: "Priority", meta: { label: "Priority" }, filterFn: inArrayFilter, sortingFn: (a, b) => PRIORITY[a.original.priority].rank - PRIORITY[b.original.priority].rank, cell: ({ row }) => <Badge tone={PRIORITY[row.original.priority].tone}>{tx(PRIORITY[row.original.priority].label)}</Badge> },
     { accessorKey: "status", header: "Fulfillment", meta: { label: "Fulfillment status" }, filterFn: inArrayFilter, cell: ({ row }) => <StatusBadge map={ORDER_STATUS} value={row.original.status} /> },
     {
       id: "action",
@@ -95,13 +96,13 @@ export function OrdersView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Orders"
-        description={`${counts.open} open · ${formatCurrency(value)} in current view`}
+        title={t("Orders")}
+        description={t("{open} open · {v1} in current view", { open: counts.open, v1: formatCurrency(value) })}
         actions={
           <>
             <DateRangePicker value={range} onChange={setRange} />
             <Button onClick={() => setNewOpen(true)}>
-              <Plus /> New order
+              <Plus /> {t("New order")}
             </Button>
           </>
         }
@@ -128,7 +129,7 @@ export function OrdersView() {
         key={warehouse.id + tab}
         columns={columns}
         data={data}
-        searchPlaceholder="Search order, customer, SKU, tracking…"
+        searchPlaceholder={t("Search order, customer, SKU, tracking…")}
         searchText={(r) => `${r.id} ${r.customerName} ${r.trackingNumber ?? ""} ${r.lines.map((l) => l.sku).join(" ")}`}
         facets={[
           { columnId: "status", title: "Status", options: Object.entries(ORDER_STATUS).map(([value, m]) => ({ label: m.label, value })) },
@@ -147,42 +148,42 @@ export function OrdersView() {
               onClick={() => {
                 const ok = sel.filter((o) => ORDER_NEXT_ACTION[o.status] && o.status !== "on_hold");
                 const skipped = sel.length - ok.length;
-                if (!ok.length) return toast.info("None of the selected orders can be advanced", { description: "They are closed or on hold." });
+                if (!ok.length) return toast.info(t("None of the selected orders can be advanced"), { description: t("They are closed or on hold.") });
                 confirm({
-                  title: `Advance ${ok.length} order${ok.length === 1 ? "" : "s"} to the next stage?`,
-                  description: `Each order moves one step through fulfillment (e.g. New → Allocated).${skipped ? ` ${skipped} selected order${skipped === 1 ? " is" : "s are"} closed or on hold and will be skipped.` : ""}`,
+                  title: t("Advance {length} order{v1} to the next stage?", { length: ok.length, v1: ok.length === 1 ? "" : "s" }),
+                  description: t("Each order moves one step through fulfillment (e.g. New → Allocated).{v0}", { v0: skipped ? ` ${skipped} selected order${skipped === 1 ? " is" : "s are"} closed or on hold and will be skipped.` : "" }),
                   items: ok.map((o) => `${o.id} · ${ORDER_STATUS[o.status].label} → next`),
-                  confirmLabel: `Advance ${ok.length}`,
+                  confirmLabel: t("Advance {length}", { length: ok.length }),
                   onConfirm: () => {
                     ok.forEach((o) => actions.advanceOrder(o.id));
-                    toast.success(`${ok.length} orders advanced`, { description: skipped ? `${skipped} skipped (closed or on hold)` : undefined });
+                    toast.success(t("{length} orders advanced", { length: ok.length }), { description: skipped ? t("{skipped} skipped (closed or on hold)", { skipped: skipped }) : undefined });
                     clear();
                   },
                 });
               }}
             >
-              <ArrowRight /> Advance
+              <ArrowRight /> {t("Advance")}
             </Button>
             <Button
               size="sm"
               variant="secondary"
               onClick={() => {
                 const ok = sel.filter((o) => OPEN_STATUSES.includes(o.status) && o.status !== "on_hold");
-                if (!ok.length) return toast.info("None of the selected orders can be put on hold");
+                if (!ok.length) return toast.info(t("None of the selected orders can be put on hold"));
                 confirm({
-                  title: `Put ${ok.length} order${ok.length === 1 ? "" : "s"} on hold?`,
-                  description: "Held orders stop at their current stage and won't be released to picking until the hold is removed.",
+                  title: t("Put {length} order{v1} on hold?", { length: ok.length, v1: ok.length === 1 ? "" : "s" }),
+                  description: t("Held orders stop at their current stage and won't be released to picking until the hold is removed."),
                   items: ok.map((o) => `${o.id} · ${o.customerName}`),
-                  confirmLabel: `Hold ${ok.length}`,
+                  confirmLabel: t("Hold {length}", { length: ok.length }),
                   onConfirm: () => {
                     ok.forEach((o) => actions.setOrderStatus(o.id, "on_hold"));
-                    toast.warning(`${ok.length} orders placed on hold`);
+                    toast.warning(t("{length} orders placed on hold", { length: ok.length }));
                     clear();
                   },
                 });
               }}
             >
-              <PauseCircle /> Hold
+              <PauseCircle /> {t("Hold")}
             </Button>
           </>
         )}

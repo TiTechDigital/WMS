@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { t, tx } from "@/lib/i18n";
 
 export interface Stage {
   key: string;
@@ -32,11 +33,11 @@ export function StageFlow({ stages, active, onSelect, className }: { stages: Sta
               <span className={cn("flex size-5 items-center justify-center rounded-full border text-[10px] font-semibold tabular", isActive ? "border-primary bg-primary text-white" : "bg-surface text-muted-foreground")}>
                 {Icon ? <Icon className="size-3" /> : i + 1}
               </span>
-              <span className={cn("truncate text-xs font-medium", isActive ? "text-primary" : "text-muted-foreground")}>{s.label}</span>
+              <span className={cn("truncate text-xs font-medium", isActive ? "text-primary" : "text-muted-foreground")}>{tx(s.label)}</span>
             </div>
             <div className="mt-1.5 flex items-baseline gap-1.5">
               <span className="text-xl font-semibold tabular tracking-tight">{s.count}</span>
-              {s.hint && <span className="truncate text-2xs text-muted-foreground">{s.hint}</span>}
+              {s.hint && <span className="truncate text-2xs text-muted-foreground">{tx(s.hint)}</span>}
             </div>
             <div className="mt-2 h-1 overflow-hidden rounded-full bg-accent">
               <div className={cn("h-full rounded-full", isActive ? "bg-primary" : "bg-primary/50")} style={{ width: `${(s.count / total) * 100}%` }} />
@@ -72,7 +73,7 @@ export function Stepper({ steps, current, className }: { steps: { key: string; l
               >
                 {done ? "✓" : i + 1}
               </span>
-              <span className={cn("whitespace-nowrap text-[10px]", now ? "font-semibold text-foreground" : "text-muted-foreground")}>{s.label}</span>
+              <span className={cn("whitespace-nowrap text-[10px]", now ? "font-semibold text-foreground" : "text-muted-foreground")}>{tx(s.label)}</span>
             </div>
             {i < steps.length - 1 && <span className={cn("mx-1 mb-4 h-px flex-1", i < idx ? "bg-primary" : "bg-border")} />}
           </li>

@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { t, tx } from "@/lib/i18n";
 
 export interface FacetOption {
   label: string;
@@ -32,18 +33,18 @@ export function FacetFilter<T>({ column, title, options }: { column: Column<T, u
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="h-8 border-dashed">
           <PlusCircle className="text-muted-foreground" />
-          {title}
+          {tx(title)}
           {selected.size > 0 && (
             <>
               <Separator orientation="vertical" className="mx-0.5 h-4" />
               {selected.size > 2 ? (
-                <span className="rounded bg-primary-soft px-1 text-2xs text-primary">{selected.size} selected</span>
+                <span className="rounded bg-primary-soft px-1 text-2xs text-primary">{selected.size} {t("selected")}</span>
               ) : (
                 options
                   .filter((o) => selected.has(o.value))
                   .map((o) => (
                     <span key={o.value} className="rounded bg-primary-soft px-1 text-2xs text-primary">
-                      {o.label}
+                      {tx(o.label)}
                     </span>
                   ))
               )}
@@ -54,7 +55,7 @@ export function FacetFilter<T>({ column, title, options }: { column: Column<T, u
       <PopoverContent align="start" className="w-56 p-0">
         {options.length > 7 && (
           <div className="border-b p-1.5">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Filter ${title.toLowerCase()}…`} className="h-7 w-full rounded px-2 text-[13px] outline-none" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Filter {v0}…", { v0: title.toLowerCase() })} className="h-7 w-full rounded px-2 text-[13px] outline-none" />
           </div>
         )}
         <div className="scrollbar-thin max-h-64 overflow-y-auto p-1">
@@ -67,7 +68,7 @@ export function FacetFilter<T>({ column, title, options }: { column: Column<T, u
                   {isSel && <Check className="size-3" strokeWidth={3} />}
                 </span>
                 {Icon && <Icon className="size-3.5 text-muted-foreground" />}
-                <span className="flex-1 truncate">{o.label}</span>
+                <span className="flex-1 truncate">{tx(o.label)}</span>
                 <span className="font-mono text-2xs text-muted-foreground">{facets.get(o.value) ?? 0}</span>
               </button>
             );
@@ -76,7 +77,7 @@ export function FacetFilter<T>({ column, title, options }: { column: Column<T, u
         {selected.size > 0 && (
           <div className="border-t p-1">
             <button onClick={() => column.setFilterValue(undefined)} className="w-full rounded px-2 py-1.5 text-center text-xs hover:bg-accent">
-              Clear filters
+              {t("Clear filters")}
             </button>
           </div>
         )}

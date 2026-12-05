@@ -22,6 +22,7 @@ import { formatCurrency, formatNumber } from "@/lib/format";
 import { CATEGORIES, type Product, type StockStatus } from "@/types";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useAiPageContext } from "@/components/ai/ai-context";
+import { t, tx } from "@/lib/i18n";
 
 type Row = Product & { supplierName: string; onHand: number; stock?: StockStatus };
 
@@ -65,34 +66,34 @@ export function ProductsView() {
   const duplicate = (p: Product) => {
     const copy: Product = { ...p, id: `prd_${Date.now().toString(36)}`, sku: `${p.sku}-CP`, name: `${p.name} (copy)`, status: "draft", createdAt: nowIso(), updatedAt: nowIso() };
     actions.upsertProduct(copy);
-    toast.success("Product duplicated as draft", { description: copy.sku });
+    toast.success(t("Product duplicated as draft"), { description: copy.sku });
   };
   const toggleArchive = (p: Product) => {
     const status = p.status === "discontinued" ? "active" : "discontinued";
     actions.upsertProduct({ ...p, status, updatedAt: nowIso() });
-    toast.success(status === "discontinued" ? "Product discontinued" : "Product reactivated", { description: p.sku });
+    toast.success(status === "discontinued" ? t("Product discontinued") : t("Product reactivated"), { description: p.sku });
   };
 
   const RowMenu = ({ p }: { p: Product }) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" onClick={(e) => e.stopPropagation()} aria-label="Row actions">
+        <Button variant="ghost" size="icon-sm" onClick={(e) => e.stopPropagation()} aria-label={t("Row actions")}>
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
         <DropdownMenuItem onSelect={() => setViewing(p.id)}>
-          <Eye /> View stock
+          <Eye /> {t("View stock")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => openEdit(p)}>
-          <Pencil /> Edit
+          <Pencil /> {t("Edit")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => duplicate(p)}>
-          <Copy /> Duplicate
+          <Copy /> {t("Duplicate")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem destructive={p.status !== "discontinued"} onSelect={() => toggleArchive(p)}>
-          <Archive /> {p.status === "discontinued" ? "Reactivate" : "Discontinue"}
+          <Archive /> {p.status === "discontinued" ? t("Reactivate") : t("Discontinue")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -123,7 +124,7 @@ export function ProductsView() {
       header: "Dimensions",
       meta: { label: "Dimensions" },
       accessorFn: (r) => r.dimensions.length * r.dimensions.width * r.dimensions.height,
-      cell: ({ row }) => <span className="tabular text-muted-foreground">{row.original.dimensions.length}×{row.original.dimensions.width}×{row.original.dimensions.height} cm</span>,
+      cell: ({ row }) => <span className="tabular text-muted-foreground">{row.original.dimensions.length}×{row.original.dimensions.width}×{row.original.dimensions.height} {t("cm")}</span>,
     },
     { id: "minmax", header: "Min / Max", meta: { align: "right", label: "Min / Max" }, accessorFn: (r) => r.minStock, cell: ({ row }) => <span className="tabular">{formatNumber(row.original.minStock)} / {formatNumber(row.original.maxStock)}</span> },
     { accessorKey: "onHand", header: "On hand", meta: { align: "right", label: "On hand" }, cell: ({ row }) => (
@@ -143,22 +144,22 @@ export function ProductsView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Products / SKU Catalog"
-        description={`${products.length} SKUs · ${products.filter((p) => p.status === "active").length} active · ${suppliers.length} suppliers`}
+        title={t("Products / SKU Catalog")}
+        description={t("{length} SKUs · {length1} active · {length2} suppliers", { length: products.length, length1: products.filter((p) => p.status === "active").length, length2: suppliers.length })}
         actions={
           <>
             <Tabs value={view} onValueChange={(v) => setView(v as "table" | "grid")}>
               <TabsList variant="segmented">
-                <TabsTrigger value="table" aria-label="Table view">
-                  <Rows3 /> Table
+                <TabsTrigger value="table" aria-label={t("Table view")}>
+                  <Rows3 /> {t("Table")}
                 </TabsTrigger>
-                <TabsTrigger value="grid" aria-label="Grid view">
-                  <LayoutGrid /> Grid
+                <TabsTrigger value="grid" aria-label={t("Grid view")}>
+                  <LayoutGrid /> {t("Grid")}
                 </TabsTrigger>
               </TabsList>
             </Tabs>
             <Button onClick={openCreate}>
-              <Plus /> Add product
+              <Plus /> {t("Add product")}
             </Button>
           </>
         }
@@ -168,7 +169,7 @@ export function ProductsView() {
         <DataTable
           columns={columns}
           data={rows}
-          searchPlaceholder="Search name, SKU, barcode or brand…"
+          searchPlaceholder={t("Search name, SKU, barcode or brand…")}
           searchText={(r) => `${r.name} ${r.sku} ${r.barcode} ${r.brand} ${r.supplierName}`}
           facets={[
             { columnId: "category", title: "Category", options: CATEGORIES.map((c) => ({ label: c, value: c })) },
@@ -183,7 +184,7 @@ export function ProductsView() {
         />
       ) : (
         <div className="space-y-3">
-          <Input type="search" aria-label="Search products" value={gridQuery} onChange={(e) => setGridQuery(e.target.value)} placeholder="Search products…" className="max-w-xs" />
+          <Input type="search" aria-label={t("Search products")} value={gridQuery} onChange={(e) => setGridQuery(e.target.value)} placeholder={t("Search products…")} className="max-w-xs" />
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
             {gridRows.map((p) => (
               <div key={p.id} role="button" tabIndex={0} onClick={() => setViewing(p.id)} onKeyDown={(e) => e.key === "Enter" && setViewing(p.id)} className="group cursor-pointer rounded-lg border bg-surface p-3 shadow-card transition-colors hover:border-primary/30">
@@ -199,7 +200,7 @@ export function ProductsView() {
                 <div className="mt-2.5 truncate text-[13px] font-medium">{p.name}</div>
                 <div className="font-mono text-2xs text-muted-foreground">{p.sku}</div>
                 <div className="mt-2 flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">{p.category}</span>
+                  <span className="text-muted-foreground">{tx(p.category)}</span>
                   <span className="font-medium tabular">{formatNumber(p.onHand)} {p.uom}</span>
                 </div>
               </div>

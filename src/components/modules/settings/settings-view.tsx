@@ -21,6 +21,7 @@ import { useInitialParam, useQueryFlag } from "@/hooks/use-query-flag";
 import { WAREHOUSES } from "@/lib/constants";
 import { LAYOUTS } from "@/data/warehouse";
 import { cn } from "@/lib/utils";
+import { t as tr, tx } from "@/lib/i18n";
 
 const DEFAULTS = {
   company: "Northstar Logistics",
@@ -80,46 +81,46 @@ export function SettingsView() {
   const save = () => {
     setSaved(draft);
     actions.log({ module: "System", action: "Settings updated", entity: "Site configuration", details: Object.keys(draft).filter((k) => draft[k as keyof typeof draft] !== saved[k as keyof typeof saved]).join(", ") || "No changes", severity: "info" });
-    toast.success("Settings saved");
+    toast.success(tr("Settings saved"));
   };
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Settings" description="Organization, sites, users and integrations" />
+      <PageHeader title={tr("Settings")} description={tr("Organization, sites, users and integrations")} />
       {!canEdit && (
         <p role="note" className="rounded-md border bg-subtle px-3 py-2 text-[13px] text-muted-foreground">
-          Organization settings are read-only for your role. Only an Admin can change them. Your own profile stays editable.
+          {tr("Organization settings are read-only for your role. Only an Admin can change them. Your own profile stays editable.")}
         </p>
       )}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="general">General</TabsTrigger>
-          <TabsTrigger value="sites">Sites</TabsTrigger>
-          <TabsTrigger value="users">Users & roles</TabsTrigger>
-          <TabsTrigger value="notifications">Notifications</TabsTrigger>
-          <TabsTrigger value="integrations">Integrations</TabsTrigger>
-          <TabsTrigger value="profile">My profile</TabsTrigger>
+          <TabsTrigger value="general">{tr("General")}</TabsTrigger>
+          <TabsTrigger value="sites">{tr("Sites")}</TabsTrigger>
+          <TabsTrigger value="users">{tr("Users & roles")}</TabsTrigger>
+          <TabsTrigger value="notifications">{tr("Notifications")}</TabsTrigger>
+          <TabsTrigger value="integrations">{tr("Integrations")}</TabsTrigger>
+          <TabsTrigger value="profile">{tr("My profile")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="general" className="mt-4 max-w-4xl space-y-4">
 <fieldset disabled={!canEdit} className="contents">
           <Card>
-            <CardHeader title="Organization" description="Applies to all sites" />
+            <CardHeader title={tr("Organization")} description={tr("Applies to all sites")} />
             <CardContent className="grid gap-4 sm:grid-cols-2">
-              <Field label="Company name"><Input value={draft.company} onChange={(e) => set("company", e.target.value)} /></Field>
-              <Field label="Default time zone">
+              <Field label={tr("Company name")}><Input value={draft.company} onChange={(e) => set("company", e.target.value)} /></Field>
+              <Field label={tr("Default time zone")}>
                 <Select value={draft.timezone} onValueChange={(v) => set("timezone", v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "UTC"].map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
                 </Select>
               </Field>
-              <Field label="Units of measure">
+              <Field label={tr("Units of measure")}>
                 <Select value={draft.units} onValueChange={(v) => set("units", v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="metric">Metric (kg, cm)</SelectItem><SelectItem value="imperial">Imperial (lb, in)</SelectItem></SelectContent>
+                  <SelectContent><SelectItem value="metric">{tr("Metric (kg, cm)")}</SelectItem><SelectItem value="imperial">{tr("Imperial (lb, in)")}</SelectItem></SelectContent>
                 </Select>
               </Field>
-              <Field label="Currency">
+              <Field label={tr("Currency")}>
                 <Select value={draft.currency} onValueChange={(v) => set("currency", v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{["USD", "CAD", "EUR", "GBP", "MXN"].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
@@ -128,26 +129,26 @@ export function SettingsView() {
             </CardContent>
           </Card>
           <Card>
-            <CardHeader title="Inventory rules" description="Default strategies used by allocation and putaway" />
+            <CardHeader title={tr("Inventory rules")} description={tr("Default strategies used by allocation and putaway")} />
             <CardContent className="grid gap-4 sm:grid-cols-2">
-              <Field label="Allocation strategy" hint="How stock is reserved for orders">
+              <Field label={tr("Allocation strategy")} hint={tr("How stock is reserved for orders")}>
                 <Select value={draft.allocation} onValueChange={(v) => set("allocation", v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{["FEFO", "FIFO", "LIFO", "Least picks"].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                 </Select>
               </Field>
-              <Field label="Putaway strategy">
+              <Field label={tr("Putaway strategy")}>
                 <Select value={draft.putaway} onValueChange={(v) => set("putaway", v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{["Closest empty", "Fixed slot", "Consolidate with same SKU", "Velocity-based"].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
                 </Select>
               </Field>
-              <Field label="Auto-approve adjustments under (USD)"><Input type="number" min={0} value={draft.autoApproveLimit} onChange={(e) => set("autoApproveLimit", e.target.value)} /></Field>
-              <Field label="Cycle count frequency (days)"><Input type="number" min={1} value={draft.cycleCountDays} onChange={(e) => set("cycleCountDays", e.target.value)} /></Field>
+              <Field label={tr("Auto-approve adjustments under (USD)")}><Input type="number" min={0} value={draft.autoApproveLimit} onChange={(e) => set("autoApproveLimit", e.target.value)} /></Field>
+              <Field label={tr("Cycle count frequency (days)")}><Input type="number" min={1} value={draft.cycleCountDays} onChange={(e) => set("cycleCountDays", e.target.value)} /></Field>
             </CardContent>
             <CardFooter className="justify-end gap-2">
-              <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(saved)}>Discard</Button>
-              <Button disabled={!dirty} onClick={save}>Save changes</Button>
+              <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(saved)}>{tr("Discard")}</Button>
+              <Button disabled={!dirty} onClick={save}>{tr("Save changes")}</Button>
             </CardFooter>
           </Card>
 </fieldset>
@@ -161,7 +162,7 @@ export function SettingsView() {
               const staff = all.employees.filter((e) => e.warehouseId === w.id);
               return (
                 <Card key={w.id} className={cn(w.id === warehouse.id && "ring-1 ring-primary/40")}>
-                  <CardHeader title={w.name} description={`${w.id} · ${w.city}`} actions={w.id === warehouse.id ? <Badge tone="primary">Current</Badge> : <Button size="sm" variant="secondary" onClick={() => { setWarehouseId(w.id); toast.success(`Switched to ${w.name}`); }}>Switch</Button>} />
+                  <CardHeader title={w.name} description={`${w.id} · ${w.city}`} actions={w.id === warehouse.id ? <Badge tone="primary">{tr("Current")}</Badge> : <Button size="sm" variant="secondary" onClick={() => { setWarehouseId(w.id); toast.success(tr("Switched to {name}", { name: w.name })); }}>{tr("Switch")}</Button>} />
                   <CardContent className="space-y-3 text-[13px]">
                     <div className="grid grid-cols-3 gap-2">
                       {[["Zones", LAYOUTS[w.id].length], ["Locations", locs.length], ["Staff", staff.length]].map(([k, v]) => (
@@ -180,16 +181,16 @@ export function SettingsView() {
         <TabsContent value="users" className="mt-4 space-y-4">
 <fieldset disabled={!canEdit} className="contents">
           <Card>
-            <CardHeader title="Role permissions" description="Default access by job function" />
+            <CardHeader title={tr("Role permissions")} description={tr("Default access by job function")} />
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead className="bg-subtle text-xs text-muted-foreground">
-                  <tr><th scope="col" className="px-4 py-2 text-left font-medium">Role</th>{PERMS.map((p) => <th key={p} scope="col" className="px-4 py-2 text-center font-medium">{p}</th>)}</tr>
+                  <tr><th scope="col" className="px-4 py-2 text-left font-medium">{tr("Role")}</th>{PERMS.map((p) => <th key={p} scope="col" className="px-4 py-2 text-center font-medium">{p}</th>)}</tr>
                 </thead>
                 <tbody>
                   {ROLES.map((r) => (
                     <tr key={r.role} className="border-t">
-                      <td className="px-4 py-2.5 font-medium">{r.role}</td>
+                      <td className="px-4 py-2.5 font-medium">{tx(r.role)}</td>
                       {r.perms.map((p, i) => <td key={i} className="px-4 py-2.5 text-center">{p ? <Check className="mx-auto size-4 text-success-text" /> : <span className="text-muted-foreground">—</span>}</td>)}
                     </tr>
                   ))}
@@ -198,13 +199,13 @@ export function SettingsView() {
             </div>
           </Card>
           <Card>
-            <CardHeader title="Users with admin access" description="Managers and supervisors across all sites" />
+            <CardHeader title={tr("Users with admin access")} description={tr("Managers and supervisors across all sites")} />
             <div className="divide-y">
               {all.employees.filter((e) => e.role === "Warehouse Manager" || e.role === "Shift Supervisor").map((e) => (
                 <div key={e.id} className="flex items-center gap-3 px-4 py-2.5">
                   <Avatar name={e.name} size="sm" />
                   <div className="min-w-0 flex-1"><div className="text-[13px] font-medium">{e.name}</div><div className="text-2xs text-muted-foreground">{e.email}</div></div>
-                  <Badge>{e.role}</Badge>
+                  <Badge>{tx(e.role)}</Badge>
                   <Badge tone="primary">{e.warehouseId}</Badge>
                 </div>
               ))}
@@ -216,12 +217,12 @@ export function SettingsView() {
         <TabsContent value="notifications" className="mt-4 max-w-3xl">
 <fieldset disabled={!canEdit} className="contents">
           <Card>
-            <CardHeader title="Notification preferences" description="Choose how you’re alerted. Changes save automatically." />
+            <CardHeader title={tr("Notification preferences")} description={tr("Choose how you’re alerted. Changes save automatically.")} />
             <div className="divide-y">
-              <div className="flex px-4 py-2 text-xs font-medium text-muted-foreground"><span className="flex-1">Event</span><span className="w-16 text-center">In-app</span><span className="w-16 text-center">Email</span></div>
+              <div className="flex px-4 py-2 text-xs font-medium text-muted-foreground"><span className="flex-1">{tr("Event")}</span><span className="w-16 text-center">{tr("In-app")}</span><span className="w-16 text-center">{tr("Email")}</span></div>
               {NOTIFS.map(([k, label, desc]) => (
                 <div key={k} className="flex items-center px-4 py-3">
-                  <div className="flex-1"><div className="text-[13px] font-medium">{label}</div><div className="text-2xs text-muted-foreground">{desc}</div></div>
+                  <div className="flex-1"><div className="text-[13px] font-medium">{tx(label)}</div><div className="text-2xs text-muted-foreground">{desc}</div></div>
                   {(["app", "email"] as const).map((ch) => (
                     <div key={ch} className="flex w-16 justify-center">
                       <Switch checked={notifs[k]?.[ch] ?? false} onCheckedChange={(v) => setNotifs((n) => ({ ...n, [k]: { ...(n[k] ?? { app: false, email: false }), [ch]: v } }))} aria-label={`${label} ${ch}`} />
@@ -246,17 +247,17 @@ export function SettingsView() {
                     <div className="min-w-0 flex-1"><div className="text-[13px] font-semibold">{i.name}</div><p className="text-xs text-muted-foreground">{i.desc}</p></div>
                   </div>
                   <div className="mt-4 flex items-center justify-between">
-                    <Badge tone={on ? "success" : "neutral"} dot>{on ? "Connected" : "Not connected"}</Badge>
+                    <Badge tone={on ? "success" : "neutral"} dot>{on ? tr("Connected") : tr("Not connected")}</Badge>
                     <Button
                       size="sm"
                       variant={on ? "ghost" : "secondary"}
                       onClick={() => {
                         setConns((c) => ({ ...c, [i.id]: !on }));
                         actions.log({ module: "System", action: on ? "Integration disconnected" : "Integration connected", entity: i.name, details: on ? "Sync paused" : "Credentials verified", severity: on ? "warning" : "success" });
-                        toast.success(on ? `${i.name} disconnected` : `${i.name} connected`);
+                        toast.success(on ? tr("{name} disconnected", { name: i.name }) : tr("{name} connected", { name: i.name }));
                       }}
                     >
-                      {on ? <><Unplug /> Disconnect</> : <><Plug /> Connect</>}
+                      {on ? <><Unplug /> {tr("Disconnect")}</> : <><Plug /> {tr("Connect")}</>}
                     </Button>
                   </div>
                 </div>
@@ -268,23 +269,23 @@ export function SettingsView() {
 
         <TabsContent value="profile" className="mt-4 max-w-2xl">
           <Card>
-            <CardHeader title="My profile" />
+            <CardHeader title={tr("My profile")} />
             <CardContent className="space-y-4">
               <div className="flex items-center gap-3">
                 <Avatar name={profileDraft.name} size="lg" />
-                <div><div className="text-sm font-semibold">{profileDraft.name}</div><div className="text-xs text-muted-foreground">{CURRENT_USER.role} · {warehouse.name}</div></div>
+                <div><div className="text-sm font-semibold">{profileDraft.name}</div><div className="text-xs text-muted-foreground">{tx(CURRENT_USER.role)} · {warehouse.name}</div></div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Full name"><Input value={profileDraft.name} onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))} /></Field>
-                <Field label="Email"><Input type="email" value={profileDraft.email} onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))} /></Field>
-                <Field label="Phone"><Input value={profileDraft.phone} onChange={(e) => setProfileDraft((p) => ({ ...p, phone: e.target.value }))} /></Field>
-                <Field label="Language">
+                <Field label={tr("Full name")}><Input value={profileDraft.name} onChange={(e) => setProfileDraft((p) => ({ ...p, name: e.target.value }))} /></Field>
+                <Field label={tr("Email")}><Input type="email" value={profileDraft.email} onChange={(e) => setProfileDraft((p) => ({ ...p, email: e.target.value }))} /></Field>
+                <Field label={tr("Phone")}><Input value={profileDraft.phone} onChange={(e) => setProfileDraft((p) => ({ ...p, phone: e.target.value }))} /></Field>
+                <Field label={tr("Language")}>
                   <Select value={profileDraft.language} onValueChange={(v) => setProfileDraft((p) => ({ ...p, language: v }))}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>{["English (US)"].map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent>
                   </Select>
                 </Field>
-                <Field label="Display time zone">
+                <Field label={tr("Display time zone")}>
                   <Select
                     value={getDisplayTimeZone()}
                     onValueChange={(v) => {
@@ -299,8 +300,8 @@ export function SettingsView() {
               </div>
             </CardContent>
             <CardFooter className="justify-end gap-2">
-              <Button variant="ghost" onClick={() => setProfileDraft(profile)} disabled={JSON.stringify(profile) === JSON.stringify(profileDraft)}>Discard</Button>
-              <Button onClick={() => { setProfile(profileDraft); toast.success("Profile updated"); }} disabled={JSON.stringify(profile) === JSON.stringify(profileDraft)}>Save profile</Button>
+              <Button variant="ghost" onClick={() => setProfileDraft(profile)} disabled={JSON.stringify(profile) === JSON.stringify(profileDraft)}>{tr("Discard")}</Button>
+              <Button onClick={() => { setProfile(profileDraft); toast.success(tr("Profile updated")); }} disabled={JSON.stringify(profile) === JSON.stringify(profileDraft)}>{tr("Save profile")}</Button>
             </CardFooter>
           </Card>
         </TabsContent>

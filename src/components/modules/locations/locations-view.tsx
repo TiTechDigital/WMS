@@ -23,6 +23,7 @@ import { LOCATION_STATUS, LOCATION_TYPE_LABEL } from "@/lib/status";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Location } from "@/types";
 import { useAiPageContext } from "@/components/ai/ai-context";
+import { t, t as tr } from "@/lib/i18n";
 
 type Row = Location & { pct: number; products: string };
 
@@ -94,16 +95,16 @@ export function LocationsView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Locations & Storage"
-        description={`Warehouse → Zone → Aisle → Rack → Shelf → Bin · ${warehouse.name}`}
+        title={tr("Locations & Storage")}
+        description={tr("Warehouse → Zone → Aisle → Rack → Shelf → Bin · {name}", { name: warehouse.name })}
         actions={
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList variant="segmented">
               <TabsTrigger value="map">
-                <MapIcon /> Layout
+                <MapIcon /> {tr("Layout")}
               </TabsTrigger>
               <TabsTrigger value="list">
-                <Rows3 /> Location list
+                <Rows3 /> {tr("Location list")}
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -128,14 +129,14 @@ export function LocationsView() {
           <div className="space-y-4">
             <Card>
               <CardHeader
-                title={`${warehouse.name} — floor plan`}
-                description="Each cell is one storage position. Click to inspect; hover for details."
+                title={tr("{name} — floor plan", { name: warehouse.name })}
+                description={tr("Each cell is one storage position. Click to inspect; hover for details.")}
                 actions={
                   <div className="relative w-56">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input type="search" aria-label="Locate SKU or location on the floor plan" value={mapQuery} onChange={(e) => setMapQuery(e.target.value)} placeholder="Locate SKU or location…" className="h-7 pl-8 pr-7 text-xs" />
+                    <Input type="search" aria-label={tr("Locate SKU or location on the floor plan")} value={mapQuery} onChange={(e) => setMapQuery(e.target.value)} placeholder={tr("Locate SKU or location…")} className="h-7 pl-8 pr-7 text-xs" />
                     {mapQuery && (
-                      <button onClick={() => setMapQuery("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground" aria-label="Clear">
+                      <button onClick={() => setMapQuery("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground" aria-label={tr("Clear")}>
                         <X className="size-3" />
                       </button>
                     )}
@@ -143,19 +144,19 @@ export function LocationsView() {
                 }
               />
               <CardContent className="space-y-4">
-                <div className="scrollbar-thin -mx-1 overflow-x-auto px-1 pb-1" role="region" aria-label="Warehouse floor plan" tabIndex={0}>
+                <div className="scrollbar-thin -mx-1 overflow-x-auto px-1 pb-1" role="region" aria-label={tr("Warehouse floor plan")} tabIndex={0}>
                   <div className="min-w-[640px]">
                     <WarehouseMap locations={locations} zones={zones} onSelect={(l) => setSelectedId(l.id)} highlight={highlight} />
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                   <MapLegend />
-                  {highlight && <span className="text-2xs font-medium text-foreground">{highlight.size} matching location{highlight.size === 1 ? "" : "s"}</span>}
+                  {highlight && <span className="text-2xs font-medium text-foreground">{highlight.size} {tr("matching location")}{highlight.size === 1 ? "" : "s"}</span>}
                 </div>
               </CardContent>
             </Card>
             <Card>
-              <CardHeader title="Zones" description="Capacity by storage area" />
+              <CardHeader title={tr("Zones")} description={tr("Capacity by storage area")} />
               <div className="grid grid-cols-1 gap-px bg-border sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
                 {zones.map((z) => {
                   const ls = locations.filter((l) => l.zone === z.code);
@@ -173,7 +174,7 @@ export function LocationsView() {
                       </div>
                       <Progress value={pct} tone={utilizationTone(pct)} size="xs" />
                       <div className="mt-1 text-2xs text-muted-foreground">
-                        {ls.length} {LOCATION_TYPE_LABEL[z.type].toLowerCase()}s · {ls.filter((l) => l.occupied === 0).length} empty
+                        {ls.length} {LOCATION_TYPE_LABEL[z.type].toLowerCase()}s · {ls.filter((l) => l.occupied === 0).length} {tr("empty")}
                       </div>
                     </div>
                   );
@@ -188,7 +189,7 @@ export function LocationsView() {
             key={warehouse.id}
             columns={columns}
             data={rows}
-            searchPlaceholder="Search location code or SKU…"
+            searchPlaceholder={tr("Search location code or SKU…")}
             searchText={(r) => `${r.code} ${r.products}`}
             initialSearch={q ?? ""}
             initialVisibility={{ aisle: false, rack: false, shelf: false, bin: false }}
@@ -207,11 +208,11 @@ export function LocationsView() {
                   variant="secondary"
                   onClick={() => {
                     actions.log({ module: "Inventory", action: "Cycle count scheduled", entity: `${sel.length} locations`, details: sel.slice(0, 3).map((l) => l.code).join(", "), severity: "info" });
-                    toast.success(`${sel.length} locations queued for counting`);
+                    toast.success(tr("{length} locations queued for counting", { length: sel.length }));
                     clear();
                   }}
                 >
-                  <ClipboardCheck /> Count
+                  <ClipboardCheck /> {tr("Count")}
                 </Button>
                 <Button
                   size="sm"
@@ -219,20 +220,20 @@ export function LocationsView() {
                   onClick={() => {
                     const withStock = sel.filter((l) => l.occupied > 0).length;
                     confirm({
-                      title: `Block ${sel.length} location${sel.length === 1 ? "" : "s"}?`,
-                      description: `Blocked locations are excluded from putaway, picking and replenishment.${withStock ? ` ${withStock} still hold stock, which becomes unavailable for orders.` : ""}`,
+                      title: t("Block {length} location{v1}?", { length: sel.length, v1: sel.length === 1 ? "" : "s" }),
+                      description: t("Blocked locations are excluded from putaway, picking and replenishment.{v0}", { v0: withStock ? ` ${withStock} still hold stock, which becomes unavailable for orders.` : "" }),
                       items: sel.map((l) => l.code),
-                      confirmLabel: `Block ${sel.length}`,
+                      confirmLabel: t("Block {length}", { length: sel.length }),
                       tone: "danger",
                       onConfirm: () => {
                         sel.forEach((l) => actions.setLocationStatus(l.id, "blocked"));
-                        toast.success(`${sel.length} locations blocked`);
+                        toast.success(tr("{length} locations blocked", { length: sel.length }));
                         clear();
                       },
                     });
                   }}
                 >
-                  <Ban /> Block
+                  <Ban /> {tr("Block")}
                 </Button>
               </>
             )}

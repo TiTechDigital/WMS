@@ -16,6 +16,7 @@ import { OfflineBanner, PwaRegister } from "./pwa";
 import { API_MODE } from "@/lib/api-mode";
 import { AiContextProvider } from "@/components/ai/ai-context";
 import { AiAssistant } from "@/components/ai/ai-assistant";
+import { t as tr, tx } from "@/lib/i18n";
 
 const SHORTCUTS: [string, string[]][] = [
   ["Open search / scan", ["⌘", "K"]],
@@ -84,16 +85,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         href="#main"
         className="fixed left-3 top-3 z-[70] -translate-y-16 rounded-md bg-primary px-3 py-2 text-[13px] font-medium text-white focus:translate-y-0"
       >
-        Skip to content
+        {tr("Skip to content")}
       </a>
       <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} />
 
       <Sheet open={mobileNav} onOpenChange={setMobileNav}>
         <SheetContent side="left" className="!max-w-[280px] border-sidebar-border bg-sidebar p-0 text-sidebar-foreground [&>button]:text-sidebar-muted">
-          <SheetTitle className="sr-only">Navigation</SheetTitle>
+          <SheetTitle className="sr-only">{tr("Navigation")}</SheetTitle>
           <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
             <LogoMark />
-            <span className="text-sm font-semibold text-white">{PRODUCT_NAME} WMS</span>
+            <span className="text-sm font-semibold text-white">{PRODUCT_NAME} {tr("WMS")}</span>
           </div>
           <div className="px-3 pt-3">
             <WarehouseSwitcher />
@@ -126,13 +127,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Dialog open={shortcuts} onOpenChange={setShortcuts}>
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>Keyboard shortcuts</DialogTitle>
-            <DialogDescription>Work faster without leaving the keyboard.</DialogDescription>
+            <DialogTitle>{tr("Keyboard shortcuts")}</DialogTitle>
+            <DialogDescription>{tr("Work faster without leaving the keyboard.")}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-1">
             {SHORTCUTS.map(([label, keys]) => (
               <div key={label} className="flex items-center justify-between rounded px-1 py-1.5 text-[13px]">
-                <span>{label}</span>
+                <span>{tx(label)}</span>
                 <span className="flex gap-1">
                   {keys.map((k) => (
                     <Kbd key={k}>{k}</Kbd>

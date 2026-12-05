@@ -12,6 +12,7 @@ import { SkuPicker } from "@/components/shared/sku-picker";
 import { useWms } from "@/store/wms-store";
 import type { InboundShipment, Priority, Product } from "@/types";
 import { REFERENCE_NOW } from "@/lib/constants";
+import { t } from "@/lib/i18n";
 
 type Line = { product?: Product; qty: string };
 const CARRIERS = ["XPO Logistics", "Old Dominion", "Estes Express", "Saia LTL", "J.B. Hunt", "Maersk Line", "Supplier truck"];
@@ -46,9 +47,9 @@ export function NewAsnDialog({ open, onOpenChange, presetSku }: { open: boolean;
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const valid = lines.filter((l) => l.product && Number(l.qty) > 0);
-    if (!supplierId) return setError("Select a supplier.");
-    if (!po.trim()) return setError("Enter a PO number.");
-    if (!valid.length) return setError("Add at least one line with a quantity.");
+    if (!supplierId) return setError(t("Select a supplier."));
+    if (!po.trim()) return setError(t("Enter a PO number."));
+    if (!valid.length) return setError(t("Add at least one line with a quantity."));
     const supplier = suppliers.find((s) => s.id === supplierId)!;
     const maxAsn = Math.max(...inbound.map((s) => Number(s.id.replace("ASN-", "")) || 0), 58000);
     const asn: InboundShipment = {
@@ -66,7 +67,7 @@ export function NewAsnDialog({ open, onOpenChange, presetSku }: { open: boolean;
       lines: valid.map((l) => ({ productId: l.product!.id, sku: l.product!.sku, productName: l.product!.name, expected: Number(l.qty), received: 0, damaged: 0 })),
     };
     actions.createInbound(asn);
-    toast.success(`${asn.id} created`, { description: `${supplier.name} · ${valid.length} lines · ETA ${date} ${time}` });
+    toast.success(t("{id} created", { id: asn.id }), { description: t("{name} · {length} lines · ETA {date} {time}", { name: supplier.name, length: valid.length, date: date, time: time }) });
     onOpenChange(false);
   };
 
@@ -75,15 +76,15 @@ export function NewAsnDialog({ open, onOpenChange, presetSku }: { open: boolean;
       <DialogContent size="lg">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>New advance shipping notice</DialogTitle>
-            <DialogDescription>Pre-register an inbound delivery for {warehouse.name}.</DialogDescription>
+            <DialogTitle>{t("New advance shipping notice")}</DialogTitle>
+            <DialogDescription>{t("Pre-register an inbound delivery for")} {warehouse.name}.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Supplier" required>
+              <Field label={t("Supplier")} required>
                 <Select value={supplierId} onValueChange={setSupplierId}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select supplier" />
+                    <SelectValue placeholder={t("Select supplier")} />
                   </SelectTrigger>
                   <SelectContent>
                     {suppliers
@@ -96,10 +97,10 @@ export function NewAsnDialog({ open, onOpenChange, presetSku }: { open: boolean;
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Purchase order" htmlFor="asn-po" required>
+              <Field label={t("Purchase order")} htmlFor="asn-po" required>
                 <Input id="asn-po" value={po} onChange={(e) => setPo(e.target.value)} className="font-mono" />
               </Field>
-              <Field label="Carrier">
+              <Field label={t("Carrier")}>
                 <Select value={carrier} onValueChange={setCarrier}>
                   <SelectTrigger>
                     <SelectValue />
@@ -113,7 +114,7 @@ export function NewAsnDialog({ open, onOpenChange, presetSku }: { open: boolean;
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Priority">
+              <Field label={t("Priority")}>
                 <Select value={priority} onValueChange={(v) => setPriority(v as Priority)}>
                   <SelectTrigger>
                     <SelectValue />
@@ -127,26 +128,26 @@ export function NewAsnDialog({ open, onOpenChange, presetSku }: { open: boolean;
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Expected arrival (UTC)" htmlFor="asn-date" required className="sm:col-span-2">
+              <Field label={t("Expected arrival (UTC)")} htmlFor="asn-date" required className="sm:col-span-2">
                 <div className="grid grid-cols-2 gap-2">
-                  <Input id="asn-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Arrival date" />
-                  <Input id="asn-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Arrival time" />
+                  <Input id="asn-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label={t("Arrival date")} />
+                  <Input id="asn-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label={t("Arrival time")} />
                 </div>
               </Field>
             </div>
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-medium">Lines</span>
+                <span className="text-xs font-medium">{t("Lines")}</span>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setLines((l) => [...l, { qty: "" }])}>
-                  <Plus /> Add line
+                  <Plus /> {t("Add line")}
                 </Button>
               </div>
               <div className="space-y-2">
                 {lines.map((l, i) => (
                   <div key={i} className="flex gap-2">
                     <SkuPicker products={supplierProducts} value={l.product?.id} onChange={(p) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, product: p, qty: x.qty || String(p.reorderQty) } : x)))} className="flex-1" />
-                    <Input type="number" min={1} placeholder="Qty" value={l.qty} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} className="w-24 text-right" aria-label="Quantity" />
-                    <Button type="button" variant="ghost" size="icon" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} aria-label="Remove line">
+                    <Input type="number" min={1} placeholder={t("Qty")} value={l.qty} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} className="w-24 text-right" aria-label={t("Quantity")} />
+                    <Button type="button" variant="ghost" size="icon" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} aria-label={t("Remove line")}>
                       <Trash2 />
                     </Button>
                   </div>
@@ -157,9 +158,9 @@ export function NewAsnDialog({ open, onOpenChange, presetSku }: { open: boolean;
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
-            <Button type="submit">Create ASN</Button>
+            <Button type="submit">{t("Create ASN")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -21,6 +21,7 @@ import { REFERENCE_NOW } from "@/lib/constants";
 import { isReturnable, refundValue, returnableQty } from "@/lib/domain/returns";
 import { ReturnSheet } from "./return-sheet";
 import type { ReturnOrder, ReturnReason } from "@/types";
+import { t } from "@/lib/i18n";
 
 export const RETURN_REASONS: ReturnReason[] = ["Damaged in transit", "Wrong item shipped", "Defective", "Customer changed mind", "Not as described"];
 
@@ -47,11 +48,11 @@ export function ReturnsView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Returns"
-        description={`Return authorizations, receipt, inspection and restock · ${warehouse.name}`}
+        title={t("Returns")}
+        description={t("Return authorizations, receipt, inspection and restock · {name}", { name: warehouse.name })}
         actions={
-          <Button onClick={() => setNewOpen(true)} disabled={!can("returns.process")} title={can("returns.process") ? undefined : "Needs the Operator role or higher"}>
-            <Plus /> New return
+          <Button onClick={() => setNewOpen(true)} disabled={!can("returns.process")} title={can("returns.process") ? undefined : t("Needs the Operator role or higher")}>
+            <Plus /> {t("New return")}
           </Button>
         }
       />
@@ -70,10 +71,10 @@ export function ReturnsView() {
       </div>
       <DataTable
         key={warehouse.id}
-        caption="Returns"
+        caption={t("Returns")}
         columns={columns}
         data={rows}
-        searchPlaceholder="Search RMA, order, customer, SKU…"
+        searchPlaceholder={t("Search RMA, order, customer, SKU…")}
         searchText={(r) => `${r.id} ${r.orderId} ${r.customerName} ${r.lines.map((l) => l.sku).join(" ")}`}
         facets={[
           { columnId: "status", title: "Status", options: Object.entries(RETURN_STATUS).map(([value, m]) => ({ label: m.label, value })) },
@@ -83,8 +84,8 @@ export function ReturnsView() {
         onRowClick={(r) => setOpenId(r.id)}
         exportName={`returns-${warehouse.id}`}
         exportRow={(r) => ({ rma: r.id, order: r.orderId, customer: r.customerName, reason: r.reason, units: r.units, value: r.value, status: r.status, requested: r.createdAt })}
-        emptyTitle="No returns"
-        emptyDescription="Returns requested against shipped orders appear here."
+        emptyTitle={t("No returns")}
+        emptyDescription={t("Returns requested against shipped orders appear here.")}
       />
       <ReturnSheet id={openId} onOpenChange={(v) => !v && setOpenId(null)} />
       <NewReturnDialog open={newOpen} onOpenChange={setNewOpen} />
@@ -115,11 +116,11 @@ function NewReturnDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!order) return setError("Select the order being returned.");
+    if (!order) return setError(t("Select the order being returned."));
     const chosen = lines.map((x) => ({ x, n: Number(qty[x.line.productId] ?? 0) })).filter((c) => c.n > 0);
-    if (!chosen.length) return setError("Enter a quantity for at least one line.");
+    if (!chosen.length) return setError(t("Enter a quantity for at least one line."));
     const bad = chosen.find((c) => !Number.isInteger(c.n) || c.n > c.x.available);
-    if (bad) return setError(`${bad.x.line.sku}: enter a whole number up to ${bad.x.available}.`);
+    if (bad) return setError(t("{sku}: enter a whole number up to {available}.", { sku: bad.x.line.sku, available: bad.x.available }));
     const r: ReturnOrder = {
       id: `RMA-${Math.floor(3000 + Math.random() * 6999)}`,
       warehouseId: warehouse.id,
@@ -132,7 +133,7 @@ function NewReturnDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
       lines: chosen.map(({ x, n }) => ({ productId: x.line.productId, sku: x.line.sku, productName: x.line.productName, quantity: n, unitPrice: x.line.unitPrice, receivedQty: 0 })),
     };
     actions.createReturn(r);
-    toast.success(`${r.id} requested`, { description: `${chosen.reduce((s, c) => s + c.n, 0)} units from ${order.id}` });
+    toast.success(t("{id} requested", { id: r.id }), { description: t("{v0} units from {id}", { v0: chosen.reduce((s, c) => s + c.n, 0), id: order.id }) });
     onOpenChange(false);
   };
 
@@ -141,14 +142,14 @@ function NewReturnDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
       <DialogContent size="md">
         <form onSubmit={submit} noValidate>
           <DialogHeader>
-            <DialogTitle>New return</DialogTitle>
-            <DialogDescription>Only orders shipped in the last 30 days can be returned.</DialogDescription>
+            <DialogTitle>{t("New return")}</DialogTitle>
+            <DialogDescription>{t("Only orders shipped in the last 30 days can be returned.")}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-3.5">
-            <Field label="Order" required>
+            <Field label={t("Order")} required>
               <Select value={orderId} onValueChange={(v) => { setOrderId(v); setQty({}); setError(null); }}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select a shipped order" />
+                  <SelectValue placeholder={t("Select a shipped order")} />
                 </SelectTrigger>
                 <SelectContent>
                   {eligible.map((o) => (
@@ -161,20 +162,20 @@ function NewReturnDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
             </Field>
             {order && (
               <fieldset className="space-y-2 rounded-md border p-3">
-                <legend className="px-1 text-xs font-medium">Quantity to return</legend>
-                {lines.length === 0 && <p className="text-[13px] text-muted-foreground">Every unit on this order is already in a return.</p>}
+                <legend className="px-1 text-xs font-medium">{t("Quantity to return")}</legend>
+                {lines.length === 0 && <p className="text-[13px] text-muted-foreground">{t("Every unit on this order is already in a return.")}</p>}
                 {lines.map(({ line, available }) => (
                   <div key={line.productId} className="flex items-center gap-3 text-[13px]">
                     <div className="min-w-0 flex-1">
                       <div className="truncate">{line.productName}</div>
-                      <div className="font-mono text-2xs text-muted-foreground">{line.sku} · up to {available}</div>
+                      <div className="font-mono text-2xs text-muted-foreground">{line.sku} {t("· up to")} {available}</div>
                     </div>
-                    <Input aria-label={`Return quantity for ${line.sku}`} inputMode="numeric" className="h-8 w-20 text-right tabular" value={qty[line.productId] ?? ""} onChange={(e) => setQty((q) => ({ ...q, [line.productId]: e.target.value }))} />
+                    <Input aria-label={t("Return quantity for {sku}", { sku: line.sku })} inputMode="numeric" className="h-8 w-20 text-right tabular" value={qty[line.productId] ?? ""} onChange={(e) => setQty((q) => ({ ...q, [line.productId]: e.target.value }))} />
                   </div>
                 ))}
               </fieldset>
             )}
-            <Field label="Reason">
+            <Field label={t("Reason")}>
               <Select value={reason} onValueChange={(v) => setReason(v as ReturnReason)}>
                 <SelectTrigger>
                   <SelectValue />
@@ -188,7 +189,7 @@ function NewReturnDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Notes" hint="Optional">
+            <Field label={t("Notes")} hint={t("Optional")}>
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
             </Field>
             {error && (
@@ -199,9 +200,9 @@ function NewReturnDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
-            <Button type="submit">Request return</Button>
+            <Button type="submit">{t("Request return")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { REFERENCE_NOW } from "@/lib/constants";
 import { formatDate, toISODate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { t, tx } from "@/lib/i18n";
 
 export type DateRange = { from: string; to: string; preset: string };
 
@@ -49,7 +50,7 @@ export function DateRangePicker({ value, onChange, className, align = "end" }: {
       <PopoverTrigger asChild>
         <Button variant="secondary" className={cn("justify-start", className)}>
           <CalendarDays className="text-muted-foreground" />
-          <span className="truncate">{label}</span>
+          <span className="truncate">{tx(label)}</span>
           <ChevronDown className="ml-1 !size-3.5 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
@@ -64,23 +65,23 @@ export function DateRangePicker({ value, onChange, className, align = "end" }: {
               }}
               className={cn("rounded px-2 py-1.5 text-left text-[13px] hover:bg-accent", value.preset === p.id && "bg-primary-soft font-medium text-primary")}
             >
-              {p.label}
+              {tx(p.label)}
             </button>
           ))}
         </div>
         <div className="w-56 p-3">
-          <div className="mb-2 text-xs font-semibold">Custom range</div>
+          <div className="mb-2 text-xs font-semibold">{t("Custom range")}</div>
           <div className="space-y-2">
             <div className="space-y-1">
-              <Label htmlFor="dr-from" className="text-2xs text-muted-foreground">From</Label>
+              <Label htmlFor="dr-from" className="text-2xs text-muted-foreground">{t("From")}</Label>
               <Input id="dr-from" type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="dr-to" className="text-2xs text-muted-foreground">To</Label>
+              <Label htmlFor="dr-to" className="text-2xs text-muted-foreground">{t("To")}</Label>
               <Input id="dr-to" type="date" value={to} max={today} onChange={(e) => setTo(e.target.value)} />
             </div>
           </div>
-          {invalid && <p className="mt-2 text-2xs text-danger-text">Start date must be before end date.</p>}
+          {invalid && <p className="mt-2 text-2xs text-danger-text">{t("Start date must be before end date.")}</p>}
           <Button
             className="mt-3 w-full"
             size="sm"
@@ -90,7 +91,7 @@ export function DateRangePicker({ value, onChange, className, align = "end" }: {
               setOpen(false);
             }}
           >
-            Apply range
+            {t("Apply range")}
           </Button>
         </div>
       </PopoverContent>

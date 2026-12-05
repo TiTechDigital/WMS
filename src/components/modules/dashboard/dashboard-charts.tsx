@@ -6,6 +6,7 @@ import { AXIS, ChartTooltip, GRID, Legend, SERIES } from "@/components/charts/ch
 import { formatCompact, formatNumber } from "@/lib/format";
 import { shortDay } from "@/lib/metrics";
 import type { DailyMetric } from "@/types";
+import { t, tx } from "@/lib/i18n";
 
 type Row = DailyMetric & { label?: string };
 
@@ -48,7 +49,7 @@ export function InOutChart({ data, height = 240 }: { data: Row[]; height?: numbe
           { label: "Outbound", color: SERIES[1], value: formatCompact(totals.o) },
         ]}
       />
-      <div style={{ height }} role="img" aria-label={`Bar chart of inbound and outbound units: ${formatNumber(totals.i)} received and ${formatNumber(totals.o)} shipped over ${data.length} periods.`}>
+      <div style={{ height }} role="img" aria-label={t("Bar chart of inbound and outbound units: {v0} received and {v1} shipped over {length} periods.", { v0: formatNumber(totals.i), v1: formatNumber(totals.o), length: data.length })}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -8 }} barGap={2} barCategoryGap="22%">
             <CartesianGrid {...GRID} />
@@ -78,15 +79,15 @@ export function CategoryDistributionChart({ data, height = 280 }: { data: { cate
             content={({ active, payload }) =>
               active && payload?.length ? (
                 <div className="rounded-md border bg-surface px-3 py-2 text-xs shadow-pop">
-                  <div className="mb-1 font-medium">{payload[0].payload.category}</div>
+                  <div className="mb-1 font-medium">{tx(payload[0].payload.category)}</div>
                   <div className="flex justify-between gap-6 text-muted-foreground">
-                    Units <span className="font-medium tabular text-foreground">{formatNumber(payload[0].payload.units)}</span>
+                    {t("Units")} <span className="font-medium tabular text-foreground">{formatNumber(payload[0].payload.units)}</span>
                   </div>
                   <div className="flex justify-between gap-6 text-muted-foreground">
-                    SKUs <span className="font-medium tabular text-foreground">{payload[0].payload.skus}</span>
+                    {t("SKUs")} <span className="font-medium tabular text-foreground">{payload[0].payload.skus}</span>
                   </div>
                   <div className="flex justify-between gap-6 text-muted-foreground">
-                    Share <span className="font-medium tabular text-foreground">{((payload[0].payload.units / total) * 100).toFixed(1)}%</span>
+                    {t("Share")} <span className="font-medium tabular text-foreground">{((payload[0].payload.units / total) * 100).toFixed(1)}%</span>
                   </div>
                 </div>
               ) : null
@@ -108,7 +109,7 @@ export function FulfillmentChart({ data, height = 160, target = 97 }: { data: Ro
   const avg = data.length ? data.reduce((s, d) => s + d.onTimeRate, 0) / data.length : 0;
   const below = data.filter((d) => d.onTimeRate < target).length;
   return (
-    <div style={{ height }} role="img" aria-label={`Line chart of on-time shipping rate: average ${avg.toFixed(1)}%, below the ${target}% target on ${below} of ${data.length} days.`}>
+    <div style={{ height }} role="img" aria-label={t("Line chart of on-time shipping rate: average {v0}%, below the {target}% target on {below} of {length} days.", { v0: avg.toFixed(1), target: target, below: below, length: data.length })}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid {...GRID} />

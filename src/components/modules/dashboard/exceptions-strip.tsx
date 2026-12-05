@@ -6,6 +6,7 @@ import { AlertOctagon, Ban, CheckCircle2, Clock, PackageX, SlidersHorizontal, Tr
 import { useWms } from "@/store/wms-store";
 import { REFERENCE_NOW } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import { t, tx } from "@/lib/i18n";
 
 type Item = {
   key: string;
@@ -49,10 +50,10 @@ export function ExceptionsStrip() {
     <section aria-labelledby="exceptions-heading" className="overflow-hidden rounded-lg border bg-surface shadow-card">
       <div className="flex items-center justify-between border-b px-4 py-2.5">
         <h2 id="exceptions-heading" className="text-[13px] font-semibold">
-          Needs attention
+          {t("Needs attention")}
         </h2>
         <span className="text-xs text-muted-foreground">
-          {total === 0 ? "All clear for this shift" : `${total} open exception${total === 1 ? "" : "s"}`}
+          {total === 0 ? t("All clear for this shift") : t("{total} open exception{v1}", { total: total, v1: total === 1 ? "" : "s" })}
         </span>
       </div>
       <ul className="grid grid-cols-2 gap-px bg-border sm:grid-cols-3 xl:grid-cols-6">
@@ -76,9 +77,9 @@ export function ExceptionsStrip() {
                 </span>
                 <span className="min-w-0">
                   <span className={cn("block text-xl font-semibold leading-6 tabular", clear && "text-muted-foreground")}>{i.count}</span>
-                  <span className="block text-xs font-medium leading-4">{i.label}</span>
-                  <span className="block text-2xs text-muted-foreground">{i.detail}</span>
-                  <span className="sr-only">{clear ? "All clear." : i.severity === "critical" ? "Critical." : "Needs review."} Open queue.</span>
+                  <span className="block text-xs font-medium leading-4">{tx(i.label)}</span>
+                  <span className="block text-2xs text-muted-foreground">{tx(i.detail)}</span>
+                  <span className="sr-only">{clear ? t("All clear.") : i.severity === "critical" ? t("Critical.") : t("Needs review.")} {t("Open queue.")}</span>
                 </span>
               </Link>
             </li>

@@ -13,6 +13,7 @@ import { DateRangePicker, inRange, presetRange, type DateRange } from "@/compone
 import { SEVERITY } from "@/lib/status";
 import { formatDateTime, formatRelative } from "@/lib/format";
 import type { ActivityEvent } from "@/types";
+import { t, tx } from "@/lib/i18n";
 
 const MODULES = ["Inventory", "Inbound", "Outbound", "Picking", "Transfers", "Adjustments", "Cycle counts", "Returns", "Products", "Locations", "Users", "System"];
 
@@ -37,7 +38,7 @@ export function ActivityView() {
         <div className="flex items-center gap-2.5">
           <ActivityIcon event={row.original} />
           <div className="min-w-0 max-w-[360px]">
-            <div className="truncate font-medium">{row.original.action}</div>
+            <div className="truncate font-medium">{tx(row.original.action)}</div>
             <div className="truncate text-2xs text-muted-foreground">{row.original.details}</div>
           </div>
         </div>
@@ -52,7 +53,7 @@ export function ActivityView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Activity Logs" description={`Immutable audit trail of every transaction · ${warehouse.name}`} actions={<DateRangePicker value={range} onChange={setRange} />} />
+      <PageHeader title={t("Activity Logs")} description={t("Immutable audit trail of every transaction · {name}", { name: warehouse.name })} actions={<DateRangePicker value={range} onChange={setRange} />} />
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border shadow-card md:grid-cols-4">
         {[
           ["Events", counts.total],
@@ -70,7 +71,7 @@ export function ActivityView() {
         key={warehouse.id}
         columns={columns}
         data={data}
-        searchPlaceholder="Search events, references, users…"
+        searchPlaceholder={t("Search events, references, users…")}
         searchText={(r) => `${r.action} ${r.details} ${r.entity} ${r.actor} ${r.module}`}
         facets={[
           { columnId: "module", title: "Module", options: MODULES.map((m) => ({ label: m, value: m })) },

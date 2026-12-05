@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
 import { ORDER_STATUS, INBOUND_STATUS } from "@/lib/status";
 import { Badge } from "@/components/ui/badge";
+import { t, tx } from "@/lib/i18n";
 
 type Result = { id: string; group: string; title: string; subtitle?: string; href: string; icon: React.ElementType; meta?: React.ReactNode };
 
@@ -55,7 +56,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         subtitle: o.customerName,
         href: `/orders?id=${o.id}`,
         icon: ClipboardList,
-        meta: <Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge>,
+        meta: <Badge tone={ORDER_STATUS[o.status].tone}>{tx(ORDER_STATUS[o.status].label)}</Badge>,
       }));
     const asn: Result[] = inbound
       .filter((s) => s.id.toLowerCase().includes(term) || s.poNumber.toLowerCase().includes(term) || s.supplierName.toLowerCase().includes(term))
@@ -67,7 +68,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         subtitle: s.supplierName,
         href: `/inbound?id=${s.id}`,
         icon: PackageOpen,
-        meta: <Badge tone={INBOUND_STATUS[s.status].tone}>{INBOUND_STATUS[s.status].label}</Badge>,
+        meta: <Badge tone={INBOUND_STATUS[s.status].tone}>{tx(INBOUND_STATUS[s.status].label)}</Badge>,
       }));
     const loc: Result[] = locations
       .filter((l) => l.code.toLowerCase().includes(term))
@@ -112,21 +113,21 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           onKeyDown={onKeyDown}
           className="fixed left-1/2 top-[12vh] z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-lg border bg-surface shadow-pop data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]"
         >
-          <DialogPrimitive.Title className="sr-only">Search</DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">Search pages, SKUs, orders, shipments and locations</DialogPrimitive.Description>
+          <DialogPrimitive.Title className="sr-only">{t("Search")}</DialogPrimitive.Title>
+          <DialogPrimitive.Description className="sr-only">{t("Search pages, SKUs, orders, shipments and locations")}</DialogPrimitive.Description>
           <div className="flex items-center gap-2 border-b px-3">
             <Search className="size-4 text-muted-foreground" />
             <input
               autoFocus
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search SKUs, orders, ASNs, locations or pages…"
+              placeholder={t("Search SKUs, orders, ASNs, locations or pages…")}
               className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
             <Kbd>ESC</Kbd>
           </div>
           <div ref={listRef} className="scrollbar-thin max-h-[400px] overflow-y-auto p-1.5">
-            {results.length === 0 && <div className="px-3 py-10 text-center text-sm text-muted-foreground">No results for “{q}”.</div>}
+            {results.length === 0 && <div className="px-3 py-10 text-center text-sm text-muted-foreground">{t("No results for “")}{q}”.</div>}
             {Object.entries(groups).map(([group, items]) => (
               <div key={group} className="mb-1">
                 <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{group}</div>
@@ -144,8 +145,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                         <Icon className="size-3.5" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium">{r.title}</span>
-                        {r.subtitle && <span className="block truncate text-xs text-muted-foreground">{r.subtitle}</span>}
+                        <span className="block truncate text-[13px] font-medium">{tx(r.title)}</span>
+                        {r.subtitle && <span className="block truncate text-xs text-muted-foreground">{tx(r.subtitle)}</span>}
                       </span>
                       {r.meta}
                       {i === active && <ArrowRight className="size-3.5 text-muted-foreground" />}
@@ -156,9 +157,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             ))}
           </div>
           <div className="flex items-center gap-4 border-t bg-subtle px-3 py-2 text-2xs text-muted-foreground">
-            <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> navigate</span>
-            <span className="flex items-center gap-1"><Kbd><CornerDownLeft className="size-3" /></Kbd> open</span>
-            <span className="ml-auto">Scanner input supported — scan a barcode to look it up</span>
+            <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> {t("navigate")}</span>
+            <span className="flex items-center gap-1"><Kbd><CornerDownLeft className="size-3" /></Kbd> {t("open")}</span>
+            <span className="ml-auto">{t("Scanner input supported — scan a barcode to look it up")}</span>
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

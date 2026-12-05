@@ -11,6 +11,7 @@ import { useWms } from "@/store/wms-store";
 import { PRIORITY } from "@/lib/status";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { t, tx } from "@/lib/i18n";
 
 const CARTONS = [
   { code: "S", label: "Small 30×20×15", maxKg: 5 },
@@ -38,7 +39,7 @@ export function PackStation() {
     <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
       <div className="overflow-hidden rounded-lg border bg-surface shadow-card">
         <div className="border-b px-4 py-3 text-[13px] font-semibold">
-          Pack queue <span className="ml-1 font-normal text-muted-foreground">{queue.length}</span>
+          {t("Pack queue")} <span className="ml-1 font-normal text-muted-foreground">{queue.length}</span>
         </div>
         <div className="scrollbar-thin max-h-[640px] overflow-y-auto">
           {queue.map((o) => (
@@ -48,12 +49,12 @@ export function PackStation() {
                 <div className="truncate text-2xs text-muted-foreground">{o.customerName}</div>
               </div>
               <div className="text-right">
-                <Badge tone={PRIORITY[o.priority].tone}>{PRIORITY[o.priority].label}</Badge>
-                <div className="mt-0.5 text-2xs text-muted-foreground">{o.lines.length} lines</div>
+                <Badge tone={PRIORITY[o.priority].tone}>{tx(PRIORITY[o.priority].label)}</Badge>
+                <div className="mt-0.5 text-2xs text-muted-foreground">{o.lines.length} {t("lines")}</div>
               </div>
             </button>
           ))}
-          {queue.length === 0 && <EmptyState icon={Box} title="Pack queue is empty" description="Completed pick tasks will appear here." />}
+          {queue.length === 0 && <EmptyState icon={Box} title={t("Pack queue is empty")} description={t("Completed pick tasks will appear here.")} />}
         </div>
       </div>
 
@@ -63,27 +64,27 @@ export function PackStation() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-base font-semibold">{order.id}</span>
-                <Badge tone={PRIORITY[order.priority].tone}>{PRIORITY[order.priority].label}</Badge>
+                <Badge tone={PRIORITY[order.priority].tone}>{tx(PRIORITY[order.priority].label)}</Badge>
               </div>
               <div className="text-xs text-muted-foreground">
-                {order.customerName} · {order.carrier} {order.service} · ship {formatRelative(order.requestedShipAt)}
+                {order.customerName} · {order.carrier} {order.service} {t("· ship")} {formatRelative(order.requestedShipAt)}
               </div>
             </div>
             <div className="flex items-center gap-4 text-xs">
               <span className="flex items-center gap-1.5">
-                <Scale className="size-3.5 text-muted-foreground" /> <span className="font-medium tabular">{order.weightKg} kg</span>
+                <Scale className="size-3.5 text-muted-foreground" /> <span className="font-medium tabular">{order.weightKg} {t("kg")}</span>
               </span>
               <span className="flex items-center gap-1.5">
-                <Box className="size-3.5 text-muted-foreground" /> <span className="font-medium tabular">{order.cartons} ctn</span>
+                <Box className="size-3.5 text-muted-foreground" /> <span className="font-medium tabular">{order.cartons} {t("ctn")}</span>
               </span>
             </div>
           </div>
           <div className="grid gap-6 p-5 xl:grid-cols-[1fr_260px]">
             <div>
               <div className="mb-2 flex items-center justify-between text-xs font-semibold text-muted-foreground">
-                Verify items
+                {t("Verify items")}
                 <button className="normal-case tracking-normal text-primary hover:underline" onClick={() => setChecked(all ? new Set() : new Set(order.lines.map((_, i) => i)))}>
-                  {all ? "Clear all" : "Check all"}
+                  {all ? t("Clear all") : t("Check all")}
                 </button>
               </div>
               <div className="divide-y rounded-md border">
@@ -111,12 +112,12 @@ export function PackStation() {
             </div>
             <div className="space-y-4">
               <div>
-                <div className="mb-2 text-xs font-semibold text-foreground">Carton</div>
+                <div className="mb-2 text-xs font-semibold text-foreground">{t("Carton")}</div>
                 <div className="grid grid-cols-2 gap-2">
                   {CARTONS.map((c) => (
                     <button key={c.code} onClick={() => setCarton(c.code)} className={cn("rounded-md border px-2.5 py-2 text-left transition-colors", carton === c.code ? "border-primary bg-primary-soft" : "hover:bg-accent")}>
                       <div className={cn("text-[13px] font-semibold", carton === c.code && "text-primary")}>{c.code}</div>
-                      <div className="text-2xs text-muted-foreground">{c.label}</div>
+                      <div className="text-2xs text-muted-foreground">{tx(c.label)}</div>
                     </button>
                   ))}
                 </div>
@@ -128,16 +129,16 @@ export function PackStation() {
                 onClick={() => {
                   actions.setOrderStatus(order.id, "ready_to_ship");
                   actions.log({ module: "Outbound", action: "Shipping label printed", entity: order.id, details: `${order.carrier} ${order.service} · carton ${carton}`, severity: "info" });
-                  toast.success(`${order.id} packed`, { description: `Label printed · moved to Ready to ship` });
+                  toast.success(t("{id} packed", { id: order.id }), { description: t("Label printed · moved to Ready to ship") });
                   setSelectedId(null);
                 }}
               >
-                <Printer /> Print label & close
+                <Printer /> {t("Print label & close")}
               </Button>
-              {!all && <p className="text-center text-2xs text-muted-foreground">Verify all {order.lines.length} lines to continue</p>}
+              {!all && <p className="text-center text-2xs text-muted-foreground">{t("Verify all")} {order.lines.length} {t("lines to continue")}</p>}
               {all && (
                 <p className="flex items-center justify-center gap-1 text-2xs text-success-text">
-                  <Check className="size-3" /> All items verified
+                  <Check className="size-3" /> {t("All items verified")}
                 </p>
               )}
             </div>
@@ -145,7 +146,7 @@ export function PackStation() {
         </div>
       ) : (
         <div className="rounded-lg border bg-surface shadow-card">
-          <EmptyState icon={Box} title="Nothing to pack" description="When pickers complete tasks, orders arrive here for verification and labelling." />
+          <EmptyState icon={Box} title={t("Nothing to pack")} description={t("When pickers complete tasks, orders arrive here for verification and labelling.")} />
         </div>
       )}
     </div>

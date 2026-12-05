@@ -15,6 +15,7 @@ import { code128Bars } from "@/lib/barcode";
 import { ORIGIN_STATE, bolHtml, cartonize, labelZpl, manifestHtml, packItemsFor, packingSlipHtml, rateShop } from "@/lib/domain/shipping";
 import type { Order, Shipment } from "@/types";
 import { useAiPageContext } from "@/components/ai/ai-context";
+import { t as tr } from "@/lib/i18n";
 
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -28,7 +29,7 @@ function download(name: string, text: string, type: string) {
 function Barcode({ text }: { text: string }) {
   const { bars, width } = code128Bars(text);
   return (
-    <svg role="img" aria-label={`Barcode ${text}`} viewBox={`-10 0 ${width + 20} 40`} className="h-12 w-full max-w-xs bg-white">
+    <svg role="img" aria-label={tr("Barcode {text}", { text: text })} viewBox={`-10 0 ${width + 20} 40`} className="h-12 w-full max-w-xs bg-white">
       {bars.map(([x, w]) => <rect key={x} x={x} y={0} width={w} height={40} fill="#000" />)}
     </svg>
   );
@@ -55,7 +56,7 @@ export function ShippingView() {
   const buy = (o: Order, rate: { carrier: string; service: string; cost: number; days: number }) => {
     if (!plan) return;
     const sh = actions.createShipment(o.id, rate, plan.pack.cartons.map((c) => ({ cartonCode: c.type.code, weightKg: c.weightKg, items: c.items })));
-    if (sh) { toast.success(`Labels created for ${o.id}`, { description: `${sh.cartons.length} carton(s) · ${sh.carrier} ${sh.service}` }); setSelected(null); }
+    if (sh) { toast.success(tr("Labels created for {id}", { id: o.id }), { description: tr("{length} carton(s) · {carrier} {service}", { length: sh.cartons.length, carrier: sh.carrier, service: sh.service }) }); setSelected(null); }
   };
 
   const zpl = (sh: Shipment) => {
@@ -74,53 +75,53 @@ export function ShippingView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Shipping" description={`Cartonization, rate shopping, labels and carrier documents · ${warehouse.name}`} />
-      <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">Rates come from a built-in sample rate table, not live carrier quotes. Labels are ZPL files ready for a Zebra-class printer; no carrier account is contacted.</p>
+      <PageHeader title={tr("Shipping")} description={tr("Cartonization, rate shopping, labels and carrier documents · {name}", { name: warehouse.name })} />
+      <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{tr("Rates come from a built-in sample rate table, not live carrier quotes. Labels are ZPL files ready for a Zebra-class printer; no carrier account is contacted.")}</p>
       <Kpis items={[["Ready to label", candidates.length], ["Labelled shipments", live.length], ["Cartons", live.reduce((t, s) => t + s.cartons.length, 0)], ["Freight spend", `$${live.reduce((t, s) => t + s.cost, 0).toFixed(2)}`]]} />
       <Tabs defaultValue="label">
         <TabsList>
-          <TabsTrigger value="label">Create labels</TabsTrigger>
-          <TabsTrigger value="shipments">Shipments</TabsTrigger>
-          <TabsTrigger value="manifests">Manifests</TabsTrigger>
+          <TabsTrigger value="label">{tr("Create labels")}</TabsTrigger>
+          <TabsTrigger value="shipments">{tr("Shipments")}</TabsTrigger>
+          <TabsTrigger value="manifests">{tr("Manifests")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="label" className="space-y-3">
-          {candidates.length === 0 ? <EmptyState title="Nothing to ship" description="Orders appear here once they reach packing." /> : (
-            <MiniTable caption="Orders ready for labelling" head={["Order", "Customer", "Destination", "Lines", { label: "Action", right: true }]}>
+          {candidates.length === 0 ? <EmptyState title={tr("Nothing to ship")} description={tr("Orders appear here once they reach packing.")} /> : (
+            <MiniTable caption={tr("Orders ready for labelling")} head={["Order", "Customer", "Destination", "Lines", { label: "Action", right: true }]}>
               {candidates.slice(0, 25).map((o) => (
                 <tr key={o.id}>
                   <td className="px-3 py-2 font-mono">{o.id}</td>
                   <td className="px-3 py-2">{o.customerName}</td>
                   <td className="px-3 py-2">{o.shippingAddress.city}, {o.shippingAddress.state}</td>
                   <td className="px-3 py-2">{o.lines.length}</td>
-                  <td className="px-3 py-2 text-right"><Button size="sm" variant={selected === o.id ? "default" : "outline"} onClick={() => setSelected(o.id)} aria-label={`Rate & label ${o.id}`}>Rate &amp; label</Button></td>
+                  <td className="px-3 py-2 text-right"><Button size="sm" variant={selected === o.id ? "default" : "outline"} onClick={() => setSelected(o.id)} aria-label={tr("Rate & label {id}", { id: o.id })}>{tr("Rate & label")}</Button></td>
                 </tr>
               ))}
             </MiniTable>
           )}
           {order && plan && (
-            <section aria-label={`Shipping plan for ${order.id}`} className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
-              <h2 className="text-sm font-semibold">Plan for {order.id}</h2>
-              <MiniTable caption="Cartonization" head={["Carton", "Contents", { label: "Weight kg", right: true }, { label: "Fill", right: true }]}>
+            <section aria-label={tr("Shipping plan for {id}", { id: order.id })} className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
+              <h2 className="text-sm font-semibold">{tr("Plan for")} {order.id}</h2>
+              <MiniTable caption={tr("Cartonization")} head={["Carton", "Contents", { label: "Weight kg", right: true }, { label: "Fill", right: true }]}>
                 {plan.pack.cartons.map((c, i) => (
                   <tr key={i}>
-                    <td className="px-3 py-2">#{i + 1} · {c.type.name}{c.hazmat && <Badge tone="danger" className="ml-2">Hazmat</Badge>}</td>
+                    <td className="px-3 py-2">#{i + 1} · {c.type.name}{c.hazmat && <Badge tone="danger" className="ml-2">{tr("Hazmat")}</Badge>}</td>
                     <td className="px-3 py-2">{c.items.map((x) => `${x.sku} × ${x.quantity}`).join(", ")}</td>
                     <td className="px-3 py-2 text-right tabular">{c.weightKg.toFixed(2)}</td>
                     <td className="px-3 py-2 text-right tabular">{c.fillPct}%</td>
                   </tr>
                 ))}
               </MiniTable>
-              {plan.pack.unpackable.length > 0 && <p role="alert" className="text-sm text-destructive">Too large for parcel, needs freight: {plan.pack.unpackable.map((u) => u.sku).join(", ")}</p>}
-              {plan.rates.length === 0 ? <p className="text-sm text-muted-foreground">No service can carry this shipment.</p> : (
-                <MiniTable caption="Carrier rates" head={["Service", "Transit", "Notes", { label: "Cost", right: true }, { label: "", right: true }]}>
+              {plan.pack.unpackable.length > 0 && <p role="alert" className="text-sm text-destructive">{tr("Too large for parcel, needs freight:")} {plan.pack.unpackable.map((u) => u.sku).join(", ")}</p>}
+              {plan.rates.length === 0 ? <p className="text-sm text-muted-foreground">{tr("No service can carry this shipment.")}</p> : (
+                <MiniTable caption={tr("Carrier rates")} head={["Service", "Transit", "Notes", { label: "Cost", right: true }, { label: "", right: true }]}>
                   {plan.rates.map((r) => (
                     <tr key={`${r.carrier}${r.service}`}>
-                      <td className="px-3 py-2">{r.carrier} {r.service}{r.cheapest && <Badge tone="success" className="ml-2">Cheapest</Badge>}{r.fastest && <Badge tone="primary" className="ml-2">Fastest</Badge>}</td>
-                      <td className="px-3 py-2">{r.days} day{r.days > 1 ? "s" : ""}</td>
+                      <td className="px-3 py-2">{r.carrier} {r.service}{r.cheapest && <Badge tone="success" className="ml-2">{tr("Cheapest")}</Badge>}{r.fastest && <Badge tone="primary" className="ml-2">{tr("Fastest")}</Badge>}</td>
+                      <td className="px-3 py-2">{r.days} {tr("day")}{r.days > 1 ? "s" : ""}</td>
                       <td className="px-3 py-2 text-muted-foreground">{r.breakdown}</td>
                       <td className="px-3 py-2 text-right tabular">${r.cost.toFixed(2)}</td>
-                      <td className="px-3 py-2 text-right"><Button size="sm" disabled={!allowed || plan.pack.unpackable.length > 0} title={allowed ? undefined : "Needs the Operator role"} onClick={() => buy(order, r)} aria-label={`Buy ${r.carrier} ${r.service} label`}>Buy label</Button></td>
+                      <td className="px-3 py-2 text-right"><Button size="sm" disabled={!allowed || plan.pack.unpackable.length > 0} title={allowed ? undefined : tr("Needs the Operator role")} onClick={() => buy(order, r)} aria-label={tr("Buy {carrier} {service} label", { carrier: r.carrier, service: r.service })}>{tr("Buy label")}</Button></td>
                     </tr>
                   ))}
                 </MiniTable>
@@ -130,25 +131,25 @@ export function ShippingView() {
         </TabsContent>
 
         <TabsContent value="shipments" className="space-y-3">
-          {shipments.length === 0 ? <EmptyState title="No shipments yet" description="Buy a label to create one." /> : shipments.map((sh) => (
-            <section key={sh.id} aria-label={`Shipment ${sh.id}`} className="space-y-2 rounded-lg border bg-surface p-4 shadow-card">
+          {shipments.length === 0 ? <EmptyState title={tr("No shipments yet")} description={tr("Buy a label to create one.")} /> : shipments.map((sh) => (
+            <section key={sh.id} aria-label={tr("Shipment {id}", { id: sh.id })} className="space-y-2 rounded-lg border bg-surface p-4 shadow-card">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold">{sh.id} · {sh.orderId} <Badge tone={sh.status === "voided" ? "neutral" : "success"} className="ml-1">{sh.status}</Badge></h2>
                 <span className="text-xs text-muted-foreground">{sh.carrier} {sh.service} · ${sh.cost.toFixed(2)} · {formatDateTime(sh.createdAt)}</span>
               </div>
               {sh.cartons.map((c) => (
                 <div key={c.tracking} className="flex flex-wrap items-center gap-3 text-xs">
-                  <span>Carton {c.seq}/{sh.cartons.length} · {c.weightKg.toFixed(2)} kg</span>
+                  <span>{tr("Carton")} {c.seq}/{sh.cartons.length} · {c.weightKg.toFixed(2)} {tr("kg")}</span>
                   <span className="font-mono">{c.tracking}</span>
                   {sh.status === "labelled" && <Barcode text={c.tracking} />}
                 </div>
               ))}
               {sh.status === "labelled" && (
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => zpl(sh)} aria-label={`Download ZPL labels for ${sh.id}`}>ZPL labels</Button>
-                  <Button size="sm" variant="outline" onClick={() => slip(sh)} aria-label={`Download packing slip for ${sh.id}`}>Packing slip</Button>
-                  <Button size="sm" variant="outline" onClick={() => bol(sh)} aria-label={`Download BOL for ${sh.id}`}>BOL</Button>
-                  <Button size="sm" variant="outline" disabled={!allowed} onClick={() => (actions.voidShipment(sh.id) ? toast.success(`${sh.id} voided`) : toast.error("Cannot void a shipped order"))} aria-label={`Void ${sh.id}`}>Void</Button>
+                  <Button size="sm" variant="outline" onClick={() => zpl(sh)} aria-label={tr("Download ZPL labels for {id}", { id: sh.id })}>{tr("ZPL labels")}</Button>
+                  <Button size="sm" variant="outline" onClick={() => slip(sh)} aria-label={tr("Download packing slip for {id}", { id: sh.id })}>{tr("Packing slip")}</Button>
+                  <Button size="sm" variant="outline" onClick={() => bol(sh)} aria-label={tr("Download BOL for {id}", { id: sh.id })}>{tr("BOL")}</Button>
+                  <Button size="sm" variant="outline" disabled={!allowed} onClick={() => (actions.voidShipment(sh.id) ? toast.success(tr("{id} voided", { id: sh.id })) : toast.error(tr("Cannot void a shipped order")))} aria-label={tr("Void {id}", { id: sh.id })}>{tr("Void")}</Button>
                 </div>
               )}
             </section>
@@ -156,8 +157,8 @@ export function ShippingView() {
         </TabsContent>
 
         <TabsContent value="manifests" className="space-y-3">
-          {carriers.length === 0 ? <EmptyState title="No open manifests" description="Labelled shipments are grouped per carrier here." /> : (
-            <MiniTable caption="Carrier manifests" head={["Carrier", { label: "Shipments", right: true }, { label: "Cartons", right: true }, { label: "", right: true }]}>
+          {carriers.length === 0 ? <EmptyState title={tr("No open manifests")} description={tr("Labelled shipments are grouped per carrier here.")} /> : (
+            <MiniTable caption={tr("Carrier manifests")} head={["Carrier", { label: "Shipments", right: true }, { label: "Cartons", right: true }, { label: "", right: true }]}>
               {carriers.map((c) => {
                 const ss = live.filter((s) => s.carrier === c);
                 return (
@@ -165,7 +166,7 @@ export function ShippingView() {
                     <td className="px-3 py-2">{c}</td>
                     <td className="px-3 py-2 text-right tabular">{ss.length}</td>
                     <td className="px-3 py-2 text-right tabular">{ss.reduce((t, s) => t + s.cartons.length, 0)}</td>
-                    <td className="px-3 py-2 text-right"><Button size="sm" variant="outline" onClick={() => manifest(c)} aria-label={`Download ${c} manifest`}>Download manifest</Button></td>
+                    <td className="px-3 py-2 text-right"><Button size="sm" variant="outline" onClick={() => manifest(c)} aria-label={tr("Download {c} manifest", { c: c })}>{tr("Download manifest")}</Button></td>
                   </tr>
                 );
               })}

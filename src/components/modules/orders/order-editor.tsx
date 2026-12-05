@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SectionTitle } from "@/components/shared/description-list";
 import type { Order } from "@/types";
+import { t } from "@/lib/i18n";
 
 /** Change line quantities before picking starts. Saving releases reserved stock and returns the order to "new". */
 export function OrderEditor({ order }: { order: Order }) {
@@ -23,12 +24,12 @@ export function OrderEditor({ order }: { order: Order }) {
     e.preventDefault();
     const err = actions.modifyOrderLines(order.id, qty.map((q) => (q.trim() === "" ? NaN : Number(q)))) as string | null | undefined;
     setError(err ?? "");
-    if (err === null) toast.warning(`${order.id} updated`, { description: "Stock was released. Allocate again to continue." });
+    if (err === null) toast.warning(t("{id} updated", { id: order.id }), { description: t("Stock was released. Allocate again to continue.") });
   };
 
   return (
-    <form onSubmit={save} aria-label="Change quantities" className="space-y-2">
-      <SectionTitle>Change quantities</SectionTitle>
+    <form onSubmit={save} aria-label={t("Change quantities")} className="space-y-2">
+      <SectionTitle>{t("Change quantities")}</SectionTitle>
       <ul className="space-y-1.5">
         {order.lines.map((l, i) => (
           <li key={`${l.sku}-${i}`} className="flex items-center justify-between gap-3 text-[13px]">
@@ -37,9 +38,9 @@ export function OrderEditor({ order }: { order: Order }) {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-muted-foreground">Set a line to 0 to remove it. Reserved stock is released and the order returns to New.</p>
+      <p className="text-xs text-muted-foreground">{t("Set a line to 0 to remove it. Reserved stock is released and the order returns to New.")}</p>
       <div className="flex items-center gap-3">
-        <Button type="submit" size="sm" variant="outline" disabled={!dirty || !can("order.release")}>Save quantities</Button>
+        <Button type="submit" size="sm" variant="outline" disabled={!dirty || !can("order.release")}>{t("Save quantities")}</Button>
         {error && <p role="alert" className="text-xs text-danger-text">{error}</p>}
       </div>
     </form>

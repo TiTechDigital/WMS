@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import * as React from "react";
+import { t as tr, tx } from "@/lib/i18n";
 
 function useNavBadges() {
   const { orders, inbound, pickTasks, adjustments, inventory } = useWms();
@@ -62,7 +63,7 @@ export function WarehouseSwitcher({ collapsed }: { collapsed?: boolean }) {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side={collapsed ? "right" : "bottom"} className="w-64">
-        <DropdownMenuLabel>Switch site</DropdownMenuLabel>
+        <DropdownMenuLabel>{tr("Switch site")}</DropdownMenuLabel>
         {WAREHOUSES.map((w) => {
           const skus = new Set(all.inventory.filter((r) => r.warehouseId === w.id).map((r) => r.productId)).size;
           return (
@@ -71,7 +72,7 @@ export function WarehouseSwitcher({ collapsed }: { collapsed?: boolean }) {
               onSelect={() => {
                 if (w.id !== warehouse.id) {
                   setWarehouseId(w.id);
-                  toast.success(`Switched to ${w.name}`, { description: `${w.city} · ${skus} active SKUs` });
+                  toast.success(tr("Switched to {name}", { name: w.name }), { description: tr("{city} · {skus} active SKUs", { city: w.city, skus: skus }) });
                 }
               }}
             >
@@ -79,7 +80,7 @@ export function WarehouseSwitcher({ collapsed }: { collapsed?: boolean }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{w.name}</div>
                 <div className="font-mono text-2xs text-muted-foreground">
-                  {w.id} · {skus} SKUs
+                  {w.id} · {skus} {tr("SKUs")}
                 </div>
               </div>
               {w.id === warehouse.id && <Check className="!text-primary" />}
@@ -90,7 +91,7 @@ export function WarehouseSwitcher({ collapsed }: { collapsed?: boolean }) {
         <DropdownMenuItem asChild>
           <Link href="/settings?tab=sites">
             <WarehouseIcon />
-            Manage sites
+            {tr("Manage sites")}
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -114,7 +115,7 @@ function NavLink({ item, collapsed, badge, onNavigate }: { item: NavItem; collap
     >
       {active && <span className="absolute -left-3 top-1.5 h-5 w-[3px] rounded-r bg-primary" />}
       <Icon className={cn("size-4 shrink-0", active ? "text-primary-foreground" : "text-sidebar-muted group-hover:text-sidebar-foreground")} strokeWidth={1.8} />
-      {!collapsed && <span className="flex-1 truncate">{item.title}</span>}
+      {!collapsed && <span className="flex-1 truncate">{tx(item.title)}</span>}
       {!collapsed && badge ? (
         <span className={cn("rounded px-1.5 font-mono text-2xs tabular", active ? "bg-primary text-white" : "bg-white/[0.07] text-sidebar-muted")}>{badge}</span>
       ) : null}
@@ -122,7 +123,7 @@ function NavLink({ item, collapsed, badge, onNavigate }: { item: NavItem; collap
     </Link>
   );
   return collapsed ? (
-    <Hint label={<span>{item.title}{badge ? ` · ${badge}` : ""}</span>} side="right">
+    <Hint label={<span>{tx(item.title)}{badge ? ` · ${badge}` : ""}</span>} side="right">
       {link}
     </Hint>
   ) : (
@@ -139,7 +140,7 @@ export function SidebarNav({ collapsed = false, onNavigate }: { collapsed?: bool
       {sections.map((section) => (
         <div key={section.title}>
           {!collapsed ? (
-            <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-sidebar-muted">{section.title}</div>
+            <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-sidebar-muted">{tx(section.title)}</div>
           ) : (
             <div className="mx-auto mb-2 h-px w-5 bg-sidebar-border" />
           )}
@@ -166,8 +167,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         <LogoMark />
         {!collapsed && (
           <div className="leading-tight">
-            <div className="text-sm font-semibold tracking-tight text-white">{PRODUCT_NAME}<span className="ml-1 font-normal text-sidebar-muted">WMS</span></div>
-            <div className="text-2xs text-sidebar-muted">Northstar Logistics</div>
+            <div className="text-sm font-semibold tracking-tight text-white">{PRODUCT_NAME}<span className="ml-1 font-normal text-sidebar-muted">{tr("WMS")}</span></div>
+            <div className="text-2xs text-sidebar-muted">{tr("Northstar Logistics")}</div>
           </div>
         )}
       </div>
@@ -184,10 +185,10 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             "flex h-8 items-center gap-2 rounded-md text-xs text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-white",
             collapsed ? "w-8 justify-center" : "w-full px-2.5"
           )}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-label={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")}
         >
           {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
-          {!collapsed && <span>Collapse</span>}
+          {!collapsed && <span>{tr("Collapse")}</span>}
           {!collapsed && <span className="ml-auto font-mono text-[10px] opacity-70">[</span>}
         </button>
       </div>

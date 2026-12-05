@@ -22,6 +22,7 @@ import { REFERENCE_NOW } from "@/lib/constants";
 import { buildCountLines, countSummary, staleLocations, zoneOf } from "@/lib/domain/cycle-count";
 import { CountSheet } from "./count-sheet";
 import type { CycleCount } from "@/types";
+import { t, tx } from "@/lib/i18n";
 
 export function CycleCountsView() {
   const { cycleCounts, warehouse, actions } = useWms();
@@ -47,13 +48,13 @@ export function CycleCountsView() {
       accessorFn: (r) => (r.lines ? r.counted / r.lines : 0),
       cell: ({ row }) => (
         <div className="flex w-32 items-center gap-2">
-          <Progress value={row.original.lines ? (row.original.counted / row.original.lines) * 100 : 0} aria-label={`${row.original.id} progress`} />
+          <Progress value={row.original.lines ? (row.original.counted / row.original.lines) * 100 : 0} aria-label={t("{id} progress", { id: row.original.id })} />
           <span className="text-2xs tabular text-muted-foreground">{row.original.counted}/{row.original.lines}</span>
         </div>
       ),
     },
     { accessorKey: "variances", header: "Variances", meta: { align: "right", label: "Variances" }, cell: ({ row }) => (row.original.counted === 0 ? <span className="text-muted-foreground">—</span> : row.original.variances) },
-    { accessorKey: "assignedTo", header: "Counter", meta: { label: "Counter" }, cell: ({ getValue }) => (getValue() as string) ?? <span className="text-muted-foreground">Unassigned</span> },
+    { accessorKey: "assignedTo", header: "Counter", meta: { label: "Counter" }, cell: ({ getValue }) => (getValue() as string) ?? <span className="text-muted-foreground">{t("Unassigned")}</span> },
     { accessorKey: "scheduledFor", header: "Scheduled", meta: { label: "Scheduled" }, cell: ({ getValue }) => <span className="text-muted-foreground">{formatDateTime(getValue() as string)}</span> },
     { accessorKey: "status", header: "Status", meta: { label: "Status" }, filterFn: inArrayFilter, cell: ({ row }) => <StatusBadge map={COUNT_STATUS} value={row.original.status} /> },
     {
@@ -75,7 +76,7 @@ export function CycleCountsView() {
               setOpenId(c.id);
             }}
           >
-            {label}
+            {tx(label)}
           </Button>
         );
       },
@@ -85,11 +86,11 @@ export function CycleCountsView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Cycle Counts"
-        description={`Blind counts by zone, variance review and automatic adjustments · ${warehouse.name}`}
+        title={t("Cycle Counts")}
+        description={t("Blind counts by zone, variance review and automatic adjustments · {name}", { name: warehouse.name })}
         actions={
-          <Button onClick={() => setNewOpen(true)} disabled={!can("count.manage")} title={can("count.manage") ? undefined : "Needs the Supervisor role or higher"}>
-            <Plus /> New count
+          <Button onClick={() => setNewOpen(true)} disabled={!can("count.manage")} title={can("count.manage") ? undefined : t("Needs the Supervisor role or higher")}>
+            <Plus /> {t("New count")}
           </Button>
         }
       />
@@ -108,18 +109,18 @@ export function CycleCountsView() {
       </div>
       <DataTable
         key={warehouse.id}
-        caption="Cycle counts"
+        caption={t("Cycle counts")}
         columns={columns}
         data={rows}
-        searchPlaceholder="Search count, zone, counter…"
+        searchPlaceholder={t("Search count, zone, counter…")}
         searchText={(r) => `${r.id} ${r.name} ${r.scope} ${r.assignedTo ?? ""}`}
         facets={[{ columnId: "status", title: "Status", options: Object.entries(COUNT_STATUS).map(([value, m]) => ({ label: m.label, value })) }]}
         getRowId={(r) => r.id}
         onRowClick={(r) => setOpenId(r.id)}
         exportName={`cycle-counts-${warehouse.id}`}
         exportRow={(r) => ({ count: r.id, name: r.name, zone: r.scope, lines: r.lines, counted: r.counted, variances: r.variances, net_units: r.netUnits, net_value: r.netValue, status: r.status })}
-        emptyTitle="No cycle counts yet"
-        emptyDescription="Schedule a count for a zone to start verifying stock accuracy."
+        emptyTitle={t("No cycle counts yet")}
+        emptyDescription={t("Schedule a count for a zone to start verifying stock accuracy.")}
       />
       <CountSheet id={openId} onOpenChange={(v) => !v && setOpenId(null)} />
       <NewCountDialog open={newOpen} onOpenChange={setNewOpen} />
@@ -146,10 +147,10 @@ function NewCountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const n = Number(limit);
-    if (!zone) return setError("Choose a zone.");
-    if (!Number.isInteger(n) || n < 1 || n > 200) return setError("Lines must be a whole number between 1 and 200.");
+    if (!zone) return setError(t("Choose a zone."));
+    if (!Number.isInteger(n) || n < 1 || n > 200) return setError(t("Lines must be a whole number between 1 and 200."));
     const lines = buildCountLines(inventory, products, { zone, limit: n });
-    if (!lines.length) return setError(`Zone ${zone} has no stocked locations to count.`);
+    if (!lines.length) return setError(t("Zone {zone} has no stocked locations to count.", { zone: zone }));
     const c: CycleCount = {
       id: `CC-${Math.floor(5000 + Math.random() * 4999)}`,
       warehouseId: warehouse.id,
@@ -162,7 +163,7 @@ function NewCountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
       lines,
     };
     actions.createCycleCount(c);
-    toast.success(`${c.id} scheduled`, { description: `${lines.length} lines in zone ${zone}` });
+    toast.success(t("{id} scheduled", { id: c.id }), { description: t("{length} lines in zone {zone}", { length: lines.length, zone: zone }) });
     onOpenChange(false);
   };
 
@@ -171,33 +172,33 @@ function NewCountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
       <DialogContent size="sm">
         <form onSubmit={submit} noValidate>
           <DialogHeader>
-            <DialogTitle>New cycle count</DialogTitle>
-            <DialogDescription>Quantities are snapshotted now and hidden from the counter.</DialogDescription>
+            <DialogTitle>{t("New cycle count")}</DialogTitle>
+            <DialogDescription>{t("Quantities are snapshotted now and hidden from the counter.")}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-3.5">
-            <Field label="Zone" hint={zone && staleByZone[zone] ? `${staleByZone[zone]} locations here have not been counted in 90+ days.` : undefined} required>
+            <Field label={t("Zone")} hint={zone && staleByZone[zone] ? t("{v0} locations here have not been counted in 90+ days.", { v0: staleByZone[zone] }) : undefined} required>
               <Select value={zone} onValueChange={setZone}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select zone" />
+                  <SelectValue placeholder={t("Select zone")} />
                 </SelectTrigger>
                 <SelectContent>
                   {zones.map((z) => (
                     <SelectItem key={z} value={z}>
-                      Zone {z}
+                      {t("Zone")} {z}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Max lines" hint="Keep a count to one shift's work." error={error ?? undefined} required>
+            <Field label={t("Max lines")} hint={t("Keep a count to one shift's work.")} error={error ?? undefined} required>
               <Input inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value)} />
             </Field>
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
-            <Button type="submit">Schedule count</Button>
+            <Button type="submit">{t("Schedule count")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

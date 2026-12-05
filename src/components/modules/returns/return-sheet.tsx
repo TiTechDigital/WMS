@@ -15,6 +15,7 @@ import { RETURN_STATUS } from "@/lib/status";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { isReceiptComplete, refundValue } from "@/lib/domain/returns";
 import type { ReturnDisposition } from "@/types";
+import { t, tx } from "@/lib/i18n";
 
 const DISPOSITIONS: { value: ReturnDisposition; label: string; hint: string }[] = [
   { value: "restock", label: "Restock", hint: "Back to sellable stock" },
@@ -48,7 +49,7 @@ export function ReturnSheet({ id, onOpenChange }: { id: string | null; onOpenCha
                 <StatusBadge map={RETURN_STATUS} value={r.status} />
               </div>
               <SheetDescription>
-                {r.customerName} · against {r.orderId}
+                {r.customerName} {t("· against")} {r.orderId}
               </SheetDescription>
             </SheetHeader>
             <SheetBody className="space-y-5">
@@ -62,13 +63,13 @@ export function ReturnSheet({ id, onOpenChange }: { id: string | null; onOpenCha
               />
               <div className="overflow-x-auto rounded-md border">
                 <table className="w-full text-[13px]">
-                  <caption className="sr-only">Return lines</caption>
+                  <caption className="sr-only">{t("Return lines")}</caption>
                   <thead className="bg-subtle text-left text-2xs uppercase tracking-wider text-muted-foreground">
                     <tr>
-                      <th scope="col" className="px-3 py-2">Product</th>
-                      <th scope="col" className="px-3 py-2 text-right">Expected</th>
-                      <th scope="col" className="px-3 py-2 text-right">Received</th>
-                      <th scope="col" className="px-3 py-2">Disposition</th>
+                      <th scope="col" className="px-3 py-2">{t("Product")}</th>
+                      <th scope="col" className="px-3 py-2 text-right">{t("Expected")}</th>
+                      <th scope="col" className="px-3 py-2 text-right">{t("Received")}</th>
+                      <th scope="col" className="px-3 py-2">{t("Disposition")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -81,7 +82,7 @@ export function ReturnSheet({ id, onOpenChange }: { id: string | null; onOpenCha
                         <td className="px-3 py-2 text-right tabular">{l.quantity}</td>
                         <td className="px-3 py-2 text-right tabular">
                           {r.status === "authorized" && allowed ? (
-                            <Input aria-label={`Received quantity for ${l.sku}`} inputMode="numeric" className="ml-auto h-8 w-20 text-right tabular" value={draft[l.productId]?.qty ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [l.productId]: { ...d[l.productId], qty: e.target.value } }))} />
+                            <Input aria-label={t("Received quantity for {sku}", { sku: l.sku })} inputMode="numeric" className="ml-auto h-8 w-20 text-right tabular" value={draft[l.productId]?.qty ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [l.productId]: { ...d[l.productId], qty: e.target.value } }))} />
                           ) : r.status === "closed" ? (
                             l.receivedQty
                           ) : (
@@ -91,13 +92,13 @@ export function ReturnSheet({ id, onOpenChange }: { id: string | null; onOpenCha
                         <td className="px-3 py-2">
                           {r.status === "authorized" && allowed ? (
                             <Select value={draft[l.productId]?.disposition ?? ""} onValueChange={(v) => setDraft((d) => ({ ...d, [l.productId]: { ...d[l.productId], disposition: v as ReturnDisposition } }))}>
-                              <SelectTrigger aria-label={`Disposition for ${l.sku}`} className="h-8 w-36">
-                                <SelectValue placeholder="Choose…" />
+                              <SelectTrigger aria-label={t("Disposition for {sku}", { sku: l.sku })} className="h-8 w-36">
+                                <SelectValue placeholder={t("Choose…")} />
                               </SelectTrigger>
                               <SelectContent>
                                 {DISPOSITIONS.map((d) => (
                                   <SelectItem key={d.value} value={d.value}>
-                                    {d.label} · {d.hint}
+                                    {tx(d.label)} · {tx(d.hint)}
                                   </SelectItem>
                                 ))}
                               </SelectContent>
@@ -112,18 +113,18 @@ export function ReturnSheet({ id, onOpenChange }: { id: string | null; onOpenCha
                 </table>
               </div>
               <p className="text-[13px] text-muted-foreground">
-                {r.status === "closed" ? "Refund issued: " : "Refund on receipt: "}
+                {r.status === "closed" ? t("Refund issued: ") : t("Refund on receipt: ")}
                 <span className="font-medium text-foreground">{formatCurrency(refundValue(r.status === "closed" ? r.lines : draftLines))}</span>
               </p>
             </SheetBody>
             <SheetFooter>
               {r.status === "requested" && (
                 <>
-                  <Button variant="ghost" disabled={!allowed} onClick={() => confirm({ title: `Reject ${r.id}?`, description: "The customer is told the return was declined. No stock or refund changes.", confirmLabel: "Reject return", tone: "danger", onConfirm: () => { actions.reviewReturn(r.id, "rejected"); toast.warning(`${r.id} rejected`); } })}>
-                    Reject
+                  <Button variant="ghost" disabled={!allowed} onClick={() => confirm({ title: t("Reject {id}?", { id: r.id }), description: t("The customer is told the return was declined. No stock or refund changes."), confirmLabel: t("Reject return"), tone: "danger", onConfirm: () => { actions.reviewReturn(r.id, "rejected"); toast.warning(t("{id} rejected", { id: r.id })); } })}>
+                    {t("Reject")}
                   </Button>
-                  <Button disabled={!allowed} onClick={() => { actions.reviewReturn(r.id, "authorized"); toast.success(`${r.id} authorized`, { description: "The customer can ship the items back." }); }}>
-                    Authorize return
+                  <Button disabled={!allowed} onClick={() => { actions.reviewReturn(r.id, "authorized"); toast.success(t("{id} authorized", { id: r.id }), { description: t("The customer can ship the items back.") }); }}>
+                    {t("Authorize return")}
                   </Button>
                 </>
               )}
@@ -132,10 +133,10 @@ export function ReturnSheet({ id, onOpenChange }: { id: string | null; onOpenCha
                   disabled={!allowed || !ready}
                   onClick={() => {
                     const res = actions.receiveReturn(r.id, draftLines.map((l) => ({ productId: l.productId, receivedQty: l.receivedQty, disposition: l.disposition! })));
-                    if (res) toast.success(`${r.id} received`, { description: `${res.restocked} units restocked · refund ${formatCurrency(res.refund)}` });
+                    if (res) toast.success(t("{id} received", { id: r.id }), { description: t("{restocked} units restocked · refund {v1}", { restocked: res.restocked, v1: formatCurrency(res.refund) }) });
                   }}
                 >
-                  Receive and close
+                  {t("Receive and close")}
                 </Button>
               )}
             </SheetFooter>

@@ -25,6 +25,7 @@ import { downloadCsv } from "@/lib/csv";
 import { REFERENCE_NOW } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { Category } from "@/types";
+import { t as tr, tx } from "@/lib/i18n";
 
 function greeting() {
   const h = REFERENCE_NOW.getUTCHours() - 5; // site local (ET)
@@ -143,12 +144,12 @@ export function DashboardView() {
       createdAt: nowIso(),
       reason: "Pick face below min",
     });
-    toast.success(`Replenishment ${id} created`, { description: `${qty} × ${item.sku} from ${item.reserveLoc}`, action: { label: "View", onClick: () => (window.location.href = "/transfers") } });
+    toast.success(tr("Replenishment {id} created", { id: id }), { description: tr("{qty} × {sku} from {reserveLoc}", { qty: qty, sku: item.sku, reserveLoc: item.reserveLoc }), action: { label: "View", onClick: () => (window.location.href = "/transfers") } });
   };
 
   const exportSnapshot = () => {
     downloadCsv(`dashboard-${warehouse.id}-${range.from}_${range.to}.csv`, series.map((d) => ({ date: d.date, inbound_units: d.inbound, outbound_units: d.outbound, stock_on_hand: d.stockOnHand, orders_received: d.ordersReceived, orders_shipped: d.ordersShipped, on_time_pct: d.onTimeRate, utilization_pct: d.utilization })));
-    toast.success("Dashboard data exported", { description: `${series.length} days · ${warehouse.name}` });
+    toast.success(tr("Dashboard data exported"), { description: tr("{length} days · {name}", { length: series.length, name: warehouse.name }) });
   };
 
   const totalOnTime = series.length ? series.reduce((s, d) => s + d.onTimeRate, 0) / series.length : 0;
@@ -159,12 +160,12 @@ export function DashboardView() {
     <div className="space-y-4">
       <PageHeader
         title={`${greeting()}, ${CURRENT_USER.name.split(" ")[0]}`}
-        description={`${warehouse.name} · Morning shift · ${onShift.length} operators on the floor`}
+        description={tr("{name} · Morning shift · {length} operators on the floor", { name: warehouse.name, length: onShift.length })}
         actions={
           <>
             <DateRangePicker value={range} onChange={setRange} />
             <Button variant="secondary" onClick={exportSnapshot}>
-              <Download /> Export
+              <Download /> {tr("Export")}
             </Button>
           </>
         }
@@ -174,24 +175,24 @@ export function DashboardView() {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <KpiCard label="Total SKUs" value={formatNumber(kpi.skus)} icon={Tags} href="/products" footer={<span className="text-muted-foreground">active in {warehouse.id}</span>} />
-        <KpiCard label="Stock units" value={formatCompact(kpi.units)} icon={Boxes} delta={periodDelta(metrics, "stockOnHand", 7, "avg")} trend={trend("stockOnHand")} href="/inventory" />
-        <KpiCard label="Pending orders" value={kpi.pending} icon={ClipboardList} delta={periodDelta(metrics, "ordersReceived")} positiveIsGood={false} href="/orders" />
-        <KpiCard label="Incoming shipments" value={kpi.incoming} icon={PackageOpen} delta={periodDelta(metrics, "inbound")} trend={trend("inbound")} href="/inbound" />
-        <KpiCard label="Outgoing shipments" value={kpi.outgoing} icon={Truck} delta={periodDelta(metrics, "outbound")} trend={trend("outbound")} href="/outbound" />
-        <KpiCard label="Low stock alerts" value={kpi.low} icon={AlertTriangle} tone={kpi.out ? "danger" : "warning"} href="/inventory?status=low_stock" footer={<span className="text-muted-foreground">{kpi.out} out of stock · {kpi.low - kpi.out} below min</span>} />
+        <KpiCard label={tr("Total SKUs")} value={formatNumber(kpi.skus)} icon={Tags} href="/products" footer={<span className="text-muted-foreground">{tr("active in")} {warehouse.id}</span>} />
+        <KpiCard label={tr("Stock units")} value={formatCompact(kpi.units)} icon={Boxes} delta={periodDelta(metrics, "stockOnHand", 7, "avg")} trend={trend("stockOnHand")} href="/inventory" />
+        <KpiCard label={tr("Pending orders")} value={kpi.pending} icon={ClipboardList} delta={periodDelta(metrics, "ordersReceived")} positiveIsGood={false} href="/orders" />
+        <KpiCard label={tr("Incoming shipments")} value={kpi.incoming} icon={PackageOpen} delta={periodDelta(metrics, "inbound")} trend={trend("inbound")} href="/inbound" />
+        <KpiCard label={tr("Outgoing shipments")} value={kpi.outgoing} icon={Truck} delta={periodDelta(metrics, "outbound")} trend={trend("outbound")} href="/outbound" />
+        <KpiCard label={tr("Low stock alerts")} value={kpi.low} icon={AlertTriangle} tone={kpi.out ? "danger" : "warning"} href="/inventory?status=low_stock" footer={<span className="text-muted-foreground">{kpi.out} {tr("out of stock ·")} {kpi.low - kpi.out} {tr("below min")}</span>} />
       </div>
 
       {/* Row: movement + capacity */}
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader
-            title="Inventory movement"
-            description="Total units on hand at end of day"
+            title={tr("Inventory movement")}
+            description={tr("Total units on hand at end of day")}
             actions={
               <div className="text-right">
                 <div className="text-base font-semibold tabular">{formatNumber(series.at(-1)?.stockOnHand ?? 0)}</div>
-                <div className="text-2xs text-muted-foreground">units today</div>
+                <div className="text-2xs text-muted-foreground">{tr("units today")}</div>
               </div>
             }
           />
@@ -201,16 +202,16 @@ export function DashboardView() {
         </Card>
 
         <Card>
-          <CardHeader title="Warehouse capacity" description={`${capacity.total} storage locations · ${capacity.empty} empty`} actions={<Button variant="ghost" size="sm" asChild><Link href="/locations">Layout <ArrowRight /></Link></Button>} />
+          <CardHeader title={tr("Warehouse capacity")} description={tr("{total} storage locations · {empty} empty", { total: capacity.total, empty: capacity.empty })} actions={<Button variant="ghost" size="sm" asChild><Link href="/locations">{tr("Layout")} <ArrowRight /></Link></Button>} />
           <CardContent className="space-y-4">
             <div className="flex items-end justify-between">
               <div>
                 <div className="text-3xl font-semibold tracking-tight tabular">{capacity.pct.toFixed(1)}%</div>
-                <div className="text-xs text-muted-foreground">overall utilization</div>
+                <div className="text-xs text-muted-foreground">{tr("overall utilization")}</div>
               </div>
               <div className="text-right text-xs">
                 <div className="font-medium tabular">{capacity.docksBusy}/{capacity.docks}</div>
-                <div className="text-muted-foreground">dock doors in use</div>
+                <div className="text-muted-foreground">{tr("dock doors in use")}</div>
               </div>
             </div>
             <div className="flex h-2 gap-0.5 overflow-hidden rounded-full">
@@ -228,7 +229,7 @@ export function DashboardView() {
                       {z.zone.temperature && <Badge tone="cyan">{z.zone.temperature}</Badge>}
                     </span>
                     <span className="tabular text-muted-foreground">
-                      <span className="font-medium text-foreground">{z.pct.toFixed(0)}%</span> · {z.locations} loc
+                      <span className="font-medium text-foreground">{z.pct.toFixed(0)}%</span> · {z.locations} {tr("loc")}
                     </span>
                   </div>
                   <Progress value={z.pct} tone={utilizationTone(z.pct)} />
@@ -242,19 +243,19 @@ export function DashboardView() {
       {/* Row: in/out + category + fulfilment */}
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-12">
         <Card className="lg:col-span-2 xl:col-span-5">
-          <CardHeader title="Incoming vs outgoing goods" description={bucketed.length < series.length ? "Units per week" : "Units per day"} />
+          <CardHeader title={tr("Incoming vs outgoing goods")} description={bucketed.length < series.length ? tr("Units per week") : tr("Units per day")} />
           <CardContent>
             <InOutChart data={bucketed} height={222} />
           </CardContent>
         </Card>
         <Card className="xl:col-span-4">
-          <CardHeader title="Stock distribution by category" description="Units on hand · current" />
+          <CardHeader title={tr("Stock distribution by category")} description={tr("Units on hand · current")} />
           <CardContent className="pt-3">
             <CategoryDistributionChart data={categoryData} height={250} />
           </CardContent>
         </Card>
         <Card className="xl:col-span-3">
-          <CardHeader title="Order fulfillment" description="Shipped on or before promise date" />
+          <CardHeader title={tr("Order fulfillment")} description={tr("Shipped on or before promise date")} />
           <CardContent className="space-y-3">
             <div className="grid grid-cols-3 gap-2">
               {[
@@ -276,7 +277,7 @@ export function DashboardView() {
       {/* Row: inbound + picking */}
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
-          <CardHeader title="Pending inbound deliveries" description={`${kpi.incomingToday} scheduled today`} actions={<Button variant="ghost" size="sm" asChild><Link href="/inbound">All ASNs <ArrowRight /></Link></Button>} />
+          <CardHeader title={tr("Pending inbound deliveries")} description={tr("{incomingToday} scheduled today", { incomingToday: kpi.incomingToday })} actions={<Button variant="ghost" size="sm" asChild><Link href="/inbound">{tr("All ASNs")} <ArrowRight /></Link></Button>} />
           <div className="divide-y">
             {pendingInbound.map((s) => {
               const units = s.lines.reduce((a, l) => a + l.expected, 0);
@@ -290,17 +291,17 @@ export function DashboardView() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px]">{s.supplierName}</div>
                     <div className="truncate text-2xs text-muted-foreground">
-                      {s.carrier} · {s.pallets} plt · {formatNumber(units)} units
+                      {s.carrier} · {s.pallets} {tr("plt ·")} {formatNumber(units)} {tr("units")}
                     </div>
                   </div>
                   <div className="hidden w-20 2xl:block">
                     {s.status === "receiving" ? (
                       <>
                         <Progress value={(recv / units) * 100} size="xs" />
-                        <div className="mt-1 text-2xs text-muted-foreground tabular">{Math.round((recv / units) * 100)}% recv.</div>
+                        <div className="mt-1 text-2xs text-muted-foreground tabular">{Math.round((recv / units) * 100)}{tr("% recv.")}</div>
                       </>
                     ) : (
-                      <div className="text-2xs text-muted-foreground">{s.dock ?? "Dock TBA"}</div>
+                      <div className="text-2xs text-muted-foreground">{s.dock ?? tr("Dock TBA")}</div>
                     )}
                   </div>
                   <div className="flex w-28 shrink-0 flex-col items-end gap-1">
@@ -314,7 +315,7 @@ export function DashboardView() {
         </Card>
 
         <Card>
-          <CardHeader title="Orders awaiting picking" description={`${pickTasks.filter((t) => t.status === "queued").length} queued · ${pickTasks.filter((t) => t.status === "in_progress").length} in progress`} actions={<Button variant="ghost" size="sm" asChild><Link href="/picking">Pick console <ArrowRight /></Link></Button>} />
+          <CardHeader title={tr("Orders awaiting picking")} description={tr("{length} queued · {length1} in progress", { length: pickTasks.filter((t) => t.status === "queued").length, length1: pickTasks.filter((t) => t.status === "in_progress").length })} actions={<Button variant="ghost" size="sm" asChild><Link href="/picking">{tr("Pick console")} <ArrowRight /></Link></Button>} />
           <div className="divide-y">
             {awaitingPick.map((t) => {
               const qty = t.lines.reduce((a, l) => a + l.quantity, 0);
@@ -328,18 +329,18 @@ export function DashboardView() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px]">{t.customerName}</div>
                     <div className="truncate text-2xs text-muted-foreground">
-                      Zone {t.zone} · {t.lines.length} lines · {t.assigneeName ?? "Unassigned"}
+                      {tr("Zone")} {t.zone} · {t.lines.length} {tr("lines ·")} {t.assigneeName ?? tr("Unassigned")}
                     </div>
                   </div>
                   <div className="hidden w-24 sm:block">
                     <Progress value={(picked / qty) * 100} size="xs" tone={t.status === "paused" ? "warning" : "primary"} />
                     <div className="mt-1 text-2xs text-muted-foreground tabular">
-                      {picked}/{qty} units
+                      {picked}/{qty} {tr("units")}
                     </div>
                   </div>
                   <div className="flex w-24 shrink-0 flex-col items-end gap-1">
-                    <Badge tone={PRIORITY[t.priority].tone}>{PRIORITY[t.priority].label}</Badge>
-                    <div className="text-2xs text-muted-foreground">due {formatRelative(t.dueAt)}</div>
+                    <Badge tone={PRIORITY[t.priority].tone}>{tx(PRIORITY[t.priority].label)}</Badge>
+                    <div className="text-2xs text-muted-foreground">{tr("due")} {formatRelative(t.dueAt)}</div>
                   </div>
                 </Link>
               );
@@ -351,7 +352,7 @@ export function DashboardView() {
       {/* Row: low stock + activity + workforce */}
       <div className="grid gap-4 xl:grid-cols-12">
         <Card className="xl:col-span-5">
-          <CardHeader title="Low-stock products" description="Sorted by days of cover" actions={<Button variant="ghost" size="sm" asChild><Link href="/inventory?status=low_stock">View all <ArrowRight /></Link></Button>} />
+          <CardHeader title={tr("Low-stock products")} description={tr("Sorted by days of cover")} actions={<Button variant="ghost" size="sm" asChild><Link href="/inventory?status=low_stock">{tr("View all")} <ArrowRight /></Link></Button>} />
           <div className="divide-y">
             {lowStock.map((i) => (
               <div key={i.productId} className="flex items-center gap-3 px-4 py-2.5">
@@ -359,42 +360,42 @@ export function DashboardView() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px]">{i.name}</div>
                   <div className="truncate font-mono text-2xs text-muted-foreground">
-                    {i.sku} · {formatNumber(i.total)}/{formatNumber(i.min)} min
+                    {i.sku} · {formatNumber(i.total)}/{formatNumber(i.min)} {tr("min")}
                   </div>
                 </div>
                 <div className="hidden w-28 md:block xl:hidden 2xl:block">
                   <div className="mb-1 flex justify-between text-2xs tabular text-muted-foreground">
                     <span className="font-medium text-foreground">{formatNumber(i.total)}</span>
-                    <span>min {formatNumber(i.min)}</span>
+                    <span>{tr("min")} {formatNumber(i.min)}</span>
                   </div>
                   <Progress value={(i.total / i.min) * 100} size="xs" tone={i.total === 0 ? "danger" : "warning"} />
                 </div>
                 <StatusBadge map={STOCK_STATUS} value={i.status} />
                 {i.reserveLoc ? (
                   <Button variant="secondary" size="sm" onClick={() => replenish(i)}>
-                    Replenish
+                    {tr("Replenish")}
                   </Button>
                 ) : (
                   <Button variant="secondary" size="sm" asChild>
                     <Link href={`/inbound?new=1&sku=${encodeURIComponent(i.sku)}`}>
-                      Raise PO <ArrowUpRight />
+                      {tr("Raise PO")} <ArrowUpRight />
                     </Link>
                   </Button>
                 )}
               </div>
             ))}
-            {lowStock.length === 0 && <div className="px-4 py-8 text-center text-xs text-muted-foreground">All SKUs are above minimum stock.</div>}
+            {lowStock.length === 0 && <div className="px-4 py-8 text-center text-xs text-muted-foreground">{tr("All SKUs are above minimum stock.")}</div>}
           </div>
         </Card>
 
         <Card className="xl:col-span-4">
           <CardHeader
-            title="Recent activity"
+            title={tr("Recent activity")}
             actions={
               <Tabs value={actTab} onValueChange={(v) => setActTab(v as "all" | "alerts")}>
                 <TabsList variant="segmented">
-                  <TabsTrigger value="all">All</TabsTrigger>
-                  <TabsTrigger value="alerts">Alerts</TabsTrigger>
+                  <TabsTrigger value="all">{tr("All")}</TabsTrigger>
+                  <TabsTrigger value="alerts">{tr("Alerts")}</TabsTrigger>
                 </TabsList>
               </Tabs>
             }
@@ -402,20 +403,20 @@ export function DashboardView() {
           <CardContent className="max-h-[420px] overflow-y-auto scrollbar-thin">
             <ActivityFeed events={feed} />
             <Link href="/activity" className="mt-3 block py-1.5 text-center text-xs font-medium text-primary hover:underline">
-              Open activity log
+              {tr("Open activity log")}
             </Link>
           </CardContent>
         </Card>
 
         <Card className="xl:col-span-3">
-          <CardHeader title="Workforce on shift" description={`${onShift.length} of ${employees.length} operators`} actions={<Button variant="ghost" size="sm" asChild><Link href="/employees"><Users /> Team</Link></Button>} />
+          <CardHeader title={tr("Workforce on shift")} description={tr("{length} of {length1} operators", { length: onShift.length, length1: employees.length })} actions={<Button variant="ghost" size="sm" asChild><Link href="/employees"><Users /> {tr("Team")}</Link></Button>} />
           <CardContent className="space-y-3">
             {(["Picker", "Packer", "Receiver", "Forklift Operator", "Inventory Controller"] as const).map((role) => {
               const all = employees.filter((e) => e.role === role);
               const on = all.filter((e) => e.status === "on_shift" || e.status === "on_break");
               return (
                 <div key={role} className="flex items-center gap-3 text-xs">
-                  <span className="w-24 truncate text-muted-foreground">{role === "Inventory Controller" ? "Inv. Control" : role === "Forklift Operator" ? "Forklift" : role + "s"}</span>
+                  <span className="w-24 truncate text-muted-foreground">{role === "Inventory Controller" ? tr("Inv. Control") : role === "Forklift Operator" ? tr("Forklift") : role + "s"}</span>
                   <div className="flex flex-1 gap-0.5">
                     {all.map((e) => (
                       <span key={e.id} title={`${e.name} · ${e.status.replace("_", " ")}`} className={cn("h-3 flex-1 rounded-[2px]", e.status === "on_shift" ? "bg-primary" : e.status === "on_break" ? "bg-warning" : "bg-accent")} />
@@ -429,9 +430,9 @@ export function DashboardView() {
               );
             })}
             <div className="flex gap-4 border-t pt-3 text-2xs text-muted-foreground">
-              <span className="flex items-center gap-1.5"><span className="size-2 rounded-[2px] bg-primary" />Working</span>
-              <span className="flex items-center gap-1.5"><span className="size-2 rounded-[2px] bg-warning" />Break</span>
-              <span className="flex items-center gap-1.5"><span className="size-2 rounded-[2px] bg-accent ring-1 ring-border" />Off</span>
+              <span className="flex items-center gap-1.5"><span className="size-2 rounded-[2px] bg-primary" />{tr("Working")}</span>
+              <span className="flex items-center gap-1.5"><span className="size-2 rounded-[2px] bg-warning" />{tr("Break")}</span>
+              <span className="flex items-center gap-1.5"><span className="size-2 rounded-[2px] bg-accent ring-1 ring-border" />{tr("Off")}</span>
             </div>
           </CardContent>
         </Card>

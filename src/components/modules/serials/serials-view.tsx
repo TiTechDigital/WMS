@@ -12,6 +12,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { formatDateTime } from "@/lib/format";
 import type { SerialStatus } from "@/types";
+import { t } from "@/lib/i18n";
 
 const TONE: Record<SerialStatus, BadgeTone> = { in_stock: "success", shipped: "primary", returned: "warning", scrapped: "neutral" };
 
@@ -34,7 +35,7 @@ export function SerialsView() {
     e.preventDefault();
     const errs = actions.registerSerials(productId, location, lotFor, text) as string[] | undefined;
     setErrors(errs ?? []);
-    if (errs && errs.length === 0) { toast.success("Serial numbers registered"); setText(""); }
+    if (errs && errs.length === 0) { toast.success(t("Serial numbers registered")); setText(""); }
   };
   const move = (serial: string, status: SerialStatus, ref?: string) => {
     const err = actions.setSerialStatus(serial, status, ref) as string | null | undefined;
@@ -45,32 +46,32 @@ export function SerialsView() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Serial Numbers" description={`Track individual units from stock to customer and back · ${warehouse.name}`} />
+      <PageHeader title={t("Serial Numbers")} description={t("Track individual units from stock to customer and back · {name}", { name: warehouse.name })} />
       <Kpis items={[["Registered", serials.length], ["In stock", serials.filter((u) => u.status === "in_stock").length], ["Shipped", serials.filter((u) => u.status === "shipped").length], ["Returned or scrapped", serials.filter((u) => u.status === "returned" || u.status === "scrapped").length]]} />
-      <form onSubmit={register} aria-label="Register serial numbers" className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
+      <form onSubmit={register} aria-label={t("Register serial numbers")} className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
         <div className="flex flex-wrap gap-3">
-          <label className="text-xs">Product
+          <label className="text-xs">{t("Product")}
             <select value={productId} onChange={(e) => { setProductId(e.target.value); setLocation(""); }} className="mt-1 block h-9 w-64 max-w-full rounded-md border bg-surface px-2 text-sm">
-              <option value="">Select…</option>
+              <option value="">{t("Select…")}</option>
               {stocked.map((r) => <option key={r.productId} value={r.productId}>{r.sku} · {products.find((p) => p.id === r.productId)?.name ?? r.productName}</option>)}
             </select>
           </label>
-          <label className="text-xs">Location
+          <label className="text-xs">{t("Location")}
             <select value={location} onChange={(e) => setLocation(e.target.value)} className="mt-1 block h-9 w-56 max-w-full rounded-md border bg-surface px-2 text-sm">
-              <option value="">Select…</option>
+              <option value="">{t("Select…")}</option>
               {locs.map((r) => <option key={r.id} value={r.locationCode}>{r.locationCode} ({r.total})</option>)}
             </select>
           </label>
         </div>
-        <label className="block text-xs">Serial numbers (one per line, or scan them in)
+        <label className="block text-xs">{t("Serial numbers (one per line, or scan them in)")}
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} className="mt-1 block w-full max-w-xl rounded-md border bg-surface p-2 font-mono text-sm" />
         </label>
-        <Button type="submit" disabled={!allowed || !productId || !location || !text.trim()} title={allowed ? undefined : "Needs the Operator role"}>Register serials</Button>
-        {errors.length > 0 && <ul role="alert" className="text-sm text-danger-text">{errors.slice(0, 6).map((e) => <li key={e}>{e}</li>)}{errors.length > 6 && <li>…and {errors.length - 6} more</li>}</ul>}
+        <Button type="submit" disabled={!allowed || !productId || !location || !text.trim()} title={allowed ? undefined : t("Needs the Operator role")}>{t("Register serials")}</Button>
+        {errors.length > 0 && <ul role="alert" className="text-sm text-danger-text">{errors.slice(0, 6).map((e) => <li key={e}>{e}</li>)}{errors.length > 6 && <li>{t("…and")} {errors.length - 6} {t("more")}</li>}</ul>}
       </form>
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a serial, SKU or order" aria-label="Find serial" className="max-w-xs" />
-      {rows.length === 0 ? <EmptyState title="No serial numbers" description="Register serials for stock on hand to start tracking units." /> : (
-        <MiniTable caption="Serial numbers" head={["Serial", "SKU", "Location", "Status", "Last event", { label: "Actions", right: true }]}>
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Find a serial, SKU or order")} aria-label={t("Find serial")} className="max-w-xs" />
+      {rows.length === 0 ? <EmptyState title={t("No serial numbers")} description={t("Register serials for stock on hand to start tracking units.")} /> : (
+        <MiniTable caption={t("Serial numbers")} head={["Serial", "SKU", "Location", "Status", "Last event", { label: "Actions", right: true }]}>
           {rows.slice(0, 200).map((u) => {
             const last = u.history[u.history.length - 1];
             return (
@@ -83,14 +84,14 @@ export function SerialsView() {
                 <td className="px-3 py-2 text-right">
                   <span className="inline-flex flex-wrap items-center justify-end gap-1">
                     {u.status === "in_stock" && <>
-                      <Input aria-label={`Order for ${u.serial}`} placeholder="Order ID" value={shipOn[u.serial] ?? ""} onChange={(e) => setShipOn((s) => ({ ...s, [u.serial]: e.target.value }))} className="h-8 w-28" />
-                      <Button size="sm" variant="outline" disabled={!allowed} onClick={() => move(u.serial, "shipped", (shipOn[u.serial] ?? "").trim())} aria-label={`Ship ${u.serial}`}>Ship</Button>
-                      <Button size="sm" variant="outline" disabled={!allowed} onClick={() => move(u.serial, "scrapped")} aria-label={`Scrap ${u.serial}`}>Scrap</Button>
+                      <Input aria-label={t("Order for {serial}", { serial: u.serial })} placeholder={t("Order ID")} value={shipOn[u.serial] ?? ""} onChange={(e) => setShipOn((s) => ({ ...s, [u.serial]: e.target.value }))} className="h-8 w-28" />
+                      <Button size="sm" variant="outline" disabled={!allowed} onClick={() => move(u.serial, "shipped", (shipOn[u.serial] ?? "").trim())} aria-label={t("Ship {serial}", { serial: u.serial })}>{t("Ship")}</Button>
+                      <Button size="sm" variant="outline" disabled={!allowed} onClick={() => move(u.serial, "scrapped")} aria-label={t("Scrap {serial}", { serial: u.serial })}>{t("Scrap")}</Button>
                     </>}
-                    {u.status === "shipped" && <Button size="sm" variant="outline" disabled={!allowed} onClick={() => move(u.serial, "returned")} aria-label={`Return ${u.serial}`}>Return</Button>}
+                    {u.status === "shipped" && <Button size="sm" variant="outline" disabled={!allowed} onClick={() => move(u.serial, "returned")} aria-label={t("Return {serial}", { serial: u.serial })}>{t("Return")}</Button>}
                     {u.status === "returned" && <>
-                      <Button size="sm" variant="outline" disabled={!allowed} onClick={() => move(u.serial, "in_stock")} aria-label={`Restock ${u.serial}`}>Restock</Button>
-                      <Button size="sm" variant="outline" disabled={!allowed} onClick={() => move(u.serial, "scrapped")} aria-label={`Scrap ${u.serial}`}>Scrap</Button>
+                      <Button size="sm" variant="outline" disabled={!allowed} onClick={() => move(u.serial, "in_stock")} aria-label={t("Restock {serial}", { serial: u.serial })}>{t("Restock")}</Button>
+                      <Button size="sm" variant="outline" disabled={!allowed} onClick={() => move(u.serial, "scrapped")} aria-label={t("Scrap {serial}", { serial: u.serial })}>{t("Scrap")}</Button>
                     </>}
                   </span>
                 </td>

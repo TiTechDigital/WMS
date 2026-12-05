@@ -25,6 +25,7 @@ import { ADJUSTMENT_STATUS } from "@/lib/status";
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AdjustmentReason, Product, StockAdjustment } from "@/types";
+import { t, tx } from "@/lib/i18n";
 
 const REASONS: AdjustmentReason[] = ["Cycle count", "Damaged goods", "Expired", "Found stock", "Shrinkage", "Data correction", "Return to stock"];
 type Row = StockAdjustment & { delta: number };
@@ -46,7 +47,7 @@ export function AdjustmentsView() {
 
   const review = (ids: string[], d: "approved" | "rejected") => {
     const done = ids.filter((id) => actions.reviewAdjustment(id, d) === null).length;
-    if (done > 0) toast.success(`${done} adjustment${done === 1 ? "" : "s"} ${d === "approved" ? "approved & posted" : "rejected"}`);
+    if (done > 0) toast.success(t("{done} adjustment{v1} {v2}", { done: done, v1: done === 1 ? "" : "s", v2: d === "approved" ? "approved & posted" : "rejected" }));
   };
 
   const columns: ColumnDef<Row, unknown>[] = [
@@ -65,11 +66,11 @@ export function AdjustmentsView() {
     { accessorKey: "locationCode", header: "Location", meta: { label: "Location" }, cell: ({ getValue }) => <span className="font-mono text-2xs">{getValue() as string}</span> },
     { id: "beforeAfter", header: "Before → After", meta: { label: "Before → After", align: "right" }, accessorFn: (r) => r.after, cell: ({ row }) => <span className="tabular text-muted-foreground">{formatNumber(row.original.before)} → <span className="text-foreground">{formatNumber(row.original.after)}</span></span> },
     { accessorKey: "delta", header: "Change", meta: { align: "right", label: "Change" }, cell: ({ getValue }) => { const d = getValue() as number; return <span className={cn("font-medium tabular", d < 0 ? "text-danger-text" : "text-success-text")}>{d > 0 ? "+" : ""}{d}</span>; } },
-    { accessorKey: "reason", header: "Reason", meta: { label: "Reason" }, filterFn: inArrayFilter, cell: ({ row }) => <div><Badge>{row.original.reason}</Badge>{row.original.note && <div className="mt-0.5 max-w-[200px] truncate text-2xs text-muted-foreground">{row.original.note}</div>}</div> },
+    { accessorKey: "reason", header: "Reason", meta: { label: "Reason" }, filterFn: inArrayFilter, cell: ({ row }) => <div><Badge>{tx(row.original.reason)}</Badge>{row.original.note && <div className="mt-0.5 max-w-[200px] truncate text-2xs text-muted-foreground">{tx(row.original.note)}</div>}</div> },
     { accessorKey: "valueImpact", header: "Value", meta: { align: "right", label: "Value impact" }, cell: ({ getValue }) => { const v = getValue() as number; return <span className={cn("tabular", v < 0 ? "text-danger-text" : "text-success-text")}>{v > 0 ? "+" : ""}{formatCurrency(v, true)}</span>; } },
     { accessorKey: "requestedBy", header: "Requested by", meta: { label: "Requested by" } },
     { accessorKey: "createdAt", header: "Date", meta: { label: "Date" }, cell: ({ getValue }) => <span className="tabular text-muted-foreground">{formatDateTime(getValue() as string)}</span> },
-    { accessorKey: "status", header: "Status", meta: { label: "Status" }, filterFn: inArrayFilter, cell: ({ row }) => <div><StatusBadge map={ADJUSTMENT_STATUS} value={row.original.status} />{row.original.approvedBy && <div className="mt-0.5 text-2xs text-muted-foreground">by {row.original.approvedBy}</div>}</div> },
+    { accessorKey: "status", header: "Status", meta: { label: "Status" }, filterFn: inArrayFilter, cell: ({ row }) => <div><StatusBadge map={ADJUSTMENT_STATUS} value={row.original.status} />{row.original.approvedBy && <div className="mt-0.5 text-2xs text-muted-foreground">{t("by")} {row.original.approvedBy}</div>}</div> },
     {
       id: "actions",
       header: "",
@@ -78,10 +79,10 @@ export function AdjustmentsView() {
       cell: ({ row }) =>
         row.original.status === "pending" ? (
           <div className="flex justify-end gap-1">
-            <Button size="sm" variant="secondary" disabled={!canApprove} title={canApprove ? undefined : "Needs the Manager role or higher"} onClick={() => review([row.original.id], "approved")}>
-              <Check /> Approve
+            <Button size="sm" variant="secondary" disabled={!canApprove} title={canApprove ? undefined : t("Needs the Manager role or higher")} onClick={() => review([row.original.id], "approved")}>
+              <Check /> {t("Approve")}
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label="Reject" disabled={!canApprove} onClick={() => review([row.original.id], "rejected")}>
+            <Button size="icon-sm" variant="ghost" aria-label={t("Reject")} disabled={!canApprove} onClick={() => review([row.original.id], "rejected")}>
               <X />
             </Button>
           </div>
@@ -95,8 +96,8 @@ export function AdjustmentsView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Stock Adjustments"
-        description={`Cycle counts, write-offs and corrections · ${warehouse.name}`}
+        title={t("Stock Adjustments")}
+        description={t("Cycle counts, write-offs and corrections · {name}", { name: warehouse.name })}
         actions={
           <Button
             onClick={() => {
@@ -104,7 +105,7 @@ export function AdjustmentsView() {
               setOpen(true);
             }}
           >
-            <Plus /> New adjustment
+            <Plus /> {t("New adjustment")}
           </Button>
         }
       />
@@ -124,9 +125,9 @@ export function AdjustmentsView() {
       </div>
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
         <TabsList>
-          <TabsTrigger value="all">All adjustments</TabsTrigger>
+          <TabsTrigger value="all">{t("All adjustments")}</TabsTrigger>
           <TabsTrigger value="pending">
-            Pending approval {pending.length > 0 && <span className="rounded bg-warning-soft px-1.5 text-2xs text-warning-text">{pending.length}</span>}
+            {t("Pending approval")} {pending.length > 0 && <span className="rounded bg-warning-soft px-1.5 text-2xs text-warning-text">{pending.length}</span>}
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -134,7 +135,7 @@ export function AdjustmentsView() {
         key={warehouse.id + tab}
         columns={columns}
         data={data}
-        searchPlaceholder="Search adjustment, SKU, location, user…"
+        searchPlaceholder={t("Search adjustment, SKU, location, user…")}
         searchText={(r) => `${r.id} ${r.sku} ${r.productName} ${r.locationCode} ${r.requestedBy} ${r.reason}`}
         facets={[
           { columnId: "reason", title: "Reason", options: REASONS.map((r) => ({ label: r, value: r })) },
@@ -155,10 +156,10 @@ export function AdjustmentsView() {
                   const list = sel.filter((s) => s.status === "pending");
                   const value = list.reduce((a, r) => a + r.valueImpact, 0);
                   confirm({
-                    title: `Post ${ids.length} adjustment${ids.length === 1 ? "" : "s"} to inventory?`,
-                    description: `Stock on hand changes immediately. Net value impact ${formatCurrency(value, true)}.`,
+                    title: t("Post {length} adjustment{v1} to inventory?", { length: ids.length, v1: ids.length === 1 ? "" : "s" }),
+                    description: t("Stock on hand changes immediately. Net value impact {v0}.", { v0: formatCurrency(value, true) }),
                     items: list.map((r) => `${r.id} · ${r.sku} ${r.delta > 0 ? "+" : ""}${r.delta} at ${r.locationCode}`),
-                    confirmLabel: `Approve & post ${ids.length}`,
+                    confirmLabel: t("Approve & post {length}", { length: ids.length }),
                     onConfirm: () => {
                       review(ids, "approved");
                       clear();
@@ -166,7 +167,7 @@ export function AdjustmentsView() {
                   });
                 }}
               >
-                <Check /> Approve {ids.length}
+                <Check /> {t("Approve")} {ids.length}
               </Button>
               <Button
                 size="sm"
@@ -174,9 +175,9 @@ export function AdjustmentsView() {
                 disabled={!ids.length || !canApprove}
                 onClick={() =>
                   confirm({
-                    title: `Reject ${ids.length} adjustment${ids.length === 1 ? "" : "s"}?`,
-                    description: "Stock stays unchanged. The requesters see the rejection in the activity log.",
-                    confirmLabel: `Reject ${ids.length}`,
+                    title: t("Reject {length} adjustment{v1}?", { length: ids.length, v1: ids.length === 1 ? "" : "s" }),
+                    description: t("Stock stays unchanged. The requesters see the rejection in the activity log."),
+                    confirmLabel: t("Reject {length}", { length: ids.length }),
                     tone: "danger",
                     onConfirm: () => {
                       review(ids, "rejected");
@@ -185,7 +186,7 @@ export function AdjustmentsView() {
                   })
                 }
               >
-                <X /> Reject
+                <X /> {t("Reject")}
               </Button>
             </>
           );
@@ -235,10 +236,10 @@ function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!product || !rec) return setError("Select a product and location.");
-    if (counted === "" || Number(counted) < 0) return setError("Enter the counted quantity.");
-    if (delta === 0) return setError("Counted quantity matches system — no adjustment needed.");
-    if (reason !== "Cycle count" && reason !== "Data correction" && !note.trim()) return setError("Add a note explaining the adjustment.");
+    if (!product || !rec) return setError(t("Select a product and location."));
+    if (counted === "" || Number(counted) < 0) return setError(t("Enter the counted quantity."));
+    if (delta === 0) return setError(t("Counted quantity matches system — no adjustment needed."));
+    if (reason !== "Cycle count" && reason !== "Data correction" && !note.trim()) return setError(t("Add a note explaining the adjustment."));
     const max = Math.max(...adjustments.map((a) => Number(a.id.replace("ADJ-", "")) || 0), 9100);
     const a: StockAdjustment = {
       id: `ADJ-${max + 2}`,
@@ -258,7 +259,7 @@ function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean;
     };
     const post = postNow && canPost;
     actions.createAdjustment(a, post);
-    toast.success(`${a.id} ${post ? "posted" : "submitted for approval"}`, { description: `${product.sku} ${delta > 0 ? "+" : ""}${delta} at ${rec.locationCode}` });
+    toast.success(`${a.id} ${post ? "posted" : "submitted for approval"}`, { description: t("{sku} {v1}{delta} at {locationCode}", { sku: product.sku, v1: delta > 0 ? "+" : "", delta: delta, locationCode: rec.locationCode }) });
     onOpenChange(false);
   };
 
@@ -267,42 +268,42 @@ function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean;
       <DialogContent size="md">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
-            <DialogTitle>New stock adjustment</DialogTitle>
-            <DialogDescription>Record a count difference or write-off. Adjustments over $250 require supervisor approval.</DialogDescription>
+            <DialogTitle>{t("New stock adjustment")}</DialogTitle>
+            <DialogDescription>{t("Record a count difference or write-off. Adjustments over $250 require supervisor approval.")}</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <Field label="Product" required>
+            <Field label={t("Product")} required>
               <SkuPicker products={stocked} value={product?.id} onChange={(p) => { setProduct(p); setLoc(""); }} />
             </Field>
             <div className="grid grid-cols-2 gap-4">
-              <Field label="Location" required>
+              <Field label={t("Location")} required>
                 <Select value={loc} onValueChange={setLoc} disabled={!product}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select location" />
+                    <SelectValue placeholder={t("Select location")} />
                   </SelectTrigger>
                   <SelectContent>
                     {recs.map((r) => (
                       <SelectItem key={r.id} value={r.locationCode}>
-                        {r.locationCode} · {r.total} on hand
+                        {r.locationCode} · {r.total} {t("on hand")}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Counted quantity" htmlFor="adj-count" required hint={rec ? `System: ${rec.total}` : undefined}>
+              <Field label={t("Counted quantity")} htmlFor="adj-count" required hint={rec ? t("System: {total}", { total: rec.total }) : undefined}>
                 <Input id="adj-count" type="number" min={0} value={counted} onChange={(e) => setCounted(e.target.value)} disabled={!rec} />
               </Field>
             </div>
             {rec && counted !== "" && (
               <div className={cn("flex items-center justify-between rounded-md border px-3 py-2 text-[13px]", delta < 0 ? "border-danger/30 bg-danger-soft" : delta > 0 ? "border-success/30 bg-success-soft" : "bg-subtle")}>
-                <span>Variance</span>
+                <span>{t("Variance")}</span>
                 <span className="font-semibold tabular">
                   {delta > 0 ? "+" : ""}
-                  {delta} units · {formatCurrency(delta * (product?.unitCost ?? 0), true)}
+                  {delta} {t("units ·")} {formatCurrency(delta * (product?.unitCost ?? 0), true)}
                 </span>
               </div>
             )}
-            <Field label="Reason" required>
+            <Field label={t("Reason")} required>
               <Select value={reason} onValueChange={(v) => setReason(v as AdjustmentReason)}>
                 <SelectTrigger>
                   <SelectValue />
@@ -316,13 +317,13 @@ function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean;
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="Note" htmlFor="adj-note">
-              <Textarea id="adj-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Required for damage, expiry, shrinkage…" />
+            <Field label={t("Note")} htmlFor="adj-note">
+              <Textarea id="adj-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("Required for damage, expiry, shrinkage…")} />
             </Field>
             <div className="flex items-center justify-between rounded-md border bg-subtle px-3 py-2.5">
               <div>
-                <Label htmlFor="adj-post">Post immediately</Label>
-                <p className="text-2xs text-muted-foreground">Skip approval — you hold the Operations Manager role.</p>
+                <Label htmlFor="adj-post">{t("Post immediately")}</Label>
+                <p className="text-2xs text-muted-foreground">{t("Skip approval — you hold the Operations Manager role.")}</p>
               </div>
               <Switch id="adj-post" checked={postNow && canPost} disabled={!canPost} onCheckedChange={setPostNow} />
             </div>
@@ -330,9 +331,9 @@ function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean;
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
-            <Button type="submit">{postNow && canPost ? "Post adjustment" : "Submit for approval"}</Button>
+            <Button type="submit">{postNow && canPost ? t("Post adjustment") : t("Submit for approval")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

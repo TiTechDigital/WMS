@@ -2,6 +2,7 @@
 import * as React from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { cn } from "@/lib/utils";
+import { tx } from "@/lib/i18n";
 
 export const TooltipProvider = TooltipPrimitive.Provider;
 export const Tooltip = TooltipPrimitive.Root;
@@ -30,7 +31,7 @@ export function Hint({ label, children, side }: { label: React.ReactNode; childr
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side={side}>{label}</TooltipContent>
+      <TooltipContent side={side}>{tx(label)}</TooltipContent>
     </Tooltip>
   );
 }

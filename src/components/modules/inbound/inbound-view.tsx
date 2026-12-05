@@ -22,6 +22,7 @@ import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { REFERENCE_NOW } from "@/lib/constants";
 import { INBOUND_STAGES, type InboundShipment, type InboundStatus } from "@/types";
 import { useAiPageContext } from "@/components/ai/ai-context";
+import { t as tr, tx } from "@/lib/i18n";
 
 const STAGE_ICONS: Record<InboundStatus, React.ElementType> = {
   expected: CalendarClock,
@@ -72,7 +73,7 @@ export function InboundView() {
 
   const advance = (s: Row) => {
     const next = actions.advanceInbound(s.id);
-    if (next) toast.success(`${s.id} → ${INBOUND_STATUS[next].label}`, { description: next === "completed" ? "Stock posted to inventory" : s.supplierName });
+    if (next) toast.success(`${s.id} → ${INBOUND_STATUS[next].label}`, { description: next === "completed" ? tr("Stock posted to inventory") : s.supplierName });
   };
 
   const columns: ColumnDef<Row, unknown>[] = [
@@ -96,7 +97,7 @@ export function InboundView() {
         <div className="max-w-[200px]">
           <div className="truncate">{row.original.supplierName}</div>
           <div className="truncate text-2xs text-muted-foreground">
-            {row.original.carrier} · {row.original.pallets} plt
+            {row.original.carrier} · {row.original.pallets} {tr("plt")}
           </div>
         </div>
       ),
@@ -110,7 +111,7 @@ export function InboundView() {
         return (
           <div>
             <div className="tabular">{formatDateTime(row.original.arrivedAt ?? row.original.expectedAt)}</div>
-            <div className={late ? "text-2xs font-medium text-danger-text" : "text-2xs text-muted-foreground"}>{late ? "Overdue · " : row.original.arrivedAt ? "Arrived · " : "ETA · "}{formatRelative(row.original.arrivedAt ?? row.original.expectedAt)}</div>
+            <div className={late ? "text-2xs font-medium text-danger-text" : "text-2xs text-muted-foreground"}>{late ? tr("Overdue · ") : row.original.arrivedAt ? tr("Arrived · ") : tr("ETA · ")}{formatRelative(row.original.arrivedAt ?? row.original.expectedAt)}</div>
           </div>
         );
       },
@@ -140,15 +141,15 @@ export function InboundView() {
         if (!r.counted) return <span className="text-muted-foreground">—</span>;
         return (
           <div className="flex gap-1">
-            {r.variance === 0 && r.damaged === 0 && <Badge tone="success">Matched</Badge>}
-            {r.variance < 0 && <Badge tone="danger">{r.variance} short</Badge>}
-            {r.variance > 0 && <Badge tone="warning">+{r.variance} over</Badge>}
-            {r.damaged > 0 && <Badge tone="warning">{r.damaged} dmg</Badge>}
+            {r.variance === 0 && r.damaged === 0 && <Badge tone="success">{tr("Matched")}</Badge>}
+            {r.variance < 0 && <Badge tone="danger">{r.variance} {tr("short")}</Badge>}
+            {r.variance > 0 && <Badge tone="warning">+{r.variance} {tr("over")}</Badge>}
+            {r.damaged > 0 && <Badge tone="warning">{r.damaged} {tr("dmg")}</Badge>}
           </div>
         );
       },
     },
-    { accessorKey: "priority", header: "Priority", meta: { label: "Priority" }, filterFn: inArrayFilter, sortingFn: (a, b) => PRIORITY[a.original.priority].rank - PRIORITY[b.original.priority].rank, cell: ({ row }) => <Badge tone={PRIORITY[row.original.priority].tone}>{PRIORITY[row.original.priority].label}</Badge> },
+    { accessorKey: "priority", header: "Priority", meta: { label: "Priority" }, filterFn: inArrayFilter, sortingFn: (a, b) => PRIORITY[a.original.priority].rank - PRIORITY[b.original.priority].rank, cell: ({ row }) => <Badge tone={PRIORITY[row.original.priority].tone}>{tx(PRIORITY[row.original.priority].label)}</Badge> },
     { accessorKey: "status", header: "Status", meta: { label: "Status" }, filterFn: inArrayFilter, cell: ({ row }) => <StatusBadge map={INBOUND_STATUS} value={row.original.status} /> },
     {
       id: "action",
@@ -169,7 +170,7 @@ export function InboundView() {
           </Button>
         ) : (
           <span className="inline-flex items-center gap-1 text-2xs text-success-text">
-            <PackageCheck className="size-3.5" /> Closed
+            <PackageCheck className="size-3.5" /> {tr("Closed")}
           </span>
         ),
     },
@@ -178,8 +179,8 @@ export function InboundView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Inbound Operations"
-        description={`Receiving, quality control and putaway at ${warehouse.name}`}
+        title={tr("Inbound Operations")}
+        description={tr("Receiving, quality control and putaway at {name}", { name: warehouse.name })}
         actions={
           <Button
             onClick={() => {
@@ -187,7 +188,7 @@ export function InboundView() {
               setNewOpen(true);
             }}
           >
-            <Plus /> New ASN
+            <Plus /> {tr("New ASN")}
           </Button>
         }
       />
@@ -198,7 +199,7 @@ export function InboundView() {
         key={warehouse.id}
         columns={columns}
         data={data}
-        searchPlaceholder="Search ASN, PO, supplier, tracking…"
+        searchPlaceholder={tr("Search ASN, PO, supplier, tracking…")}
         searchText={(r) => `${r.id} ${r.poNumber} ${r.supplierName} ${r.trackingNumber} ${r.carrier} ${r.lines.map((l) => l.sku).join(" ")}`}
         facets={[
           { columnId: "supplierName", title: "Supplier", options: [...new Set(rows.map((r) => r.supplierName))].sort().map((s) => ({ label: s, value: s })) },
@@ -207,10 +208,10 @@ export function InboundView() {
         toolbar={
           <Tabs value={window_} onValueChange={(v) => setWindow(v as typeof window_)}>
             <TabsList variant="segmented">
-              <TabsTrigger value="open">Open</TabsTrigger>
-              <TabsTrigger value="today">Today</TabsTrigger>
-              <TabsTrigger value="week">Next 7 days</TabsTrigger>
-              <TabsTrigger value="all">All</TabsTrigger>
+              <TabsTrigger value="open">{tr("Open")}</TabsTrigger>
+              <TabsTrigger value="today">{tr("Today")}</TabsTrigger>
+              <TabsTrigger value="week">{tr("Next 7 days")}</TabsTrigger>
+              <TabsTrigger value="all">{tr("All")}</TabsTrigger>
             </TabsList>
           </Tabs>
         }
@@ -220,7 +221,7 @@ export function InboundView() {
         getRowId={(r) => r.id}
         exportName={`inbound-${warehouse.id}`}
         exportRow={(r) => ({ asn: r.id, po: r.poNumber, supplier: r.supplierName, carrier: r.carrier, expected_at: r.expectedAt, dock: r.dock ?? "", qty_expected: r.units, qty_received: r.received, variance: r.variance, damaged: r.damaged, status: r.status })}
-        emptyTitle={stage ? `No ${INBOUND_STATUS[stage as InboundStatus].label.toLowerCase()} shipments in this view` : undefined}
+        emptyTitle={stage ? tr("No {v0} shipments in this view", { v0: INBOUND_STATUS[stage as InboundStatus].label.toLowerCase() }) : undefined}
       />
 
       <InboundDrawer id={openId} onOpenChange={(o) => !o && setOpenId(null)} />

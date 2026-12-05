@@ -14,6 +14,7 @@ import { useHotkey } from "@/hooks/use-hotkey";
 import { useAiEntity } from "./ai-context";
 import { Answer, Sources } from "./ai-message";
 import { ActionCard } from "./ai-action-card";
+import { t, tx } from "@/lib/i18n";
 
 interface Msg { key: string; role: "user" | "assistant"; text: string; sources: AiSource[]; toolsUsed: number; actionIds: string[]; error?: string; pending?: boolean }
 type View = "chat" | "history" | "settings" | "approvals";
@@ -105,12 +106,12 @@ export function AiAssistant() {
     try {
       if (confirm) {
         const r = await api.aiConfirm(a.id);
-        if (r.status === "executed") { await apiSession.refresh(); toast.success("Done — recorded in the audit log"); }
-        else toast.success("Sent to an Admin for approval");
+        if (r.status === "executed") { await apiSession.refresh(); toast.success(t("Done — recorded in the audit log")); }
+        else toast.success(t("Sent to an Admin for approval"));
       }
       else await api.aiCancel(a.id);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "That didn't go through. Nothing was changed.");
+      toast.error(err instanceof ApiError ? err.message : t("That didn't go through. Nothing was changed."));
     } finally {
       if (convId) await reloadConversation(convId).catch(() => {});
       setBusyAction(null);
@@ -133,29 +134,29 @@ export function AiAssistant() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label={open ? "Close Stokka AI" : "Open Stokka AI"}
+        aria-label={open ? t("Close Stokka AI") : t("Open Stokka AI")}
         aria-expanded={open}
         className="fixed bottom-4 right-4 z-40 flex h-11 items-center gap-2 rounded-full bg-primary px-4 text-[13px] font-medium text-white shadow-lg transition hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 print:hidden"
         data-testid="ai-launcher"
       >
-        <Sparkles className="size-4" aria-hidden /> Ask Stokka AI
+        <Sparkles className="size-4" aria-hidden /> {t("Ask Stokka AI")}
       </button>
 
       {open && (
-        <section role="dialog" aria-label="Stokka AI assistant" data-testid="ai-panel" className="fixed inset-x-2 bottom-2 z-50 flex max-h-[calc(100vh-1rem)] flex-col overflow-hidden rounded-xl border bg-surface shadow-2xl sm:inset-x-auto sm:bottom-4 sm:right-4 sm:h-[640px] sm:w-[420px] print:hidden">
+        <section role="dialog" aria-label={t("Stokka AI assistant")} data-testid="ai-panel" className="fixed inset-x-2 bottom-2 z-50 flex max-h-[calc(100vh-1rem)] flex-col overflow-hidden rounded-xl border bg-surface shadow-2xl sm:inset-x-auto sm:bottom-4 sm:right-4 sm:h-[640px] sm:w-[420px] print:hidden">
           <header className="flex items-center gap-2 border-b px-3 py-2.5">
             <Sparkles className="size-4 text-primary" aria-hidden />
-            <h2 className="flex-1 text-sm font-semibold">Stokka AI</h2>
-            <Button variant="ghost" size="icon" aria-label="New chat" title="New chat" onClick={newChat}><MessageSquarePlus className="size-4" /></Button>
-            <Button variant="ghost" size="icon" aria-label="History" title="History" onClick={() => setView(view === "history" ? "chat" : "history")}><History className="size-4" /></Button>
+            <h2 className="flex-1 text-sm font-semibold">{t("Stokka AI")}</h2>
+            <Button variant="ghost" size="icon" aria-label={t("New chat")} title={t("New chat")} onClick={newChat}><MessageSquarePlus className="size-4" /></Button>
+            <Button variant="ghost" size="icon" aria-label={t("History")} title={t("History")} onClick={() => setView(view === "history" ? "chat" : "history")}><History className="size-4" /></Button>
             {status.canManage && (
-              <Button variant="ghost" size="icon" className="relative" aria-label={`Approvals${status.pendingApprovals ? `, ${status.pendingApprovals} waiting` : ""}`} title="Approvals" onClick={() => setView(view === "approvals" ? "chat" : "approvals")}>
+              <Button variant="ghost" size="icon" className="relative" aria-label={t("Approvals{v0}", { v0: status.pendingApprovals ? `, ${status.pendingApprovals} waiting` : "" })} title={t("Approvals")} onClick={() => setView(view === "approvals" ? "chat" : "approvals")}>
                 <ClipboardCheck className="size-4" />
                 {status.pendingApprovals > 0 && <span className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] font-semibold text-white" data-testid="ai-approvals-count">{status.pendingApprovals}</span>}
               </Button>
             )}
-            {status.canManage && <Button variant="ghost" size="icon" aria-label="Assistant settings" title="Settings" onClick={() => setView(view === "settings" ? "chat" : "settings")}><Settings2 className="size-4" /></Button>}
-            <Button variant="ghost" size="icon" aria-label="Close" onClick={() => setOpen(false)}><X className="size-4" /></Button>
+            {status.canManage && <Button variant="ghost" size="icon" aria-label={t("Assistant settings")} title={t("Settings")} onClick={() => setView(view === "settings" ? "chat" : "settings")}><Settings2 className="size-4" /></Button>}
+            <Button variant="ghost" size="icon" aria-label={t("Close")} onClick={() => setOpen(false)}><X className="size-4" /></Button>
           </header>
 
           {view === "history" && <History_ onOpen={openConversation} />}
@@ -164,8 +165,8 @@ export function AiAssistant() {
           {view === "chat" && !status.enabled && (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-[13px]">
               <Sparkles className="size-6 text-muted-foreground" aria-hidden />
-              <p className="font-medium">Stokka AI is off for your company</p>
-              <p className="text-muted-foreground">{status.canManage ? "Questions are sent to our AI provider (Groq) together with the warehouse data needed to answer them. Switch it on in the settings (gear icon) when you're ready." : "Ask an Admin to switch it on."}</p>
+              <p className="font-medium">{t("Stokka AI is off for your company")}</p>
+              <p className="text-muted-foreground">{status.canManage ? t("Questions are sent to our AI provider (Groq) together with the warehouse data needed to answer them. Switch it on in the settings (gear icon) when you're ready.") : t("Ask an Admin to switch it on.")}</p>
             </div>
           )}
           {view === "chat" && status.enabled && (
@@ -173,17 +174,17 @@ export function AiAssistant() {
               <div className="flex-1 space-y-4 overflow-y-auto px-3 py-3" aria-live="polite" data-testid="ai-messages">
                 {msgs.length === 0 && (
                   <div className="space-y-3">
-                    <p className="text-[13px] text-muted-foreground">Ask about stock, orders, movements or what to do next. I only see what your role allows, and I never change anything without your confirmation.</p>
+                    <p className="text-[13px] text-muted-foreground">{t("Ask about stock, orders, movements or what to do next. I only see what your role allows, and I never change anything without your confirmation.")}</p>
                     <div className="flex flex-col gap-1.5">
                       {suggestions.map((s) => <button key={s} type="button" onClick={() => void send(s)} className="rounded-lg border bg-subtle px-3 py-2 text-left text-[13px] hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">{s}</button>)}
                     </div>
                   </div>
                 )}
                 {msgs.map((m) => m.role === "user" ? (
-                  <div key={m.key} className="ml-8 rounded-lg bg-primary/10 px-3 py-2 text-[13px]" data-testid="ai-user-msg">{m.text}</div>
+                  <div key={m.key} className="ml-8 rounded-lg bg-primary/10 px-3 py-2 text-[13px]" data-testid="ai-user-msg">{tx(m.text)}</div>
                 ) : (
                   <div key={m.key} className="space-y-2" data-testid="ai-answer">
-                    {m.text ? <Answer text={m.text} /> : m.pending && !m.error ? <p className="flex items-center gap-2 text-[13px] text-muted-foreground"><Loader2 className="size-3.5 animate-spin" aria-hidden />{tool ? toolLabel(tool) : "Thinking"}…</p> : null}
+                    {m.text ? <Answer text={m.text} /> : m.pending && !m.error ? <p className="flex items-center gap-2 text-[13px] text-muted-foreground"><Loader2 className="size-3.5 animate-spin" aria-hidden />{tool ? toolLabel(tool) : t("Thinking")}…</p> : null}
                     {m.pending && m.text && tool && <p className="flex items-center gap-2 text-2xs text-muted-foreground"><Loader2 className="size-3 animate-spin" aria-hidden />{toolLabel(tool)}…</p>}
                     {m.error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-[13px] text-destructive">{m.error}</p>}
                     {!m.pending && m.text && <Sources sources={m.sources} toolsUsed={m.toolsUsed} />}
@@ -202,15 +203,15 @@ export function AiAssistant() {
                     onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(input); } }}
                     maxLength={2000}
                     rows={1}
-                    aria-label="Message Stokka AI"
-                    placeholder="Ask about your warehouse…"
+                    aria-label={t("Message Stokka AI")}
+                    placeholder={t("Ask about your warehouse…")}
                     className="max-h-28 min-h-9 flex-1 resize-none rounded-md border bg-surface px-3 py-2 text-[13px] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   />
                   {running
-                    ? <Button type="button" size="sm" variant="outline" onClick={() => abort.current?.abort()}>Stop</Button>
-                    : <Button type="submit" size="icon" aria-label="Send" disabled={!input.trim()}><ArrowUp className="size-4" /></Button>}
+                    ? <Button type="button" size="sm" variant="outline" onClick={() => abort.current?.abort()}>{t("Stop")}</Button>
+                    : <Button type="submit" size="icon" aria-label={t("Send")} disabled={!input.trim()}><ArrowUp className="size-4" /></Button>}
                 </div>
-                <p className="mt-1.5 text-2xs text-muted-foreground">AI can make mistakes. Check important numbers in the linked screens.</p>
+                <p className="mt-1.5 text-2xs text-muted-foreground">{t("AI can make mistakes. Check important numbers in the linked screens.")}</p>
               </form>
             </>
           )}
@@ -226,15 +227,15 @@ function History_({ onOpen }: { onOpen: (id: string) => void }) {
   React.useEffect(() => { void load(); }, [load]);
   return (
     <div className="flex-1 overflow-y-auto p-3" data-testid="ai-history">
-      {list === null ? <p className="text-[13px] text-muted-foreground">Loading…</p> : list.length === 0 ? <p className="text-[13px] text-muted-foreground">No conversations yet. Only you can see your conversations.</p> : (
+      {list === null ? <p className="text-[13px] text-muted-foreground">{t("Loading…")}</p> : list.length === 0 ? <p className="text-[13px] text-muted-foreground">{t("No conversations yet. Only you can see your conversations.")}</p> : (
         <ul className="space-y-1">
           {list.map((c) => (
             <li key={c.id} className="flex items-center gap-1">
               <button type="button" onClick={() => onOpen(c.id)} className="min-w-0 flex-1 rounded-md px-2.5 py-2 text-left text-[13px] hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                <span className="block truncate font-medium">{c.title}</span>
+                <span className="block truncate font-medium">{tx(c.title)}</span>
                 <span className="text-2xs text-muted-foreground">{new Date(c.updatedAt).toLocaleString()}</span>
               </button>
-              <Button variant="ghost" size="icon" aria-label={`Delete conversation ${c.title}`} onClick={() => api.aiDeleteConversation(c.id).then(load).catch(() => toast.error("Couldn't delete"))}><Trash2 className="size-4" /></Button>
+              <Button variant="ghost" size="icon" aria-label={t("Delete conversation {title}", { title: c.title })} onClick={() => api.aiDeleteConversation(c.id).then(load).catch(() => toast.error(t("Couldn't delete")))}><Trash2 className="size-4" /></Button>
             </li>
           ))}
         </ul>
@@ -251,18 +252,18 @@ function ApprovalsPane({ onChanged }: { onChanged: () => void }) {
   async function decide(id: string, approve: boolean) {
     setBusy(id);
     try {
-      if (approve) { await api.aiApprove(id); await apiSession.refresh(); toast.success("Approved and made — recorded in the audit log"); }
-      else { await api.aiReject(id); toast.success("Declined. Nothing was changed."); }
-    } catch (err) { toast.error(err instanceof ApiError ? err.message : "That didn't go through. Nothing was changed."); }
+      if (approve) { await api.aiApprove(id); await apiSession.refresh(); toast.success(t("Approved and made — recorded in the audit log")); }
+      else { await api.aiReject(id); toast.success(t("Declined. Nothing was changed.")); }
+    } catch (err) { toast.error(err instanceof ApiError ? err.message : t("That didn't go through. Nothing was changed.")); }
     finally { setBusy(null); await load(); onChanged(); }
   }
   return (
     <div className="flex-1 space-y-3 overflow-y-auto p-3" data-testid="ai-approvals">
-      <p className="text-xs text-muted-foreground">Changes that people asked Stokka AI to prepare. Nothing happens until you approve it.</p>
-      {list === null ? <p className="text-[13px] text-muted-foreground">Loading…</p> : list.length === 0 ? <p className="text-[13px] text-muted-foreground">Nothing is waiting for approval.</p> : list.map((a) => (
+      <p className="text-xs text-muted-foreground">{t("Changes that people asked Stokka AI to prepare. Nothing happens until you approve it.")}</p>
+      {list === null ? <p className="text-[13px] text-muted-foreground">{t("Loading…")}</p> : list.length === 0 ? <p className="text-[13px] text-muted-foreground">{t("Nothing is waiting for approval.")}</p> : list.map((a) => (
         <div key={a.id} data-testid="ai-approval">
-          <p className="mb-1 text-2xs text-muted-foreground">Requested by {a.requestedBy} · {a.site} · {new Date(a.submittedAt).toLocaleString()}</p>
-          <ActionCard action={{ id: a.id, kind: a.kind, summary: a.summary, preview: a.preview, status: "proposed", result: null, error: null, createdAt: a.submittedAt }} busy={busy === a.id} isAdmin approveLabel="Approve" cancelLabel="Decline" onConfirm={() => void decide(a.id, true)} onCancel={() => void decide(a.id, false)} />
+          <p className="mb-1 text-2xs text-muted-foreground">{t("Requested by")} {a.requestedBy} · {a.site} · {new Date(a.submittedAt).toLocaleString()}</p>
+          <ActionCard action={{ id: a.id, kind: a.kind, summary: a.summary, preview: a.preview, status: "proposed", result: null, error: null, createdAt: a.submittedAt }} busy={busy === a.id} isAdmin approveLabel={t("Approve")} cancelLabel={t("Decline")} onConfirm={() => void decide(a.id, true)} onCancel={() => void decide(a.id, false)} />
         </div>
       ))}
     </div>
@@ -272,29 +273,29 @@ function ApprovalsPane({ onChanged }: { onChanged: () => void }) {
 function SettingsPane({ status, onChanged }: { status: AiStatus; onChanged: () => void }) {
   const [usage, setUsage] = React.useState<Awaited<ReturnType<typeof api.aiUsage>> | null>(null);
   React.useEffect(() => { api.aiUsage().then(setUsage).catch(() => setUsage(null)); }, [status.usedToday]);
-  const save = (b: Parameters<typeof api.aiSettings>[0]) => api.aiSettings(b).then(onChanged).catch((e) => toast.error(e instanceof ApiError ? e.message : "Couldn't save"));
+  const save = (b: Parameters<typeof api.aiSettings>[0]) => api.aiSettings(b).then(onChanged).catch((e) => toast.error(e instanceof ApiError ? e.message : t("Couldn't save")));
   const total = usage?.days.reduce((s, d) => s + d.inputTokens + d.outputTokens, 0) ?? 0;
   return (
     <div className="flex-1 space-y-4 overflow-y-auto p-3 text-[13px]" data-testid="ai-settings">
       <label className="flex items-center justify-between gap-3">
-        <span><span className="block font-medium">Enable Stokka AI for this company</span><span className="text-xs text-muted-foreground">Questions and the warehouse data needed to answer them are sent to Groq. Each person still only gets what their role allows.</span></span>
-        <Switch checked={status.enabled} onCheckedChange={(v) => void save({ enabled: v })} aria-label="Enable Stokka AI" />
+        <span><span className="block font-medium">{t("Enable Stokka AI for this company")}</span><span className="text-xs text-muted-foreground">{t("Questions and the warehouse data needed to answer them are sent to Groq. Each person still only gets what their role allows.")}</span></span>
+        <Switch checked={status.enabled} onCheckedChange={(v) => void save({ enabled: v })} aria-label={t("Enable Stokka AI")} />
       </label>
       <label className="block">
-        <span className="mb-1 block font-medium">Model</span>
-        <select className="h-9 w-full rounded-md border bg-surface px-2" value={status.model} onChange={(e) => void save({ model: e.target.value })} aria-label="Model">
+        <span className="mb-1 block font-medium">{t("Model")}</span>
+        <select className="h-9 w-full rounded-md border bg-surface px-2" value={status.model} onChange={(e) => void save({ model: e.target.value })} aria-label={t("Model")}>
           {status.models.map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
       </label>
       <div>
-        <p className="font-medium">Today</p>
-        <p className="text-xs text-muted-foreground">{status.usedToday.toLocaleString()} of {status.dailyTokenBudget.toLocaleString()} tokens used</p>
+        <p className="font-medium">{t("Today")}</p>
+        <p className="text-xs text-muted-foreground">{status.usedToday.toLocaleString()} {t("of")} {status.dailyTokenBudget.toLocaleString()} {t("tokens used")}</p>
       </div>
       {usage && (
         <div>
-          <p className="font-medium">Last days · {total.toLocaleString()} tokens</p>
-          <ul className="mt-1 space-y-0.5 text-xs">{usage.days.slice(0, 7).map((d) => <li key={d.day} className="flex justify-between"><span>{d.day}</span><span className="text-muted-foreground">{d.messages} msgs · {(d.inputTokens + d.outputTokens).toLocaleString()} tok{d.costUsd != null ? ` · ≈$${d.costUsd.toFixed(3)}` : ""}</span></li>)}</ul>
-          <p className="mt-1 text-2xs text-muted-foreground">{usage.note}</p>
+          <p className="font-medium">{t("Last days ·")} {total.toLocaleString()} {t("tokens")}</p>
+          <ul className="mt-1 space-y-0.5 text-xs">{usage.days.slice(0, 7).map((d) => <li key={d.day} className="flex justify-between"><span>{d.day}</span><span className="text-muted-foreground">{d.messages} {t("msgs ·")} {(d.inputTokens + d.outputTokens).toLocaleString()} {t("tok")}{d.costUsd != null ? ` · ≈$${d.costUsd.toFixed(3)}` : ""}</span></li>)}</ul>
+          <p className="mt-1 text-2xs text-muted-foreground">{tx(usage.note)}</p>
         </div>
       )}
     </div>
