@@ -100,6 +100,7 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
       }
       return call<ApiUser>("GET", "/auth/me");
     },
+    auditIntegrity: () => call<{ ok: boolean; tenants: number; seals: number; rowsChecked: number; unsealedRows: number; problems: { kind: string; detail: string }[] }>("GET", "/diagnostics/audit-integrity"),
     mfaStatus: () => call<{ available: boolean; eligible: boolean; enabled: boolean; verified: boolean; requiredForAdmins: boolean; recoveryCodesLeft: number }>("GET", "/auth/mfa"),
     mfaEnroll: () => call<{ secret: string; otpauthUri: string }>("POST", "/auth/mfa/enroll"),
     mfaConfirm: (code: string) => call<{ ok: boolean; recoveryCodes: string[] }>("POST", "/auth/mfa/confirm", { code }),

@@ -26,6 +26,7 @@ import { WAREHOUSES } from "@/lib/constants";
 import { LAYOUTS } from "@/data/warehouse";
 import { cn } from "@/lib/utils";
 import { TwoStepCard } from "./two-step-card";
+import { AuditCheckCard } from "./audit-check-card";
 import { t as tr, tx } from "@/lib/i18n";
 
 const DEFAULTS = {
@@ -244,7 +245,7 @@ export function SettingsView() {
         </TabsContent>
 
         <TabsContent value="devices"><DevicesPanel /></TabsContent>
-        {API_MODE && <TabsContent value="security" className="mt-4"><TwoStepCard /></TabsContent>}
+        {API_MODE && <TabsContent value="security" className="mt-4 space-y-4"><TwoStepCard /><AuditCheckCard /></TabsContent>}
         {API_MODE && <TabsContent value="automation" className="mt-4 max-w-4xl space-y-4"><AutomationCard /><WorkflowCard /></TabsContent>}
 
         <TabsContent value="integrations" className="mt-4">
