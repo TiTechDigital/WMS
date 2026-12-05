@@ -1,0 +1,46 @@
+name: backup-verify
+# Monthly proof that the latest backup restores: fetch, check the manifest hash, decrypt, restore into a scratch database,
+# then check every table, ledger against stock, the audit chain and row-level security. Does nothing until BACKUPS_ENABLED is 'true'.
+# BACKUP_FETCH_CMD (secret) is any command that downloads the newest wms-*.dump.age and its manifest into $BACKUP_DIR (provider-neutral).
+# BACKUP_AGE_IDENTITY (secret) is a private key that is also a recipient of the backups. Use a key made for verification, separate from the offline recovery keys.
+on:
+  schedule: [{ cron: "41 4 1 * *" }]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  verify:
+    if: vars.BACKUPS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: wms, POSTGRES_PASSWORD: wms, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U wms" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/api/package-lock.json }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq age postgresql-client
+      - run: npm ci
+        working-directory: apps/api
+      - name: Fetch the latest backup
+        env: { BACKUP_FETCH_CMD: "${{ secrets.BACKUP_FETCH_CMD }}", BACKUP_DIR: "${{ runner.temp }}/backups" }
+        run: mkdir -p "$BACKUP_DIR" && bash -c "$BACKUP_FETCH_CMD"
+      - name: Restore and verify
+        env:
+          BACKUP_DIR: ${{ runner.temp }}/backups
+          ADMIN_URL: postgres://wms:wms@localhost:5432/postgres
+          IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
+        run: |
+          umask 077; printf '%s\n' "$IDENTITY" > "$RUNNER_TEMP/identity.txt"
+          latest="$(ls -1 "$BACKUP_DIR"/wms-*.dump.age | sort | tail -1)"
+          BACKUP_AGE_IDENTITY_FILE="$RUNNER_TEMP/identity.txt" apps/api/scripts/restore-verify.sh "$latest"
+          shred -u "$RUNNER_TEMP/identity.txt" || true
+      - name: Alert on failure
+        if: failure()
+        env: { HOOK: "${{ secrets.BACKUP_ALERT_WEBHOOK }}" }
+        run: |
+          echo "::error::The monthly restore verification FAILED. Treat backups as unproven until it passes."
+          if [ -n "$HOOK" ]; then curl -fsS -m 20 -X POST -H 'content-type: application/json' -d '{"text":"Stokka restore verification FAILED (workflow run '"$GITHUB_RUN_ID"')"}' "$HOOK" || true; fi

@@ -34,3 +34,8 @@ Security-specific tests added: `trust-proxy.test.ts` (7), `startup-seed.test.ts`
 
 ## Stage 10 (H3 audit integrity)
 * `audit-integrity.test.ts` 13 tests; full API suite 42 files / 386 tests passed. `scripts/verify-audit.ts` run on the test database: exit 0. Not run on any real database or under load.
+
+## Stage 11 (M8 backups/DR)
+* `backup-selftest.sh`: 10 passed, 0 failed (local PostgreSQL 16, age 1.1.1). Restore verification of an e2e-seeded database: 62 tables, 0 ledger mismatches, audit chain ok, RLS on everywhere.
+* Read-only backup role verified manually (dump OK; delete/insert/truncate refused).
+* Not executed: GitHub workflows, uploads, any provider, Neon, production-size restore (so no RTO measurement).

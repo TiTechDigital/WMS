@@ -16,7 +16,7 @@ TESTED means: automated tests written for the specific risk pass locally against
 | 8 | MFA (TOTP) | H4 | TESTED | API tests only; no browser e2e |
 | 9 | Database roles and RLS | H2 | TESTED | Local, restricted role; not verified in staging or production; FORCE not enabled |
 | 10 | Audit integrity | H3 | TESTED | Async sealing; head hash must be anchored outside the DB |
-| 11 | Backups and disaster recovery | M8 | NOT STARTED | High-risk: waiting for approval. |
+| 11 | Backups and DR | M8 | TESTED | Scripts tested locally; workflows not executed; no provider selected |
 | 12 | Remaining hardening | - | NOT STARTED | Idle timeout, generic auth errors, progressive delays, offline queue cleanup, document handling. CSP and security headers are already TESTED (see `printing-security.md` for none; headers are in `next.config.ts`, evidence in `test-evidence.md`). |
 
 ## Honest limits

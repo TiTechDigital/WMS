@@ -1,0 +1,29 @@
+name: backup
+# Daily encrypted backup. Does NOTHING until the repository variable BACKUPS_ENABLED is set to 'true' and the secrets below exist.
+# No storage provider is chosen here: BACKUP_UPLOAD_CMD (a secret) is whatever command uploads the file given as $1 (aws s3 cp, rclone, gsutil...).
+# The database credential must be the read-only backup role (apps/api/scripts/backup-role.sql), never the owner or the app role.
+on:
+  schedule: [{ cron: "17 3 * * *" }]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  backup:
+    if: vars.BACKUPS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Install tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age postgresql-client
+      - name: Encrypted backup
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_AGE_RECIPIENTS: ${{ secrets.BACKUP_AGE_RECIPIENTS }}
+          BACKUP_UPLOAD_CMD: ${{ secrets.BACKUP_UPLOAD_CMD }}
+          BACKUP_DIR: ${{ runner.temp }}/backups
+        run: apps/api/scripts/backup-encrypted.sh
+      - name: Alert on failure
+        if: failure()
+        env: { HOOK: "${{ secrets.BACKUP_ALERT_WEBHOOK }}" }
+        run: |
+          echo "::error::Backup failed. A failed backup is an incident: the last good backup is the recovery point."
+          if [ -n "$HOOK" ]; then curl -fsS -m 20 -X POST -H 'content-type: application/json' -d '{"text":"Stokka backup FAILED (workflow run '"$GITHUB_RUN_ID"')"}' "$HOOK" || true; fi
