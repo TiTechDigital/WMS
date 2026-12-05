@@ -47,10 +47,11 @@ export function authRoutes(app: FastifyInstance, db: Db) {
       if (!(await deviceCredentialsValid(db, devId, devKey, u.tenant_id))) throw new HttpError(403, "device_locked", "This device is switched off or no longer enrolled. Ask an Admin.");
       deviceId = devId;
     }
+    const mfaOn = config.mfaEnabled && !!(await db.query("SELECT 1 FROM user_mfa WHERE user_id = $1 AND enabled_at IS NOT NULL", [u.id])).rowCount;
     const { token, expiresAt } = await createSession(db, u.id, req.headers["user-agent"], deviceId);
     await audit(db, { tenantId: u.tenant_id, userId: u.id, action: "login.ok", entity: email });
     reply.setCookie(config.cookieName, token, { httpOnly: true, sameSite: "lax", secure: config.secureCookies, path: "/", expires: expiresAt });
-    return { ok: true };
+    return { ok: true, mfaRequired: mfaOn }; // the session exists but is limited to /auth/* until the code is given
   });
 
   app.post("/auth/logout", async (req, reply) => {
@@ -117,6 +118,6 @@ export function authRoutes(app: FastifyInstance, db: Db) {
 
   app.get("/auth/me", async (req) => {
     const u = requireAuth(req);
-    return { id: u.id, name: u.name, email: u.email, role: u.role, siteIds: u.siteIds, extraModules: u.extraModules, hiddenModules: u.hiddenModules, portalCustomer: u.portalCustomer };
+    return { id: u.id, name: u.name, email: u.email, role: u.role, siteIds: u.siteIds, extraModules: u.extraModules, hiddenModules: u.hiddenModules, portalCustomer: u.portalCustomer, mfaRequired: config.mfaEnabled && u.mfaEnabled && !u.mfaVerifiedAt };
   });
 }

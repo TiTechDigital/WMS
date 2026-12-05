@@ -5,7 +5,7 @@ import { withTx, type Db, type Tx } from "../db.js";
 import { config } from "../config.js";
 import { audit } from "../audit.js";
 import { hashPassword } from "../auth/password.js";
-import { requirePermission } from "../plugins/auth.js";
+import { requirePermission, requireStepUp } from "../plugins/auth.js";
 import { conflict, HttpError, notFound } from "../errors.js";
 import { localeOf, translate } from "../i18n.js";
 import { inviteMail, passwordResetMail, sendMail } from "../services/mail.js";
@@ -50,6 +50,7 @@ export function userRoutes(app: FastifyInstance, db: Db) {
 
   app.post("/users", async (req, reply) => {
     const u = requirePermission(req, "users.manage");
+    requireStepUp(req);
     const b = Create.parse(req.body);
     if (b.portalCustomer && b.role !== "Viewer") throw new HttpError(422, "portal_role", "A customer-portal login must have the Viewer role.");
     await ownSites(db, u.tenantId, b.siteIds);
@@ -76,6 +77,7 @@ export function userRoutes(app: FastifyInstance, db: Db) {
 
   app.patch("/users/:id", async (req) => {
     const u = requirePermission(req, "users.manage");
+    requireStepUp(req);
     const id = Id.parse((req.params as { id: string }).id);
     const b = Patch.parse(req.body);
     const target = (await db.query("SELECT id, email, role, active, password_set, portal_customer FROM users WHERE id = $1 AND tenant_id = $2", [id, u.tenantId])).rows[0];

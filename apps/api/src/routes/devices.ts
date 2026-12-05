@@ -5,7 +5,7 @@ import net from "node:net";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { Db } from "../db.js";
 import { audit } from "../audit.js";
-import { requireAuth, requirePermission } from "../plugins/auth.js";
+import { requireAuth, requirePermission, requireStepUp } from "../plugins/auth.js";
 import { bindSessionToDevice, deleteDeviceSessions } from "../auth/sessions.js";
 import { conflict, HttpError, notFound } from "../errors.js";
 import { LABEL_KINDS, validateTemplate, type LabelKind } from "@/lib/label-template";
@@ -81,6 +81,7 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
 
   app.post("/devices", async (req, reply) => {
     const u = requirePermission(req, "settings.edit");
+    requireStepUp(req); // enrolling hardware
     const b = Create.parse(req.body);
     const code = b.kind !== "printer" ? newCode() : null;
     if (b.agentId) await ownedAgent(u.tenantId, b.agentId);
@@ -116,6 +117,7 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
   /** A new code replaces the old one and cuts the device off until it enrols again. */
   app.post("/devices/:id/enrollment", async (req) => {
     const u = requirePermission(req, "settings.edit");
+    requireStepUp(req);
     const { id } = z.object({ id: Id }).parse(req.params);
     const code = newCode();
     const r = await db.query("UPDATE devices SET enrollment_code_hash = $3, enrollment_expires_at = now() + make_interval(mins => $4), token_hash = NULL, enrolled_at = NULL WHERE id = $1 AND tenant_id = $2 AND kind IN ('handheld','agent')", [id, u.tenantId, sha(code), ENROLL_MINUTES]);
@@ -259,6 +261,7 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
   });
   app.put("/device-policy", async (req) => {
     const u = requirePermission(req, "settings.edit");
+    requireStepUp(req);
     const b = z.object({ requireEnrolledHandhelds: z.boolean().optional(), operatorsNeedDevice: z.boolean().optional(), rules: Rules.partial().strict().optional() }).strict().parse(req.body);
     await db.query(
       "UPDATE tenants SET require_enrolled_handhelds = COALESCE($2, require_enrolled_handhelds), operators_need_device = COALESCE($4, operators_need_device), handheld_rules = handheld_rules || $3::jsonb WHERE id = $1",

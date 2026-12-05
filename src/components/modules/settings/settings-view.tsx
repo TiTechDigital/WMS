@@ -25,6 +25,7 @@ import { useInitialParam, useQueryFlag } from "@/hooks/use-query-flag";
 import { WAREHOUSES } from "@/lib/constants";
 import { LAYOUTS } from "@/data/warehouse";
 import { cn } from "@/lib/utils";
+import { TwoStepCard } from "./two-step-card";
 import { t as tr, tx } from "@/lib/i18n";
 
 const DEFAULTS = {
@@ -104,6 +105,7 @@ export function SettingsView() {
           <TabsTrigger value="notifications">{tr("Notifications")}</TabsTrigger>
           <TabsTrigger value="integrations">{tr("Integrations")}</TabsTrigger>
           <TabsTrigger value="devices">{tr("Devices & printing")}</TabsTrigger>
+          {API_MODE && <TabsTrigger value="security">{tr("Security")}</TabsTrigger>}
           {API_MODE && <TabsTrigger value="automation">{tr("Automation & workflows")}</TabsTrigger>}
           <TabsTrigger value="profile">{tr("My profile")}</TabsTrigger>
         </TabsList>
@@ -242,6 +244,7 @@ export function SettingsView() {
         </TabsContent>
 
         <TabsContent value="devices"><DevicesPanel /></TabsContent>
+        {API_MODE && <TabsContent value="security" className="mt-4"><TwoStepCard /></TabsContent>}
         {API_MODE && <TabsContent value="automation" className="mt-4 max-w-4xl space-y-4"><AutomationCard /><WorkflowCard /></TabsContent>}
 
         <TabsContent value="integrations" className="mt-4">

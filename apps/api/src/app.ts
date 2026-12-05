@@ -39,6 +39,7 @@ import { layoutRoutes } from "./routes/layout.js";
 import { userRoutes } from "./routes/users.js";
 import { pickTaskRoutes } from "./routes/pick-tasks.js";
 import { requireAuth, requirePermission } from "./plugins/auth.js";
+import { mfaRoutes, type MfaOptions } from "./routes/mfa.js";
 import { aiRoutes } from "./routes/ai.js";
 import { createGroqProvider } from "./ai/groq.js";
 import { createMockProvider } from "./ai/scripted-provider.js";
@@ -46,7 +47,7 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; snapshotWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
+export interface AppOptions { mfa?: MfaOptions; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; snapshotWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
 
 /**
  * Fastify refuses to count hops on its own (it fails closed), so a hop count becomes an explicit rule here:
@@ -154,6 +155,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   app.register(async (scope) => {
     authPlugin(scope, db);
     authRoutes(scope, db);
+    mfaRoutes(scope, db, opts.mfa);
     // Lets an Admin see which address the server resolves for them, to verify the TRUST_PROXY setting after a deploy. Reveals only the caller's own request.
     scope.get("/diagnostics/client-ip", async (req) => {
       requirePermission(req, "settings.edit");

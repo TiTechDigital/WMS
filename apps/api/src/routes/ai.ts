@@ -6,7 +6,7 @@ import { config } from "../config.js";
 import { audit } from "../audit.js";
 import { HttpError, notFound } from "../errors.js";
 import { createLimiter } from "../rate-limit.js";
-import { requireAuth, requirePermission } from "../plugins/auth.js";
+import { requireAuth, requirePermission, requireStepUp } from "../plugins/auth.js";
 import type { AuthUser } from "../auth/sessions.js";
 import { effectiveModules, moduleOfPath, type ModuleKey } from "@/lib/domain/modules";
 import type { ChatMessage, LlmProvider } from "../ai/types.js";
@@ -69,6 +69,7 @@ export function aiRoutes(app: FastifyInstance, db: Db, o: AiOptions) {
 
   app.put("/ai/settings", async (req) => {
     const u = requirePermission(req, "settings.edit");
+    requireStepUp(req);
     const b = Settings.parse(req.body);
     if (b.model && !config.aiModels.includes(b.model)) throw new HttpError(422, "unknown_model", `Choose one of: ${config.aiModels.join(", ")}.`);
     await db.query(

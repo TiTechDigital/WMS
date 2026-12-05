@@ -30,6 +30,10 @@ export const config = {
   edgeSecrets: parseEdgeSecrets(process.env.EDGE_SECRETS),
   /** When 1, protected routes refuse any request that did not come through the edge (health checks stay open). Off while rolling out. */
   edgeEnforce: process.env.EDGE_ENFORCE === "1",
+  /** Feature flag. Off: MFA is completely inert (no enrolment, no challenge), which is also the rollback. On: needs MFA_ENCRYPTION_KEY. */
+  mfaEnabled: process.env.MFA_ENABLED === "1",
+  /** How long a verified code counts for sensitive actions (minutes). */
+  mfaStepUpMinutes: Number(process.env.MFA_STEP_UP_MINUTES ?? 15),
   loginsPerIp: Number(process.env.RATE_LIMIT_LOGIN_MAX ?? 20),
   loginWindowMs: 10 * 60 * 1000,
   requestsPerMinute: Number(process.env.RATE_LIMIT_MAX ?? 600),

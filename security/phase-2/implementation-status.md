@@ -13,7 +13,7 @@ TESTED means: automated tests written for the specific risk pass locally against
 | 5 | CI security scanning | H5 | IMPLEMENTED | `security.yml` written; **has never run on GitHub**. npm audit and CycloneDX commands run locally; Semgrep, Gitleaks, Trivy not executed anywhere yet. |
 | 6 | Proxy / edge-secret design | H1 | TESTED | Edge secret + validated client address + optional enforcement; not yet verified on Vercel/Render. `api-proxy-security.md`. |
 | 7 | Device-bound sessions | N1 | TESTED | API tests pass; browser e2e see test-evidence.md |
-| 8 | MFA (TOTP) | H4 | NOT STARTED | |
+| 8 | MFA (TOTP) | H4 | TESTED | API tests only; no browser e2e |
 | 9 | Database roles and RLS | H2 | NOT STARTED | High-risk: waiting for approval. |
 | 10 | Audit integrity | H3 | NOT STARTED | High-risk: waiting for approval. Append-only triggers already exist (earlier work) but the application can still disable them; that is the open finding. |
 | 11 | Backups and disaster recovery | M8 | NOT STARTED | High-risk: waiting for approval. |

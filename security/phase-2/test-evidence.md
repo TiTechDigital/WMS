@@ -21,3 +21,7 @@ Security-specific tests added: `trust-proxy.test.ts` (7), `startup-seed.test.ts`
 ## Stage 7 (N1 device-bound sessions)
 * API vitest: 39 files / 339 tests passed (`apps/api`, includes `test/device-sessions.test.ts`). One earlier full run had one failure that did not reproduce in two re-runs; cause unidentified.
 * Browser e2e (`playwright.api.config.ts`): full run 45 passed + 1 failed (the handheld switch-off test, whose expectation changed because revoking now ends the session); after updating that assertion, `e2e-api/handheld.spec.ts` 10 passed. The full e2e-api suite was not re-run end to end after the assertion change.
+
+## Stage 8 (H4 MFA)
+* API vitest: 40 files / 359 passed (includes `mfa.test.ts`, 20 tests). Root vitest: 45 files / 366 passed. `tsc` clean in both packages; eslint clean for `src`.
+* Not executed: browser e2e for the code step / Settings card; anything on Render/Vercel.

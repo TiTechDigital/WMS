@@ -42,16 +42,19 @@ export function LoginView() {
   const [password, setPassword] = React.useState("");
   const [formError, setFormError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [needCode, setNeedCode] = React.useState(false);
+  const [code, setCode] = React.useState("");
 
   const submitServer = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
     setBusy(true);
     try {
-      const who = await signInWithPassword(tenant.trim().toLowerCase(), email.trim(), password);
+      const who = await signInWithPassword(tenant.trim().toLowerCase(), email.trim(), password, needCode ? code.trim() : undefined);
       router.replace(who.portalCustomer ? "/portal" : next);
     } catch (err) {
-      setFormError((err as Error).message || t("Could not sign in."));
+      if ((err as { code?: string }).code === "mfa_code_needed") { setNeedCode(true); setFormError(""); }
+      else setFormError((err as Error).message || t("Could not sign in."));
     } finally {
       setBusy(false);
     }
@@ -90,6 +93,11 @@ export function LoginView() {
             <Field label={t("Password")} required>
               <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
             </Field>
+            {needCode && (
+              <Field label={t("Two-step code")} hint={t("From your authenticator app, or a recovery code.")} required>
+                <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode="text" autoFocus required />
+              </Field>
+            )}
             {formError && <p role="alert" className="text-[13px] text-destructive">{formError}</p>}
             <Button type="submit" className="w-full" disabled={busy}>{busy ? t("Signing in…") : t("Sign in")}</Button>
             <p className="text-center text-[13px]"><Link href="/forgot-password" className="text-primary underline-offset-2 hover:underline">{t("Forgot your password?")}</Link></p>

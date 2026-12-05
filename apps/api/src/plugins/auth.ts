@@ -30,6 +30,18 @@ export function authPlugin(app: FastifyInstance, db: Db) {
     throw new HttpError(403, "portal_only", "This login is for the customer portal only.");
   });
 
+  // Second factor: a session that has not proved it (or an Admin the company requires to enrol) can reach /auth/* and nothing else. Fails closed.
+  app.addHook("onRequest", async (req) => {
+    const u = req.auth;
+    if (!u || !config.mfaEnabled || req.internal) return;
+    const pending = u.mfaEnabled && !u.mfaVerifiedAt;
+    const mustEnrol = u.role === "Admin" && u.mfaRequiredForAdmins && !u.mfaEnabled;
+    if (!pending && !mustEnrol) return;
+    const path = req.url.split("?")[0].replace(/\/{2,}/g, "/");
+    if (path.startsWith("/auth/") || path === "/health") return;
+    throw new HttpError(403, "mfa_required", pending ? "Enter your two-step sign-in code to continue." : "Your company requires two-step sign-in. Set it up to continue.");
+  });
+
   app.addHook("onRequest", async (req) => {
     if (req.internal) return;
     const path = req.url.split("?")[0].replace(/\/{2,}/g, "/");
@@ -59,6 +71,18 @@ export async function deviceCredentialsValid(db: Db, id: string, key: string, te
   const d = /^[0-9a-f-]{36}$/.test(id) ? (await db.query("SELECT tenant_id, active, token_hash FROM devices WHERE id = $1 AND kind = 'handheld'", [id])).rows[0] : null;
   const given = Buffer.from(createHash("sha256").update(key).digest("hex")), have = Buffer.from(d?.token_hash ?? "");
   return !!(d && d.token_hash && d.active && given.length === have.length && timingSafeEqual(given, have) && (!tenantId || d.tenant_id === tenantId));
+}
+
+/**
+ * Re-check of the second factor before a sensitive action (users, permissions, security settings, device enrolment, AI switches).
+ * A person with two-step sign-in must have proved a code within the last MFA_STEP_UP_MINUTES; a person without it is not asked (it cannot be asked of them).
+ */
+export function requireStepUp(req: FastifyRequest) {
+  const u = requireAuth(req);
+  if (!config.mfaEnabled || !u.mfaEnabled) return;
+  if (!u.mfaVerifiedAt || Date.now() - new Date(u.mfaVerifiedAt).getTime() > config.mfaStepUpMinutes * 60_000) {
+    throw new HttpError(403, "mfa_step_up_required", "Confirm with your two-step sign-in code to do this.");
+  }
 }
 
 export function requireAuth(req: FastifyRequest): AuthUser {

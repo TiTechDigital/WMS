@@ -21,7 +21,7 @@ interface AuthCtx {
   signIn: (u: SessionUser) => void;
   signOut: () => void;
   /** API mode: real sign-in against the server. Rejects with the server's message. */
-  signInWithPassword: (tenant: string, email: string, password: string) => Promise<SessionUser>;
+  signInWithPassword: (tenant: string, email: string, password: string, code?: string) => Promise<SessionUser>;
 }
 const Ctx = React.createContext<AuthCtx | null>(null);
 
@@ -75,8 +75,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setStatus("authed");
   }, []);
 
-  const signInWithPassword = React.useCallback(async (tenant: string, email: string, password: string) => {
-    const u = await api.login(tenant, email, password);
+  const signInWithPassword = React.useCallback(async (tenant: string, email: string, password: string, code?: string) => {
+    const u = await api.login(tenant, email, password, code);
     const s = fromApi(u);
     applySession(s);
     setUser(s);

@@ -92,10 +92,20 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
   return {
     newKey,
     replay,
-    login: async (tenant: string, email: string, password: string): Promise<ApiUser> => {
-      await call("POST", "/auth/login", { tenant, email, password });
+    login: async (tenant: string, email: string, password: string, code?: string): Promise<ApiUser> => {
+      const r = await call<{ mfaRequired?: boolean }>("POST", "/auth/login", { tenant, email, password });
+      if (r.mfaRequired) {
+        if (!code) throw new ApiError(401, "mfa_code_needed", "Enter the code from your authenticator app.");
+        await call("POST", "/auth/mfa/verify", { code });
+      }
       return call<ApiUser>("GET", "/auth/me");
     },
+    mfaStatus: () => call<{ available: boolean; eligible: boolean; enabled: boolean; verified: boolean; requiredForAdmins: boolean; recoveryCodesLeft: number }>("GET", "/auth/mfa"),
+    mfaEnroll: () => call<{ secret: string; otpauthUri: string }>("POST", "/auth/mfa/enroll"),
+    mfaConfirm: (code: string) => call<{ ok: boolean; recoveryCodes: string[] }>("POST", "/auth/mfa/confirm", { code }),
+    mfaVerify: (code: string) => call<{ ok: boolean }>("POST", "/auth/mfa/verify", { code }),
+    mfaDisable: (code: string) => call<{ ok: boolean }>("POST", "/auth/mfa/disable", { code }),
+    mfaRecoveryCodes: (code: string) => call<{ recoveryCodes: string[] }>("POST", "/auth/mfa/recovery-codes", { code }),
     forgotPassword: (tenant: string, email: string) => call<{ ok: boolean }>("POST", "/auth/forgot", { tenant, email }),
     resetPassword: (token: string, password: string) => call<{ ok: boolean }>("POST", "/auth/reset", { token, password }),
     testEmail: () => call<{ ok: boolean }>("POST", "/admin/test-email"),
