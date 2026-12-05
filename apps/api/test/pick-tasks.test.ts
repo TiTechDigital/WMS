@@ -52,6 +52,18 @@ describe("pick tasks", () => {
     expect(a).toHaveLength(1);
     expect(a[0].details).toMatchObject({ picked: 2, reason: "damaged" });
   });
+  it("a picker can take an open task, but not one that is someone else's", async () => {
+    const { task } = await allocated();
+    const op = await as("Operator");
+    expect((await call("POST", `/pick-tasks/${task.id}/claim`, await as("Viewer"), { key: "E1", name: "Sam" })).statusCode).toBe(403);
+    expect((await call("POST", `/pick-tasks/${task.id}/claim`, op, { key: "E1", name: "Sam" })).statusCode).toBe(200);
+    expect((await call("POST", `/pick-tasks/${task.id}/claim`, op, { key: "E1", name: "Sam" })).statusCode).toBe(200); // again: still theirs
+    const other = await call("POST", `/pick-tasks/${task.id}/claim`, op, { key: "E2", name: "Kim" });
+    expect(other.statusCode).toBe(409);
+    expect(other.json().error).toBe("task_taken");
+    expect((await call("GET", "/pick-tasks", op)).json().tasks[0]).toMatchObject({ assigneeName: "Sam" });
+    expect((await call("POST", `/pick-tasks/00000000-0000-4000-8000-000000000000/claim`, op, { key: "E1", name: "Sam" })).statusCode).toBe(404);
+  });
   it("pausing, assignment, other orders' lines, permissions and cancelling", async () => {
     const { task, id, sup } = await allocated();
     const op = await as("Operator");

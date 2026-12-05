@@ -6,7 +6,7 @@ import { ArrowDownToLine, ClipboardCheck, MapPinned, MoveRight, PackageCheck, Sc
 import { useWms } from "@/store/wms-store";
 import { useAuth } from "@/store/auth";
 import { FlashLine, ScanBox, useFlash, useResolver, type Flash } from "./kit";
-import { pickQueue } from "./pick-count";
+import { useMyTasks } from "./pick-count";
 import type { Scanned } from "@/lib/scan-resolve";
 import { formatDate } from "@/lib/format";
 import { byExpiry } from "@/lib/fefo";
@@ -23,9 +23,9 @@ export function nextTask(d: { picks: number; urgentPick: boolean; receipts: numb
 }
 
 export function HandheldHome() {
-  const { pickTasks, inbound, cycleCounts, inventory, locations } = useWms();
+  const { inbound, cycleCounts, inventory, locations } = useWms();
   const { can } = useAuth();
-  const queue = pickQueue(pickTasks);
+  const queue = useMyTasks().ranked.map((r) => r.task);
   const receipts = inbound.filter((s) => s.status === "arrived" || s.status === "receiving").length;
   const staging = new Set(locations.filter((l) => l.type === "staging" || l.type === "dock").map((l) => l.code));
   const waiting = inventory.filter((r) => staging.has(r.locationCode) && r.available > 0).length;

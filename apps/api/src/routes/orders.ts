@@ -1,3 +1,4 @@
+import { emit, taskLines } from "../services/automation.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { withTx, type Db, type Tx } from "../db.js";
@@ -82,7 +83,8 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
         if (left > 0) throw new HttpError(409, "insufficient_stock", `Short by ${left} units on one line; nothing was reserved.`);
       }
       await tx.query("UPDATE orders SET status = 'allocated' WHERE id = $1", [id]);
-      await tx.query("INSERT INTO pick_tasks(tenant_id, site_id, order_id, number) VALUES ($1,$2,$3,$4) ON CONFLICT (order_id) DO NOTHING", [u.tenantId, siteId, id, `PICK-${o.number}`]);
+      const made = await tx.query("INSERT INTO pick_tasks(tenant_id, site_id, order_id, number) VALUES ($1,$2,$3,$4) ON CONFLICT (order_id) DO NOTHING RETURNING number", [u.tenantId, siteId, id, `PICK-${o.number}`]);
+      if (made.rowCount) await emit(tx, u.tenantId, "pick_task.created", { task: made.rows[0].number, order: o.number, lines: await taskLines(tx, id) });
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.allocated", entity: o.number, details: { reservations } });
       return { status: "allocated", reservations };
     });
@@ -121,6 +123,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
       await tx.query("DELETE FROM reservations WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [id]);
       await tx.query("UPDATE orders SET status = 'shipped', shipped_at = now() WHERE id = $1", [id]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.shipped", entity: o.number });
+      await emit(tx, u.tenantId, "order.shipped", { order: o.number });
       return { status: "shipped" };
     });
   });

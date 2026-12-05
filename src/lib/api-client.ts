@@ -29,10 +29,14 @@ export type AiEvent =
   | { event: "done"; data: { usage: { input: number; output: number }; complete: boolean } };
 export interface AiChatBody { conversationId?: string; message: string; siteId?: string; path?: string; context?: { kind: string; ref: string } }
 
+export interface AutomationEndpoint { id: string; name: string; kind: "conveyor" | "robot" | "pick_to_light" | "generic"; url: string; events: string[]; active: boolean; pending: number; failed: number }
+export interface AutomationDelivery { id: string; endpoint: string; event: string; status: "pending" | "delivered" | "failed"; attempts: number; error: string | null; createdAt: string }
 export interface PrintJobRow { id: string; printer: string; status: "queued" | "printing" | "printed" | "failed"; error: string | null; createdAt: string; finishedAt: string | null }
 export interface DeviceHealth { battery?: number; charging?: boolean; network?: string; version?: string; online?: boolean }
 export interface HandheldRulesDto { confirmLocation: boolean; shortPickReason: boolean; fefo: "off" | "warn" | "block" }
-export interface DeviceRow { health?: DeviceHealth | null; id: string; kind: "handheld" | "printer" | "agent"; agentId?: string | null; name: string; active: boolean; host?: string | null; port?: number | null; siteId: string | null; siteCode: string | null; enrolledAt: string | null; lastSeenAt: string | null; createdAt: string; awaitingEnrollment: boolean }
+export interface DeviceConfigDto { scanner?: { suffix?: "Enter" | "Tab"; prefix?: string; maxGapMs?: number; minLength?: number }; print?: { mode?: "download" | "browser-print" | "server"; agentUrl?: string; printerId?: string | null }; feedback?: { sound?: boolean; vibrate?: boolean } }
+export type DeviceCommand = "reload" | "signout" | "wipe";
+export interface DeviceRow { config?: DeviceConfigDto; command?: DeviceCommand | null; health?: DeviceHealth | null; id: string; kind: "handheld" | "printer" | "agent"; agentId?: string | null; name: string; active: boolean; host?: string | null; port?: number | null; siteId: string | null; siteCode: string | null; enrolledAt: string | null; lastSeenAt: string | null; createdAt: string; awaitingEnrollment: boolean }
 export interface UserInput { name: string; role: string; siteIds: string[]; extraModules: string[]; hiddenModules: string[] }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
@@ -135,7 +139,9 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     deleteDevice: (id: string) => call<{ ok: boolean }>("DELETE", `/devices/${id}`),
     reenrollDevice: (id: string) => call<{ enrollmentCode: string; expiresInMinutes: number }>("POST", `/devices/${id}/enrollment`),
     enrollDevice: (code: string) => call<{ deviceId: string; name: string; token: string }>("POST", "/devices/enroll", { code }),
-    deviceHeartbeat: (deviceId: string, token: string, health?: DeviceHealth) => call<{ active: boolean; name?: string; reason?: string }>("POST", "/devices/heartbeat", { deviceId, token, ...(health ? { health } : {}) }),
+    deviceHeartbeat: (deviceId: string, token: string, health?: DeviceHealth, ack?: DeviceCommand) => call<{ active: boolean; name?: string; reason?: string; config?: DeviceConfigDto; command?: DeviceCommand | null }>("POST", "/devices/heartbeat", { deviceId, token, ...(health ? { health } : {}), ...(ack ? { ack } : {}) }),
+    setDeviceConfig: (id: string, b: DeviceConfigDto) => call<{ ok: boolean }>("PUT", `/devices/${id}/config`, b),
+    sendDeviceCommand: (id: string, command: DeviceCommand | null) => call<{ ok: boolean }>("POST", `/devices/${id}/command`, { command }),
     printOnDevice: (id: string, zpl: string) => call<{ ok: boolean; queued?: boolean; jobId?: string }>("POST", `/devices/${id}/print`, { zpl }),
     printJobs: () => call<{ jobs: PrintJobRow[] }>("GET", "/devices/print-jobs"),
     devicePolicy: () => call<{ requireEnrolledHandhelds: boolean; rules: HandheldRulesDto }>("GET", "/device-policy"),
@@ -207,6 +213,16 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     splitLpn: (siteId: string, id: string, quantity: number) => call("POST", `${site(siteId)}/lpns/${id}/split`, { quantity }),
     mergeLpns: (siteId: string, ids: string[]) => call("POST", `${site(siteId)}/lpns/merge`, { ids }),
     pickTasks: (siteId: string) => call<{ tasks: Record<string, unknown>[] }>("GET", `${site(siteId)}/pick-tasks`),
+    labelTemplates: () => call<{ templates: Record<string, unknown> }>("GET", "/label-templates"),
+    saveLabelTemplate: (kind: string, t: unknown) => call<{ ok: boolean }>("PUT", `/label-templates/${kind}`, t),
+    deleteLabelTemplate: (kind: string) => call<{ ok: boolean }>("DELETE", `/label-templates/${kind}`),
+    automationEndpoints: () => call<{ endpoints: AutomationEndpoint[]; events: string[] }>("GET", "/automation/endpoints"),
+    createAutomationEndpoint: (b: { name: string; kind: AutomationEndpoint["kind"]; url: string; events: string[] }) => call<{ id: string; secret: string; inboundKey: string }>("POST", "/automation/endpoints", b),
+    updateAutomationEndpoint: (id: string, b: { active?: boolean; events?: string[]; url?: string; name?: string }) => call<{ ok: boolean }>("PATCH", `/automation/endpoints/${id}`, b),
+    deleteAutomationEndpoint: (id: string) => call<{ ok: boolean }>("DELETE", `/automation/endpoints/${id}`),
+    testAutomationEndpoint: (id: string) => call<{ status: string; attempts: number; error: string | null }>("POST", `/automation/endpoints/${id}/test`),
+    automationDeliveries: () => call<{ deliveries: AutomationDelivery[] }>("GET", "/automation/deliveries"),
+    claimPickTask: (siteId: string, id: string, b: { key: string; name: string }) => call("POST", `${site(siteId)}/pick-tasks/${id}/claim`, b),
     assignPickTask: (siteId: string, id: string, b: { key: string; name: string }) => call("POST", `${site(siteId)}/pick-tasks/${id}/assign`, b),
     pickTaskStatus: (siteId: string, id: string, status: "in_progress" | "paused") => call("POST", `${site(siteId)}/pick-tasks/${id}/status`, { status }),
     confirmPickLine: (siteId: string, id: string, lineId: string, quantity: number, shortReason?: string) => call<{ completed: boolean }>("POST", `${site(siteId)}/pick-tasks/${id}/confirm`, { lineId, quantity, ...(shortReason ? { shortReason } : {}) }),

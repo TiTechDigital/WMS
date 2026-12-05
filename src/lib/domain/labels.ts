@@ -1,3 +1,5 @@
+import { encodeSgtin96, rfidWriteZpl } from "../rfid";
+
 /** ZPL labels for pallets and locations. Text is stripped of ZPL control characters. */
 const safe = (s: string, n = 40) => String(s).replace(/[\^~\\]/g, " ").slice(0, n);
 
@@ -36,4 +38,18 @@ export function receiptPalletZpl(o: { ref: string; seq: number; of: number; supp
 /** Rack location label (4×2 inch): large text for the person, Code 128 for the scanner. */
 export function locationLabelZpl(code: string): string {
   return ["^XA", "^PW812", "^LL406", "^CI28", `^FO30,30^A0N,80,80^FD${safe(code)}^FS`, "^BY4,3,170", `^FO60,150^BCN,170,N,N,N^FD${safe(code)}^FS`, "^XZ"].join("\n");
+}
+
+/** Item label with a UHF RFID tag: the tag is written with the item's GTIN and serial (SGTIN-96), and the same data is printed as text and a barcode. */
+export function rfidItemLabelZpl(o: { gtin14: string; serial: number | bigint; sku: string; name: string; companyPrefixDigits?: number }): string {
+  const tag = encodeSgtin96(o.gtin14, o.serial, o.companyPrefixDigits ?? 7);
+  return [
+    "^XA", "^PW812", "^LL406", "^CI28",
+    rfidWriteZpl(tag),
+    `^FO30,30^A0N,60,60^FD${safe(o.sku)}^FS`,
+    `^FO30,100^A0N,34,34^FD${safe(o.name)}^FS`,
+    `^FO30,150^A0N,34,34^FDSN ${String(o.serial)}^FS`,
+    "^BY3,3,120", `^FO30,220^BCN,120,Y,N,N^FD${safe(o.gtin14)}^FS`,
+    "^XZ",
+  ].join("\n");
 }

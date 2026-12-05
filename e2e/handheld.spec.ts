@@ -115,8 +115,31 @@ test("settings: handheld rules are kept, and function keys move between screens"
   await page.getByRole("tab", { name: /Devices/ }).click();
   await expect(page.getByRole("switch", { name: "Require a reason for short picks" })).toBeChecked();
   await page.goto("/handheld");
+  await page.waitForLoadState("networkidle");
   await page.keyboard.press("F4");
   await expect(page).toHaveURL(/\/handheld\/pick$/);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/handheld$/);
+});
+
+test("a handheld left open learns that a newer build is out", async ({ page }) => {
+  await signInAs(page, "Admin");
+  await page.goto("/handheld/lookup");
+  await expect(page.getByTestId("update-ready")).toHaveCount(0); // same build: nothing to say
+  await page.route("**/build", (r) => r.fulfill({ json: { id: "a-newer-build" } }));
+  await page.reload();
+  await expect(page.getByTestId("update-ready")).toBeVisible();
+});
+
+test("a native wrapper hands scans to the screen through window.StokkaScan", async ({ page }) => {
+  await signInAs(page, "Admin");
+  await page.goto("/handheld/lookup");
+  await expect(page.locator("#hh-scan")).toBeVisible();
+  await page.evaluate(() => window.StokkaScan!.scan("ATL-A-02-01-A-01\u0002"));
+  await expect(page.getByText("ATL-A-02-01-A-01").first()).toBeVisible();
+  // Junk is refused and the page keeps working.
+  expect(await page.evaluate(() => [window.StokkaScan!.scan(""), window.StokkaScan!.scan("x".repeat(500)), window.StokkaScan!.scan(42 as never)])).toEqual([false, false, false]);
+  // The event form works too.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("stokka:scan", { detail: { code: "nothing-like-this" } })));
+  await expect(page.locator("main [role=alert]")).toContainText("Unknown code");
 });

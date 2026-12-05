@@ -9,6 +9,12 @@ import { ApiSync } from "@/store/api-sync";
 import { OfflineSync } from "@/store/offline-sync";
 import { TZ_STORAGE_KEY, setDisplayTimeZone } from "@/lib/format";
 import { I18nProvider } from "@/lib/i18n/provider";
+import { installScanBridge } from "@/lib/scan-bridge";
+
+function ScanBridge() {
+  React.useEffect(() => installScanBridge(), []);
+  return null;
+}
 
 // Applied before any page renders: pages only mount after sign-in, so this cannot cause a hydration mismatch.
 if (typeof window !== "undefined") {
@@ -23,6 +29,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <TooltipProvider delayDuration={250}>
         <ApiSync />
         <OfflineSync />
+        <ScanBridge />
         {children}
         <Toaster
           position="bottom-right"

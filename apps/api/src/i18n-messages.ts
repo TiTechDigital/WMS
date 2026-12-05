@@ -204,6 +204,7 @@ export const MESSAGES: [en: string, it: string, sq: string][] = [
   ["Choose a print agent registered for this company.", "Scegli un agente di stampa registrato per questa azienda.", "Zgjidh një agjent printimi të regjistruar për këtë kompani."],
   ["The print agent did not collect this label.", "L'agente di stampa non ha ritirato questa etichetta.", "Agjenti i printimit nuk e mori këtë etiketë."],
   ["Print job", "Lavoro di stampa", "Puna e printimit"],
+  ["Someone else has this task.", "Questo compito è di un altro.", "Dikush tjetër e ka këtë detyrë."],
 ];
 
 /** Single words that may appear as values inside a sentence (a status, a role). */

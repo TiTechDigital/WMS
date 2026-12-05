@@ -6,6 +6,7 @@ import type { Db } from "../db.js";
 import { audit } from "../audit.js";
 import { requireAuth, requirePermission } from "../plugins/auth.js";
 import { conflict, HttpError, notFound } from "../errors.js";
+import { LABEL_KINDS, validateTemplate, type LabelKind } from "@/lib/label-template";
 
 const Id = z.string().uuid();
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -15,6 +16,12 @@ const ENROLL_MINUTES = 60;
 /** What the handheld flows ask of people. Every company starts with these and may change them. */
 export const DEFAULT_RULES = { confirmLocation: true, shortPickReason: false, fefo: "warn" as "off" | "warn" | "block" };
 const Rules = z.object({ confirmLocation: z.boolean(), shortPickReason: z.boolean(), fefo: z.enum(["off", "warn", "block"]) });
+/** Settings an Admin can push to a handheld. The device applies them when it checks in. */
+const DeviceConfig = z.object({
+  scanner: z.object({ suffix: z.enum(["Enter", "Tab"]), prefix: z.string().max(4), maxGapMs: z.number().int().min(20).max(500), minLength: z.number().int().min(2).max(20) }).partial().strict(),
+  print: z.object({ mode: z.enum(["download", "browser-print", "server"]), agentUrl: z.string().url().max(200), printerId: Id.nullable() }).partial().strict(),
+  feedback: z.object({ sound: z.boolean(), vibrate: z.boolean() }).partial().strict(),
+}).partial().strict();
 const Health = z.object({ battery: z.number().int().min(0).max(100).optional(), charging: z.boolean().optional(), network: z.string().max(20).optional(), version: z.string().max(30).optional(), online: z.boolean().optional() }).strict();
 
 /** Printers may only be on a private network: the server must never be pointed at the open internet or at itself. */
@@ -43,7 +50,7 @@ const Patch = z.object({
   agentId: Id.nullable(),
 }).partial().strict().refine((b) => b.host === undefined || isPrivateHost(b.host), { message: "A printer needs a local network address such as 192.168.1.50.", path: ["host"] });
 
-const COLS = `d.health, d.id, d.kind, d.name, d.active, d.host, d.port, d.site_id AS "siteId", d.agent_id AS "agentId", s.code AS "siteCode", d.enrolled_at AS "enrolledAt", d.last_seen_at AS "lastSeenAt", d.created_at AS "createdAt",
+const COLS = `d.config, d.command, d.health, d.id, d.kind, d.name, d.active, d.host, d.port, d.site_id AS "siteId", d.agent_id AS "agentId", s.code AS "siteCode", d.enrolled_at AS "enrolledAt", d.last_seen_at AS "lastSeenAt", d.created_at AS "createdAt",
   (d.enrollment_code_hash IS NOT NULL AND d.enrollment_expires_at > now()) AS "awaitingEnrollment"`;
 
 /** Sends raw ZPL to a printer's port 9100. */
@@ -68,7 +75,7 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
     const u = requireAuth(req);
     const admin = u.role === "Admin";
     const rows = (await db.query(`SELECT ${COLS} FROM devices d LEFT JOIN sites s ON s.id = d.site_id WHERE d.tenant_id = $1 ${admin ? "" : "AND d.kind = 'printer' AND d.active"} ORDER BY d.kind, d.name`, [u.tenantId])).rows;
-    return { devices: admin ? rows : rows.map(({ host: _h, port: _p, ...r }) => r) };
+    return { devices: admin ? rows : rows.map(({ host: _h, port: _p, config: _c, command: _m, health: _x, ...r }) => r) };
   });
 
   app.post("/devices", async (req, reply) => {
@@ -139,13 +146,63 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
   /** A handheld checks in. Anything but "active: true" means it must lock itself. */
   app.post("/devices/heartbeat", async (req) => {
     const u = requireAuth(req);
-    const b = z.object({ deviceId: Id, token: z.string().min(20).max(100), health: Health.optional() }).parse(req.body);
-    const d = (await db.query("SELECT id, name, active, token_hash FROM devices WHERE id = $1 AND tenant_id = $2 AND kind = 'handheld'", [b.deviceId, u.tenantId])).rows[0];
+    const b = z.object({ deviceId: Id, token: z.string().min(20).max(100), health: Health.optional(), ack: z.enum(["reload", "signout", "wipe"]).optional() }).parse(req.body);
+    const d = (await db.query("SELECT id, name, active, token_hash, config, command FROM devices WHERE id = $1 AND tenant_id = $2 AND kind = 'handheld'", [b.deviceId, u.tenantId])).rows[0];
     const given = Buffer.from(sha(b.token)), have = Buffer.from(d?.token_hash ?? "");
     if (!d || !d.token_hash || given.length !== have.length || !timingSafeEqual(given, have)) return { active: false, reason: "not_enrolled" };
     if (!d.active) return { active: false, reason: "disabled" };
-    await db.query("UPDATE devices SET last_seen_at = now(), health = COALESCE($2::jsonb, health) WHERE id = $1", [d.id, b.health ? JSON.stringify(b.health) : null]);
-    return { active: true, name: d.name as string };
+    // A command is carried out once: the device says so (ack) on its next check-in and only then does the server forget it.
+    const done = b.ack !== undefined && b.ack === d.command;
+    await db.query("UPDATE devices SET last_seen_at = now(), health = COALESCE($2::jsonb, health), command = CASE WHEN $3::boolean THEN NULL ELSE command END, command_at = CASE WHEN $3::boolean THEN NULL ELSE command_at END WHERE id = $1", [d.id, b.health ? JSON.stringify(b.health) : null, done]);
+    return { active: true, name: d.name as string, config: d.config ?? {}, command: done ? null : (d.command as string | null) };
+  });
+
+  /** An Admin sets what a handheld should use (scanner, printing, sound). It takes effect at the device's next check-in. */
+  app.put("/devices/:id/config", async (req) => {
+    const u = requirePermission(req, "settings.edit");
+    const { id } = z.object({ id: Id }).parse(req.params);
+    const cfg = DeviceConfig.parse(req.body);
+    if (cfg.print?.printerId && !(await db.query("SELECT 1 FROM devices WHERE id = $1 AND tenant_id = $2 AND kind = 'printer'", [cfg.print.printerId, u.tenantId])).rowCount) throw new HttpError(422, "bad_printer", "Choose a printer registered for this company.");
+    const r = await db.query("UPDATE devices SET config = $3::jsonb WHERE id = $1 AND tenant_id = $2 AND kind = 'handheld'", [id, u.tenantId, JSON.stringify(cfg)]);
+    if (!r.rowCount) throw notFound("Device");
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "device.configured", entity: id, details: cfg });
+    return { ok: true };
+  });
+
+  /** Asks a handheld to reload, sign out, or wipe what it keeps locally, at its next check-in. Null cancels. */
+  app.post("/devices/:id/command", async (req) => {
+    const u = requirePermission(req, "settings.edit");
+    const { id } = z.object({ id: Id }).parse(req.params);
+    const { command } = z.object({ command: z.enum(["reload", "signout", "wipe"]).nullable() }).strict().parse(req.body);
+    const r = await db.query("UPDATE devices SET command = $3, command_at = CASE WHEN $3::text IS NULL THEN NULL ELSE now() END WHERE id = $1 AND tenant_id = $2 AND kind = 'handheld'", [id, u.tenantId, command]);
+    if (!r.rowCount) throw notFound("Device");
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "device.command", entity: id, details: { command } });
+    return { ok: true };
+  });
+
+  /* ───────── Label designs ───────── */
+  app.get("/label-templates", async (req) => {
+    const u = requireAuth(req);
+    const rows = (await db.query("SELECT kind, template FROM label_templates WHERE tenant_id = $1", [u.tenantId])).rows;
+    return { templates: Object.fromEntries(rows.map((r) => [r.kind as string, r.template])) };
+  });
+  app.put("/label-templates/:kind", async (req) => {
+    const u = requirePermission(req, "settings.edit");
+    const { kind } = z.object({ kind: z.enum(LABEL_KINDS as [LabelKind, ...LabelKind[]]) }).parse(req.params);
+    const t = req.body as { kind?: string };
+    const problems = validateTemplate(t);
+    if (problems.length) throw new HttpError(422, "bad_template", problems[0]);
+    if (t.kind !== kind) throw new HttpError(422, "bad_template", "The design is for a different kind of label.");
+    await db.query("INSERT INTO label_templates(tenant_id, kind, template, updated_by) VALUES ($1,$2,$3,$4) ON CONFLICT (tenant_id, kind) DO UPDATE SET template = EXCLUDED.template, updated_by = EXCLUDED.updated_by, updated_at = now()", [u.tenantId, kind, JSON.stringify(t), u.id]);
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "label.template.saved", entity: kind, details: {} });
+    return { ok: true };
+  });
+  app.delete("/label-templates/:kind", async (req) => {
+    const u = requirePermission(req, "settings.edit");
+    const { kind } = z.object({ kind: z.enum(LABEL_KINDS as [LabelKind, ...LabelKind[]]) }).parse(req.params);
+    await db.query("DELETE FROM label_templates WHERE tenant_id = $1 AND kind = $2", [u.tenantId, kind]);
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "label.template.removed", entity: kind, details: {} });
+    return { ok: true };
   });
 
   /** Prints ZPL on a registered network printer. Only works when this server can reach the printer's network. */

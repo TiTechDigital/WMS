@@ -1,13 +1,36 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { withTx, type Db } from "../db.js";
+import { withTx, type Db, type Tx } from "../db.js";
 import { audit } from "../audit.js";
 import { requireAuth, requirePermission, requireSite } from "../plugins/auth.js";
 import { conflict, HttpError, notFound } from "../errors.js";
+import { emit } from "../services/automation.js";
 
 const Id = z.string().uuid();
 const Site = z.object({ siteId: Id });
 const Task = Site.extend({ id: Id });
+
+export interface ConfirmInput { tenantId: string; userId: string | null; siteId: string; taskId: string; lineId: string; quantity: number; shortReason?: string }
+/** Sets how much of a pick line has been picked; the last line picks the order. Used by people at a handheld and by automation. */
+export async function confirmLine(tx: Db | Tx, c: ConfirmInput): Promise<{ completed: boolean }> {
+  const t = (await tx.query("SELECT t.number, t.status, t.order_id, o.status AS ostatus, o.number AS onumber FROM pick_tasks t JOIN orders o ON o.id = t.order_id WHERE t.id = $1 AND t.tenant_id = $2 AND t.site_id = $3 FOR UPDATE OF t, o", [c.taskId, c.tenantId, c.siteId])).rows[0];
+  if (!t) throw notFound("Pick task");
+  if (t.status === "completed" || t.ostatus !== "allocated") throw conflict("wrong_status", "This task can no longer be picked.");
+  const r = await tx.query("UPDATE reservations SET picked_qty = LEAST(quantity, $2) WHERE id = $1 AND order_line_id IN (SELECT id FROM order_lines WHERE order_id = $3) RETURNING id", [c.lineId, c.quantity, t.order_id]);
+  if (!r.rowCount) throw notFound("Pick line");
+  if (c.shortReason) await audit(tx, { tenantId: c.tenantId, userId: c.userId, action: "pick.short", entity: t.onumber, details: { task: t.number, line: c.lineId, picked: c.quantity, reason: c.shortReason } });
+  const open = (await tx.query("SELECT count(*)::int AS n FROM reservations r JOIN order_lines l ON l.id = r.order_line_id WHERE l.order_id = $1 AND r.picked_qty < r.quantity", [t.order_id])).rows[0].n as number;
+  if (open === 0) {
+    await tx.query("UPDATE reservations SET picked = true WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [t.order_id]);
+    await tx.query("UPDATE orders SET status = 'picked' WHERE id = $1", [t.order_id]);
+    await tx.query("UPDATE pick_tasks SET status = 'completed', started_at = coalesce(started_at, now()) WHERE id = $1", [c.taskId]);
+    await audit(tx, { tenantId: c.tenantId, userId: c.userId, action: "order.picked", entity: t.onumber, details: { task: t.number } });
+  } else {
+    await tx.query("UPDATE pick_tasks SET status = 'in_progress', started_at = coalesce(started_at, now()) WHERE id = $1", [c.taskId]);
+  }
+  await emit(tx, c.tenantId, "pick_line.confirmed", { task: t.number, order: t.onumber, lineId: c.lineId, picked: c.quantity, completed: open === 0 });
+  return { completed: open === 0 };
+}
 
 export function pickTaskRoutes(app: FastifyInstance, db: Db) {
   app.get("/sites/:siteId/pick-tasks", async (req) => {
@@ -35,6 +58,21 @@ export function pickTaskRoutes(app: FastifyInstance, db: Db) {
     return { ok: true };
   });
 
+  /** A picker takes an open task for themselves, or confirms one already theirs. Someone else's task is refused. */
+  app.post("/sites/:siteId/pick-tasks/:id/claim", async (req) => {
+    const u = requirePermission(req, "pick.execute");
+    const { siteId, id } = Task.parse(req.params);
+    requireSite(u, siteId);
+    const b = z.object({ key: z.string().min(1).max(80), name: z.string().trim().min(1).max(200) }).parse(req.body);
+    const r = await db.query("UPDATE pick_tasks SET assignee_key = $4, assignee_name = $5 WHERE id = $1 AND tenant_id = $2 AND site_id = $3 AND status <> 'completed' AND (assignee_key IS NULL OR assignee_key = $4) RETURNING number", [id, u.tenantId, siteId, b.key, b.name]);
+    if (!r.rowCount) {
+      if (!(await db.query("SELECT 1 FROM pick_tasks WHERE id = $1 AND tenant_id = $2 AND site_id = $3", [id, u.tenantId, siteId])).rowCount) throw notFound("Pick task");
+      throw conflict("task_taken", "Someone else has this task.");
+    }
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "pick_task.claimed", entity: r.rows[0].number, details: { by: b.name } });
+    return { ok: true };
+  });
+
   app.post("/sites/:siteId/pick-tasks/:id/status", async (req) => {
     const u = requirePermission(req, "pick.execute");
     const { siteId, id } = Task.parse(req.params);
@@ -58,23 +96,6 @@ export function pickTaskRoutes(app: FastifyInstance, db: Db) {
     const { siteId, id } = Task.parse(req.params);
     requireSite(u, siteId);
     const b = z.object({ lineId: Id, quantity: z.number().int().min(0).max(10_000_000), shortReason: z.enum(["not_found", "damaged", "location_empty", "other"]).optional() }).parse(req.body);
-    return withTx(db, async (tx) => {
-      const t = (await tx.query("SELECT t.number, t.status, t.order_id, o.status AS ostatus, o.number AS onumber FROM pick_tasks t JOIN orders o ON o.id = t.order_id WHERE t.id = $1 AND t.tenant_id = $2 AND t.site_id = $3 FOR UPDATE OF t, o", [id, u.tenantId, siteId])).rows[0];
-      if (!t) throw notFound("Pick task");
-      if (t.status === "completed" || t.ostatus !== "allocated") throw conflict("wrong_status", "This task can no longer be picked.");
-      const r = await tx.query("UPDATE reservations SET picked_qty = LEAST(quantity, $2) WHERE id = $1 AND order_line_id IN (SELECT id FROM order_lines WHERE order_id = $3) RETURNING id", [b.lineId, b.quantity, t.order_id]);
-      if (!r.rowCount) throw notFound("Pick line");
-      if (b.shortReason) await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "pick.short", entity: t.onumber, details: { task: t.number, line: b.lineId, picked: b.quantity, reason: b.shortReason } });
-      const open = (await tx.query("SELECT count(*)::int AS n FROM reservations r JOIN order_lines l ON l.id = r.order_line_id WHERE l.order_id = $1 AND r.picked_qty < r.quantity", [t.order_id])).rows[0].n as number;
-      if (open === 0) {
-        await tx.query("UPDATE reservations SET picked = true WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [t.order_id]);
-        await tx.query("UPDATE orders SET status = 'picked' WHERE id = $1", [t.order_id]);
-        await tx.query("UPDATE pick_tasks SET status = 'completed', started_at = coalesce(started_at, now()) WHERE id = $1", [id]);
-        await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.picked", entity: t.onumber, details: { task: t.number } });
-      } else {
-        await tx.query("UPDATE pick_tasks SET status = 'in_progress', started_at = coalesce(started_at, now()) WHERE id = $1", [id]);
-      }
-      return { completed: open === 0 };
-    });
+    return withTx(db, (tx) => confirmLine(tx, { tenantId: u.tenantId, userId: u.id, siteId, taskId: id, lineId: b.lineId, quantity: b.quantity, shortReason: b.shortReason }));
   });
 }

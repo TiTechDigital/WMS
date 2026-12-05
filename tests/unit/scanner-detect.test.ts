@@ -38,3 +38,23 @@ describe("scanner detection", () => {
     expect(detectScanner([[{ key: "Enter", t: 0 }]])).toBeNull();
   });
 });
+
+import { applyDeviceConfig, updateAvailable } from "@/lib/device";
+describe("device management helpers", () => {
+  it("applies only the groups that were sent, and clears a printer when told null", () => {
+    const got: Record<string, object> = {};
+    const set = { scanner: (c: object) => { got.scanner = c; }, print: (c: object) => { got.print = c; }, feedback: (c: object) => { got.feedback = c; } };
+    expect(applyDeviceConfig({ scanner: { suffix: "Tab" }, print: { mode: "server", printerId: "p1" } }, set)).toBe(2);
+    expect(got).toEqual({ scanner: { suffix: "Tab" }, print: { mode: "server", printerId: "p1" } });
+    expect(applyDeviceConfig({ print: { mode: "download", printerId: null } }, set)).toBe(1);
+    expect(got.print).toEqual({ mode: "download", printerId: undefined });
+    expect(applyDeviceConfig({}, set)).toBe(0);
+    expect(applyDeviceConfig(undefined, set)).toBe(0);
+  });
+  it("offers an update only when both builds are known and differ", () => {
+    expect(updateAvailable("a1", "b2")).toBe(true);
+    expect(updateAvailable("a1", "a1")).toBe(false);
+    expect(updateAvailable("", "b2")).toBe(false);
+    expect(updateAvailable("a1", undefined)).toBe(false);
+  });
+});

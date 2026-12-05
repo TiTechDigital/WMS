@@ -7,12 +7,15 @@ import { api, apiSession, API_MODE } from "@/lib/api-session";
 import { toAdjustment, toAppointment, toCycleCount, toInbound, toInspection, toInventory, toLocation, toOrder, toProduct, customersFromOrders, mergeCustomers, toLpn, toPickTask, toDocument, toInvoice, toKit, toKitBuild, toRateCard, toReturn, toSerial, toShipment, toTransfer, withShipments, withProductStatus } from "@/lib/api-mappers";
 import { useAuth } from "@/store/auth";
 import { useWms } from "@/store/wms-store";
+import { copyMaps, readSnapshot, restoreMaps, saveSnapshot } from "@/lib/offline-cache";
 import type { Employee, LedgerEntry, Supplier, WarehouseId } from "@/types";
 
 /** In API mode, loads server state into the store after sign-in and whenever an action asks for a refresh. Renders nothing. */
 export function ApiSync() {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const { hydrate, warehouseId, setWarehouseId } = useWms();
+  const userRef = React.useRef(user);
+  userRef.current = user;
   const wh = React.useRef(warehouseId);
   wh.current = warehouseId;
 
@@ -91,16 +94,31 @@ export function ApiSync() {
     const invoices = invRes.invoices.map((r) => { fresh.invoiceIds.set(String(r.number), String(r.id)); return toInvoice(r); });
     if (seq !== loadSeq.current) return; // a newer reload started meanwhile; its answer is fresher than this one
     for (const k of Object.keys(fresh) as (keyof typeof fresh)[]) { const t = apiSession[k] as Map<unknown, unknown>; t.clear(); for (const [a, b] of fresh[k] as Map<unknown, unknown>) t.set(a, b); }
-    hydrate({ products, locations, inventory, ledger, orders: withShipments(orders, shipments), inbound, transfers, adjustments, returns, counts, shipments, appointments, inspections, serials, kits: kitList.kits.map(toKit), kitBuilds, documents, lpns, pickTasks, invoices, rateCard: cardRes ? toRateCard(cardRes.rateCard) : undefined, customers: mergeCustomers(cus.records, customersFromOrders(orders)), suppliers: sup.records as unknown as Supplier[], employees: emp.records as unknown as Employee[], rules: rulesRes.rules });
+    const payload = { products, locations, inventory, ledger, orders: withShipments(orders, shipments), inbound, transfers, adjustments, returns, counts, shipments, appointments, inspections, serials, kits: kitList.kits.map(toKit), kitBuilds, documents, lpns, pickTasks, invoices, rateCard: cardRes ? toRateCard(cardRes.rateCard) : undefined, customers: mergeCustomers(cus.records, customersFromOrders(orders)), suppliers: sup.records as unknown as Supplier[], employees: emp.records as unknown as Employee[], rules: rulesRes.rules };
+    hydrate(payload);
     if (sites.length && !sites.some((s) => s.code === wh.current)) setWarehouseId(sites[0].code as WarehouseId);
-    apiSession.hydrated = true;
+    apiSession.hydrated = true; apiSession.snapshotAt = null;
+    // Keep a copy for the next start without a connection.
+    if (userRef.current) void saveSnapshot({ v: 1, savedAt: new Date().toISOString(), user: userRef.current, warehouseId: wh.current, payload, maps: copyMaps(fresh as never) });
   }, [hydrate, setWarehouseId]);
 
   React.useEffect(() => {
     if (!API_MODE) return;
     apiSession.refresh = load;
-    if (status === "authed") load().catch((e: Error) => toast.error(tr("Could not load data from the server"), { description: e.message }));
-  }, [status, load]);
+    if (status !== "authed") return;
+    // Start from this device's copy while the server answers (or without it, when there is no connection).
+    void readSnapshot().then((snap) => {
+      if (!snap || apiSession.hydrated || snap.user.email !== userRef.current?.email) return;
+      restoreMaps(apiSession as unknown as Record<string, unknown>, snap.maps);
+      hydrate(snap.payload as Parameters<typeof hydrate>[0]);
+      apiSession.hydrated = true; apiSession.snapshotAt = snap.savedAt;
+    });
+    // Quiet when the copy is on screen and the network is simply away.
+    load().catch((e: Error) => { if (!apiSession.hydrated || navigator.onLine) toast.error(tr("Could not load data from the server"), { description: e.message }); });
+    const back = () => { load().catch(() => undefined); };
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, [status, load, hydrate]);
 
   // Live updates: the server says "something changed", we reload through the normal API (so permissions still apply).
   React.useEffect(() => {

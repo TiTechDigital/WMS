@@ -7,6 +7,7 @@ import { BigButton, FlashLine, Instruction, Qty, ScanBox, useFlash, useResolver 
 import type { CycleCount, PickTask } from "@/types";
 import { useHandheldRules } from "@/lib/handheld-rules";
 import { olderStock } from "@/lib/fefo";
+import { rankTasksFor } from "@/lib/domain/work-assignment";
 import { formatDate } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
@@ -16,6 +17,14 @@ const PRIO = { urgent: 0, high: 1, normal: 2, low: 3 } as const;
 
 export function pickQueue(tasks: PickTask[]) {
   return tasks.filter((x) => x.status !== "completed").sort((a, b) => PRIO[a.priority] - PRIO[b.priority] || a.dueAt.localeCompare(b.dueAt));
+}
+
+/** The person signed in as a member of staff (matched by e-mail), and the pick tasks in the order they should see them. */
+export function useMyTasks() {
+  const { pickTasks, employees, products } = useWms();
+  const { user } = useAuth();
+  const me = user ? employees.find((e) => e.email.toLowerCase() === user.email.toLowerCase()) : undefined;
+  return { me, ranked: React.useMemo(() => rankTasksFor(me, pickTasks, products), [me, pickTasks, products]) };
 }
 
 /** Picking, one line at a time: go to the location, scan it, scan the item (each scan counts one unit, or the quantity in a GS1 label), confirm. */
@@ -33,7 +42,9 @@ export function PickFlow({ initialTask }: { initialTask?: string }) {
   const [locOk, setLocOk] = React.useState(false);
   const [pending, setPending] = React.useState(0);
 
-  const queue = pickQueue(pickTasks);
+  const { me, ranked } = useMyTasks();
+  const queue = ranked.map((r) => r.task);
+  const whyOf = new Map(ranked.map((r) => [r.task.id, r.why] as const));
   const task = pickTasks.find((x) => x.id === taskId) ?? null;
   const picked = (i: number) => Math.max(task?.lines[i].picked ?? 0, done[`${taskId}|${i}`] ?? 0);
   const idx = task ? task.lines.findIndex((l, i) => picked(i) < l.quantity && !skipped.has(i)) : -1;
@@ -41,6 +52,10 @@ export function PickFlow({ initialTask }: { initialTask?: string }) {
   const allowed = can("pick.execute");
 
   const start = (id: string) => {
+    // Taking an open task makes it yours, so nobody else is sent to it. Someone else's task is refused.
+    const tk0 = pickTasks.find((x) => x.id === id);
+    if (me && tk0 && !tk0.assigneeId) { const err = actions.claimTask(id, me); if (err) return say("bad", err); }
+    else if (me && tk0?.assigneeId && tk0.assigneeId !== me.id) return say("bad", t("Someone else has this task."));
     setTaskId(id); setLocOk(false); setPending(0); setSkipped(new Set()); clear();
     const tk = pickTasks.find((x) => x.id === id);
     if (tk && tk.status !== "in_progress") actions.setTaskStatus(id, "in_progress");
@@ -63,7 +78,7 @@ export function PickFlow({ initialTask }: { initialTask?: string }) {
       <div className="space-y-3">
         <ScanBox prompt={t("Scan an order or task number")} onScan={(code) => {
           const c = code.trim().toUpperCase();
-          const hit = queue.find((x) => x.id.toUpperCase() === c || x.orderId.toUpperCase() === c);
+          const hit = pickTasks.find((x) => x.status !== "completed" && (x.id.toUpperCase() === c || x.orderId.toUpperCase() === c));
           if (hit) { start(hit.id); say("good", hit.id); } else say("bad", t("No open pick task for “{code}”.", { code }));
         }} />
         <FlashLine flash={flash} />
@@ -71,7 +86,7 @@ export function PickFlow({ initialTask }: { initialTask?: string }) {
         {queue.length === 0 && <p className="text-muted-foreground">{t("No pick tasks are waiting.")}</p>}
         {queue.map((x, i) => (
           <button key={x.id} type="button" onClick={() => start(x.id)} className="w-full rounded-xl border-2 p-3 text-left active:bg-accent">
-            <span className="flex items-center justify-between"><span className="font-mono text-xl font-bold">{x.orderId}</span><span className={`text-xs font-bold uppercase ${x.priority === "urgent" ? "text-danger-text" : "text-muted-foreground"}`}>{i === 0 ? t("Next") + " · " : ""}{x.priority}</span></span>
+            <span className="flex items-center justify-between"><span className="font-mono text-xl font-bold">{x.orderId}</span><span className={`text-xs font-bold uppercase ${x.priority === "urgent" ? "text-danger-text" : "text-muted-foreground"}`}>{i === 0 ? t("Next") + " · " : ""}{whyOf.get(x.id) === "mine" ? t("Yours") + " · " : whyOf.get(x.id) === "zone" ? t("Your zone") + " · " : ""}{x.priority}</span></span>
             <span className="text-sm text-muted-foreground">{x.customerName} · {t("Zone {zone}", { zone: x.zone })} · {x.lines.length} {t("lines")}</span>
           </button>
         ))}

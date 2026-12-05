@@ -12,11 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/shared/form-field";
 import { api, API_MODE } from "@/lib/api-session";
-import type { DeviceRow, PrintJobRow } from "@/lib/api-client";
+import type { DeviceCommand, DeviceConfigDto, DeviceRow, PrintJobRow } from "@/lib/api-client";
 import { useAuth } from "@/store/auth";
 import { feedback, feedbackPrefs, setFeedbackPrefs } from "@/lib/feedback";
 import { scannerConfig, setScannerConfig, type ScannerConfig } from "@/lib/scanner-config";
 import { DEFAULT_RULES, saveHandheldRules, useHandheldRules, type HandheldRules } from "@/lib/handheld-rules";
+import { LabelDesigner } from "./label-designer";
+import { AutomationCard } from "./automation-card";
 import { printConfig, setPrintConfig, type PrintConfig } from "@/lib/print";
 import { createWedgeDetector } from "@/lib/wedge";
 import { detectScanner, type Detected, type KeyEvt } from "@/lib/scanner-detect";
@@ -33,7 +35,9 @@ export function DevicesPanel() {
       <SoundCard />
       <PrintCard />
       <RulesCard />
+      <LabelDesigner />
       {API_MODE && <RegistryCard />}
+      {API_MODE && <AutomationCard />}
     </div>
   );
 }
@@ -201,6 +205,8 @@ function RegistryCard() {
   const [open, setOpen] = React.useState(false);
   const [draft, setDraft] = React.useState({ kind: "handheld" as "handheld" | "printer" | "agent", name: "", host: "", port: "9100", agentId: "" });
   const [policy, setPolicy] = React.useState(false);
+  const [cfgFor, setCfgFor] = React.useState<DeviceRow | null>(null);
+  const [cfg, setCfg] = React.useState<DeviceConfigDto>({});
   const [jobs, setJobs] = React.useState<PrintJobRow[]>([]);
   const [code, setCode] = React.useState<string | null>(null);
   const load = React.useCallback(() => {
@@ -233,6 +239,14 @@ function RegistryCard() {
             {d.kind === "printer" && admin && <span className="font-mono text-xs text-muted-foreground">{d.host}:{d.port}{d.agentId ? ` · ${t("via")} ${agents.find((a) => a.id === d.agentId)?.name ?? "?"}` : ""}</span>}
             {admin && (
               <span className="ml-auto flex gap-1">
+                {d.kind === "handheld" && <Button size="sm" variant="ghost" onClick={() => { setCfgFor(d); setCfg(d.config ?? {}); }}>{t("Settings")}</Button>}
+                {d.kind === "handheld" && d.enrolledAt && (
+                  <Select value="" onValueChange={(v) => api.sendDeviceCommand(d.id, v as DeviceCommand).then(() => { toast.success(t("Sent. The device will do this at its next check-in.")); void load(); }).catch(fail)}>
+                    <SelectTrigger className="h-8 w-28" aria-label={`${t("Send a command")} ${d.name}`}><SelectValue placeholder={t("Command")} /></SelectTrigger>
+                    <SelectContent><SelectItem value="reload">{t("Reload the app")}</SelectItem><SelectItem value="signout">{t("Sign out")}</SelectItem><SelectItem value="wipe">{t("Wipe local data")}</SelectItem></SelectContent>
+                  </Select>
+                )}
+                {d.kind === "handheld" && d.command && <Badge tone="warning">{t("Waiting: {c}", { c: d.command })}</Badge>}
                 {d.kind !== "printer" && <Button size="sm" variant="ghost" onClick={() => api.reenrollDevice(d.id).then((r) => { setCode(r.enrollmentCode); setOpen(true); void load(); }).catch(fail)}>{t("New code")}</Button>}
                 <Button size="sm" variant="ghost" onClick={() => api.updateDevice(d.id, { active: !d.active }).then(load).catch(fail)}>{d.active ? t("Switch off") : t("Switch on")}</Button>
                 <Button size="sm" variant="ghost" onClick={() => api.deleteDevice(d.id).then(load).catch(fail)}>{t("Remove")}</Button>
@@ -251,6 +265,42 @@ function RegistryCard() {
           </div>
         )}
       </CardContent>
+      <Dialog open={!!cfgFor} onOpenChange={(o) => { if (!o) setCfgFor(null); }}>
+        <DialogContent size="sm">
+          <DialogHeader><DialogTitle>{t("Settings for {name}", { name: cfgFor?.name ?? "" })}</DialogTitle><DialogDescription>{t("Sent to the device at its next check-in. Leave a field alone to keep the device's own value.")}</DialogDescription></DialogHeader>
+          <DialogBody className="space-y-3">
+            <Field label={t("Key that ends a scan")}>
+              <Select value={cfg.scanner?.suffix ?? "keep"} onValueChange={(v) => setCfg({ ...cfg, scanner: { ...cfg.scanner, ...(v === "keep" ? { suffix: undefined } : { suffix: v as "Enter" | "Tab" }) } })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="keep">{t("Keep the device's own")}</SelectItem><SelectItem value="Enter">Enter</SelectItem><SelectItem value="Tab">Tab</SelectItem></SelectContent>
+              </Select>
+            </Field>
+            <Field label={t("Prefix to ignore")}><Input value={cfg.scanner?.prefix ?? ""} maxLength={4} className="font-mono" onChange={(e) => setCfg({ ...cfg, scanner: { ...cfg.scanner, prefix: e.target.value } })} /></Field>
+            <Field label={t("Send labels to")}>
+              <Select value={cfg.print?.mode ?? "keep"} onValueChange={(v) => setCfg({ ...cfg, print: { ...cfg.print, ...(v === "keep" ? { mode: undefined } : { mode: v as "download" | "browser-print" | "server" }) } })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="keep">{t("Keep the device's own")}</SelectItem><SelectItem value="download">{t("A file (download)")}</SelectItem><SelectItem value="browser-print">{t("Zebra Browser Print on this device")}</SelectItem><SelectItem value="server">{t("A network printer, through the server")}</SelectItem></SelectContent>
+              </Select>
+            </Field>
+            {cfg.print?.mode === "server" && (
+              <Field label={t("Network printer")}>
+                <Select value={cfg.print.printerId ?? ""} onValueChange={(v) => setCfg({ ...cfg, print: { ...cfg.print, printerId: v } })}>
+                  <SelectTrigger><SelectValue placeholder={t("Choose a printer")} /></SelectTrigger>
+                  <SelectContent>{rows.filter((r) => r.kind === "printer" && r.active).map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </Field>
+            )}
+            <label className="flex items-center justify-between gap-3 text-sm"><span>{t("Vibrate on scans (phones and handhelds)")}</span><Switch checked={cfg.feedback?.vibrate ?? true} onCheckedChange={(v) => setCfg({ ...cfg, feedback: { ...cfg.feedback, vibrate: v } })} aria-label={t("Vibrate on scans")} /></label>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setCfgFor(null)}>{t("Cancel")}</Button>
+            <Button onClick={() => {
+              const clean = JSON.parse(JSON.stringify(cfg)) as DeviceConfigDto; // drops the fields left alone
+              if (cfgFor) api.setDeviceConfig(cfgFor.id, clean).then(() => { toast.success(t("Settings saved")); setCfgFor(null); void load(); }).catch(fail);
+            }}>{t("Save")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent size="sm">
           <DialogHeader>

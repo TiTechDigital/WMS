@@ -5,8 +5,24 @@ import { Lock } from "lucide-react";
 import { api, API_MODE } from "@/lib/api-session";
 import { deviceIdentity, forgetDevice, saveDevice, type DeviceIdentity } from "@/lib/device";
 import { BigButton } from "./kit";
-import { collectHealth } from "@/lib/device";
+import { applyDeviceConfig, collectHealth } from "@/lib/device";
+import { setScannerConfig } from "@/lib/scanner-config";
+import { setPrintConfig, type PrintConfig } from "@/lib/print";
+import { setFeedbackPrefs } from "@/lib/feedback";
+import { clearSnapshot } from "@/lib/offline-cache";
+import { discard, readQueue } from "@/lib/offline-queue";
+import type { DeviceCommand } from "@/lib/api-client";
 import { t } from "@/lib/i18n";
+
+/** Carries out what an Admin asked for. The server is told first, so a command that restarts the page is not repeated. */
+async function runCommand(id: string, token: string, command: DeviceCommand, health: Awaited<ReturnType<typeof collectHealth>>) {
+  await api.deviceHeartbeat(id, token, health, command).catch(() => undefined);
+  if (command === "reload") { location.reload(); return; }
+  await api.logout().catch(() => undefined);
+  await clearSnapshot();
+  if (command === "wipe") { readQueue().forEach((c) => discard(c.id)); forgetDevice(); }
+  location.href = "/login";
+}
 
 /**
  * Handheld enrolment. An Admin registers the device and gets a one-time code; typing it here binds this browser to that device.
@@ -31,7 +47,12 @@ export function DeviceGate({ children }: { children: React.ReactNode }) {
     if (!d) return () => window.removeEventListener("wms:device-locked", onLocked);
     const beat = async () => {
       try {
-        const r = await api.deviceHeartbeat(d.id, d.token, await collectHealth());
+        const health = await collectHealth();
+        const r = await api.deviceHeartbeat(d.id, d.token, health);
+        if (r.active) {
+          applyDeviceConfig(r.config, { scanner: (c) => setScannerConfig(c), print: (c) => setPrintConfig(c as Partial<PrintConfig>), feedback: (c) => setFeedbackPrefs(c) });
+          if (r.command) await runCommand(d.id, d.token, r.command, health);
+        }
         setLocked(r.active ? null : r.reason === "disabled" ? t("This device has been switched off by an Admin.") : t("This device is no longer enrolled. Ask an Admin for a new code."));
       } catch { /* offline: keep working */ }
     };

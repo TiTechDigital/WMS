@@ -92,7 +92,7 @@ test("label printing falls back to a file when the printer cannot be reached", a
   await page.evaluate((id) => localStorage.setItem("wms.print", JSON.stringify({ mode: "server", printerId: id })), made.body.id as string);
   await page.goto("/settings");
   await page.getByRole("tab", { name: "Devices & printing" }).click();
-  await page.getByRole("button", { name: "Print a test label" }).click();
+  await page.getByRole("button", { name: "Print a test label" }).first().click();
   await expect(page.locator("[data-sonner-toast]").filter({ hasText: /Could not print/ })).toBeVisible({ timeout: 15_000 });
   admin.dispose();
 });
@@ -136,6 +136,80 @@ test("an Admin changes handheld rules on the server, and an enrolled device repo
     await expect.poll(async () => (await admin.get<{ devices: { name: string; health?: { version?: string; online?: boolean } | null }[] }>("/devices")).devices.find((d) => d.name === name)?.health?.version).toBe("web");
   } finally {
     await admin.ctx.put("/device-policy", { data: { rules: { shortPickReason: false } } });
+    admin.dispose();
+  }
+});
+
+test("a handheld restarted without a connection still shows its saved stock and keeps working", async ({ page, context }) => {
+  const sup = await api("Supervisor");
+  const src = await freeStock(sup, 5);
+  await signIn(page, "Supervisor");
+  await page.goto("/handheld/lookup");
+  await scan(page, src.sku);
+  await expect(page.getByText(src.locationCode).first()).toBeVisible(); // online first: the page and a copy of the data are saved
+  // The first visit may happen before the service worker takes over; a second one is certain to be saved by it.
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open("stokka-pages-v2")).keys()).some((r) => new URL(r.url).pathname === "/handheld/lookup"))).toBe(true);
+  await expect.poll(() => page.evaluate(() => new Promise<boolean>((r) => { const q = indexedDB.open("stokka-offline"); q.onsuccess = () => { try { const g = q.result.transaction("snapshot").objectStore("snapshot").get("current"); g.onsuccess = () => r(!!g.result); g.onerror = () => r(false); } catch { r(false); } }; q.onerror = () => r(false); }))).toBe(true);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByTestId("saved-copy")).toBeVisible();
+  await expect(page.getByText("Loading…")).toHaveCount(0);
+  await scan(page, src.sku);
+  await expect(page.getByText(src.locationCode).first()).toBeVisible(); // looked up from the saved copy
+  await context.setOffline(false);
+  await expect(page.getByTestId("saved-copy")).toHaveCount(0, { timeout: 20_000 }); // the server answered; the copy is no longer on screen
+  sup.dispose();
+});
+
+test("an Admin pushes settings and a command to an enrolled handheld, and it carries them out once", async ({ page }) => {
+  const admin = await api("Admin");
+  const name = uniq("RF");
+  const made = await admin.post("/devices", { kind: "handheld", name });
+  await signIn(page, "Operator");
+  await page.goto("/handheld");
+  await page.getByTestId("enroll-prompt").click();
+  await page.getByLabel("Enrolment code").fill(made.body.enrollmentCode as string);
+  await page.getByRole("button", { name: "Enrol", exact: true }).click();
+  await expect(page.getByTestId("device-name")).toContainText(name);
+  const id = (await admin.get<{ devices: { id: string; name: string }[] }>("/devices")).devices.find((d) => d.name === name)!.id;
+
+  expect((await admin.ctx.put(`/devices/${id}/config`, { data: { scanner: { suffix: "Tab", prefix: "#", maxGapMs: 120 }, feedback: { vibrate: false } } })).ok()).toBeTruthy();
+  await page.reload(); // a check-in on load picks the settings up
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("wms.scanner") ?? "{}"))).toMatchObject({ suffix: "Tab", prefix: "#", maxGapMs: 120 });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("wms.scanFeedback") ?? "{}"))).toMatchObject({ vibrate: false });
+
+  expect((await admin.ctx.post(`/devices/${id}/command`, { data: { command: "wipe" } })).ok()).toBeTruthy();
+  await page.reload();
+  await page.waitForURL(/\/login/, { timeout: 15_000 }); // signed out, and it forgot who it was
+  expect(await page.evaluate(() => localStorage.getItem("wms.device"))).toBeNull();
+  const row = (await admin.get<{ devices: { id: string; command: string | null }[] }>("/devices")).devices.find((d) => d.id === id)!;
+  expect(row.command).toBeNull(); // done once, and the server knows
+  admin.dispose();
+});
+
+test("an Admin adds an automation endpoint, refused unsafe addresses, and sees its secret once", async ({ page }) => {
+  const admin = await api("Admin");
+  const name = uniq("PTL");
+  try {
+    await signIn(page, "Admin");
+    await page.goto("/settings");
+    await page.getByRole("tab", { name: /Devices/ }).click();
+    await page.getByRole("button", { name: "Add endpoint" }).click();
+    await page.getByPlaceholder("PTL-ZONE-A").fill(name);
+    await page.getByPlaceholder("https://controller.example.com/stokka").fill("http://127.0.0.1:9/stokka"); // refused on purpose: loopback is not allowed
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    // The server refuses an address it must never call; the dialog stays on the form.
+    await expect(page.getByTestId("automation-secret")).toHaveCount(0);
+    await page.getByPlaceholder("https://controller.example.com/stokka").fill("http://10.0.0.5/stokka");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByTestId("automation-secret")).toHaveValue(/.{16,}/);
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByTestId("automation-endpoint").filter({ hasText: name })).toBeVisible();
+  } finally {
+    const list = await admin.get<{ endpoints: { id: string; name: string }[] }>("/automation/endpoints");
+    for (const e of list.endpoints.filter((x) => x.name === name)) await admin.ctx.delete(`/automation/endpoints/${e.id}`);
     admin.dispose();
   }
 });

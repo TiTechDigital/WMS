@@ -25,6 +25,7 @@ import { API_MODE } from "@/lib/api-mode";
 import { looseUnits } from "@/lib/domain/lpn";
 import type { HoldStatus, Lpn } from "@/types";
 import { lpnLabelZpl } from "@/lib/domain/labels";
+import { useLabelTemplates } from "@/lib/label-store";
 import { usePrint } from "@/hooks/use-print";
 import { t, tx } from "@/lib/i18n";
 
@@ -63,6 +64,7 @@ export function LpnsView() {
 
 function LpnTable() {
   const print = usePrint();
+  const { zplFor } = useLabelTemplates();
   const { lpns, warehouse, actions } = useWms();
   const { can } = useAuth();
   const allowed = can("lpn.manage");
@@ -106,7 +108,7 @@ function LpnTable() {
         exportRow={(r) => ({ lpn: r.id, sku: r.sku, location: r.locationCode, lot: r.lot, units: r.quantity, type: r.type })}
         bulkActions={(sel, clear) => (
           <>
-          <Button size="sm" variant="secondary" onClick={() => void print(sel.map((l) => lpnLabelZpl(l)).join("\n"), `lpn-labels-${sel.length}.zpl`)}>
+          <Button size="sm" variant="secondary" onClick={() => void print(sel.map((l) => zplFor("lpn", { id: l.id, sku: l.sku, productName: l.productName, lot: l.lot, quantity: l.quantity, expiresAt: l.expiresAt?.slice(0, 10), locationCode: l.locationCode }, () => lpnLabelZpl(l))).join("\n"), `lpn-labels-${sel.length}.zpl`)}>
             <Printer /> {t("Print labels")}
           </Button>
           <Button

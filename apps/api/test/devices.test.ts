@@ -163,3 +163,44 @@ describe("handheld rules and device health", () => {
     expect(row.health).toMatchObject({ battery: 17, charging: false });
   });
 });
+
+
+describe("remote device management", () => {
+  it("settings and commands reach the device at its next check-in, and a command runs once", async () => {
+    const admin = await as("Admin"), op = await as("Operator");
+    const made = (await call("POST", "/devices", admin, { kind: "handheld", name: "RF-M" })).json();
+    const { deviceId, token } = (await call("POST", "/devices/enroll", op, { code: made.enrollmentCode })).json();
+    expect((await call("PUT", `/devices/${deviceId}/config`, op, { scanner: { suffix: "Tab" } })).statusCode).toBe(403);
+    expect((await call("PUT", `/devices/${deviceId}/config`, admin, { scanner: { suffix: "Space" } })).statusCode).toBe(400);
+    expect((await call("PUT", `/devices/${deviceId}/config`, admin, { scanner: { suffix: "Tab", prefix: "#", maxGapMs: 90 }, feedback: { vibrate: false } })).statusCode).toBe(200);
+    expect((await call("POST", `/devices/${deviceId}/command`, admin, { command: "reload" })).statusCode).toBe(200);
+
+    const beat = async (ack?: string) => (await call("POST", "/devices/heartbeat", op, { deviceId, token, ...(ack ? { ack } : {}) })).json();
+    expect(await beat()).toMatchObject({ active: true, config: { scanner: { suffix: "Tab", prefix: "#", maxGapMs: 90 }, feedback: { vibrate: false } }, command: "reload" });
+    expect((await beat()).command).toBe("reload"); // not forgotten until the device confirms
+    expect((await beat("signout")).command).toBe("reload"); // the wrong confirmation changes nothing
+    expect((await beat("reload")).command).toBeNull();
+    expect((await beat()).command).toBeNull();
+    // Admins see config and command; other people do not see them at all.
+    const row = (await call("GET", "/devices", admin)).json().devices.find((d: { id: string }) => d.id === deviceId);
+    expect(row.config.scanner.suffix).toBe("Tab");
+    expect((await call("POST", `/devices/${deviceId}/command`, admin, { command: "format" })).statusCode).toBe(400);
+  });
+});
+
+
+describe("label designs", () => {
+  it("an Admin saves a design, everyone can read it, a bad design is refused", async () => {
+    const admin = await as("Admin"), op = await as("Operator");
+    const t = { kind: "location", name: "Mine", widthDots: 600, heightDots: 300, elements: [{ type: "text", x: 10, y: 10, size: 60, text: "{code}" }] };
+    expect((await call("PUT", "/label-templates/location", op, t)).statusCode).toBe(403);
+    expect((await call("PUT", "/label-templates/location", admin, t)).statusCode).toBe(200);
+    expect((await call("PUT", "/label-templates/lpn", admin, t)).statusCode).toBe(422); // a location design cannot be saved as a pallet label
+    expect((await call("PUT", "/label-templates/location", admin, { ...t, widthDots: 5 })).statusCode).toBe(422);
+    expect((await call("PUT", "/label-templates/location", admin, { ...t, elements: [{ type: "text", x: 10, y: 10, size: 60, text: "{nope}" }] })).json().message).toContain("not a field");
+    expect((await call("PUT", "/label-templates/shoe", admin, t)).statusCode).toBe(400);
+    expect((await call("GET", "/label-templates", op)).json().templates.location.name).toBe("Mine");
+    expect((await call("DELETE", "/label-templates/location", admin)).statusCode).toBe(200);
+    expect((await call("GET", "/label-templates", op)).json().templates).toEqual({});
+  });
+});

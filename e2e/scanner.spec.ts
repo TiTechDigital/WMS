@@ -36,3 +36,25 @@ test("scanner detection reads the ending key, a prefix and the speed from two sc
   await page.getByRole("button", { name: "Use these settings" }).click();
   await expect(page.getByLabel("Prefix to ignore")).toHaveValue("#");
 });
+
+test("label designer: change a label, see it, print a test, keep it after reload", async ({ page }) => {
+  await signInAs(page, "Admin");
+  await page.goto("/settings");
+  await page.getByRole("tab", { name: /Devices/ }).click();
+  const content = page.getByLabel("Content 1");
+  await content.fill("HELLO {code}");
+  await expect(page.getByTestId("label-preview")).toContainText("HELLO ATL-A-01-01-A-01");
+  // A wrong field is explained, and saving is blocked.
+  await content.fill("{nope}");
+  await expect(page.getByTestId("label-problems")).toContainText("not a field");
+  await expect(page.getByRole("button", { name: "Save design" })).toBeDisabled();
+  await content.fill("HELLO {code}");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Print a test label" }).last().click()]);
+  expect(await (await import("node:fs")).promises.readFile((await dl.path())!, "utf8")).toContain("^FDHELLO ATL-A-01-01-A-01^FS");
+  await page.getByRole("button", { name: "Save design" }).click();
+  await page.reload();
+  await page.getByRole("tab", { name: /Devices/ }).click();
+  await expect(page.getByLabel("Content 1")).toHaveValue("HELLO {code}");
+  await page.getByRole("button", { name: "Use the standard label" }).click();
+  await expect(page.getByLabel("Content 1")).toHaveValue("{code}");
+});

@@ -9,10 +9,14 @@ import { feedback, feedbackPrefs, setFeedbackPrefs } from "@/lib/feedback";
 import { useWms } from "@/store/wms-store";
 import { API_MODE } from "@/lib/api-mode";
 import { apiSession } from "@/lib/api-session";
+import { formatRelative } from "@/lib/format";
+import { updateAvailable } from "@/lib/device";
+import { readQueue } from "@/lib/offline-queue";
 import { useAuth } from "@/store/auth";
 import { t } from "@/lib/i18n";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { useOnline } from "@/lib/offline-queue";
+import { PwaRegister } from "@/components/layout/pwa";
 import { QueueBadge } from "./queue-badge";
 import { DeviceGate } from "./enroll";
 
@@ -64,9 +68,28 @@ export function HandheldShell({ children }: { children: React.ReactNode }) {
     const id = setInterval(() => { if (apiSession.hydrated && !frame) frame = requestAnimationFrame(() => setReady(true)); }, 100);
     return () => { clearInterval(id); cancelAnimationFrame(frame); };
   }, [ready]);
+  // A newer build has been deployed: say so, and apply it by itself once the person is on the menu with nothing waiting to be sent.
+  const [newer, setNewer] = React.useState(false);
+  React.useEffect(() => {
+    const mine = process.env.NEXT_PUBLIC_BUILD_ID;
+    const check = async () => {
+      try { const r = await fetch("/build", { cache: "no-store" }); const j = (await r.json()) as { id?: string }; setNewer(updateAvailable(mine, j.id)); } catch { /* offline: try later */ }
+    };
+    void check();
+    const id = setInterval(check, 5 * 60_000);
+    return () => clearInterval(id);
+  }, []);
+  React.useEffect(() => { if (newer && path === "/handheld" && readQueue().length === 0) location.reload(); }, [newer, path]);
+  const [savedAt, setSavedAt] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!API_MODE) return;
+    const id = setInterval(() => setSavedAt(apiSession.snapshotAt), 1000);
+    return () => clearInterval(id);
+  }, []);
   const home = path === "/handheld";
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col bg-background text-foreground">
+      <PwaRegister />
       <header className="sticky top-0 z-10 flex items-center gap-2 border-b bg-card px-2 py-2">
         {home ? <span className="px-2 text-base font-extrabold">Stokka</span> : (
           <Link href="/handheld" className="grid size-12 place-items-center rounded-lg border-2" aria-label={t("Back to menu")}><ArrowLeft /></Link>
@@ -82,6 +105,8 @@ export function HandheldShell({ children }: { children: React.ReactNode }) {
         <button type="button" className="grid size-10 place-items-center rounded-lg border" aria-pressed={kiosk} aria-label={kiosk ? t("Leave kiosk mode") : t("Kiosk mode")} onClick={toggleKiosk}>{kiosk ? <Minimize2 className="size-5" /> : <Maximize2 className="size-5" />}</button>
         <LanguageSwitcher />
       </header>
+      {newer && <button type="button" data-testid="update-ready" onClick={() => location.reload()} className="bg-info-soft px-3 py-2 text-left text-sm font-semibold text-info-text">{t("A new version is ready. Tap to update.")}</button>}
+      {savedAt && <p role="status" data-testid="saved-copy" className="bg-warning-soft px-3 py-1.5 text-xs text-warning-text">{t("Showing the copy saved on this device {when}. It updates when the connection returns.", { when: formatRelative(savedAt) })}</p>}
       <main className="flex-1 space-y-3 p-3"><DeviceGate>{ready ? children : <p role="status" className="p-6 text-center text-muted-foreground">{t("Loading…")}</p>}</DeviceGate></main>
     </div>
   );

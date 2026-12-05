@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { applySession, CURRENT_USER, type SessionUser } from "@/lib/session";
-import { API_MODE, api } from "@/lib/api-session";
+import { API_MODE, api, apiSession } from "@/lib/api-session";
+import { clearSnapshot, readSnapshot } from "@/lib/offline-cache";
+import { looksOffline } from "@/lib/offline-queue";
 import { can as canRole, ROLES, type AppRole, type Permission } from "@/lib/domain/permissions";
 import { effectiveModules, type ModuleKey } from "@/lib/domain/modules";
 
@@ -41,7 +43,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (API_MODE) {
       // The session is a server cookie we cannot read: ask the server who we are.
-      api.me().then((u) => { const s = fromApi(u); applySession(s); setUser(s); setStatus("authed"); }).catch(() => setStatus("anon"));
+      api.me().then((u) => { const s = fromApi(u); applySession(s); setUser(s); setStatus("authed"); }).catch(async (e) => {
+        // No connection is not the same as signed out: a device that was signed in keeps working from its saved copy.
+        const snap = looksOffline(e) ? await readSnapshot() : null;
+        if (snap) { applySession(snap.user); setUser(snap.user); setStatus("authed"); } else setStatus("anon");
+      });
       return;
     }
     try {
@@ -78,7 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = React.useCallback(() => {
-    if (API_MODE) void api.logout().catch(() => undefined);
+    if (API_MODE) { void api.logout().catch(() => undefined); void clearSnapshot(); apiSession.hydrated = false; apiSession.snapshotAt = null; }
     try {
       window.localStorage.removeItem(KEY);
     } catch {

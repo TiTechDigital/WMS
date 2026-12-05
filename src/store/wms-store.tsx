@@ -92,6 +92,7 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   setOrderPriority: "order.release",
   createOrder: "order.release",
   assignTask: "order.release",
+  claimTask: "pick.execute",
   setTaskStatus: "pick.execute",
   confirmPick: "pick.execute",
   createTransfer: "transfer.create",
@@ -537,6 +538,25 @@ function useStoreValue() {
       }
       setPickTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, assigneeId: employee.id, assigneeName: employee.name } : t)));
       log({ module: "Picking", action: "Task assigned", entity: taskId, details: tr("Assigned to {v0}", { v0: employee.name }), severity: "info" });
+    },
+    [log, pickTasks]
+  );
+
+  /** A picker takes an open task for themselves. Returns an error text when someone else has it. */
+  const claimTask = React.useCallback(
+    (taskId: string, employee: Employee): string | undefined => {
+      const t = pickTasks.find((x) => x.id === taskId);
+      if (!t) return tr("That task no longer exists.");
+      if (t.assigneeId === employee.id) return undefined;
+      if (t.assigneeId) return tr("Someone else has this task.");
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(t.warehouseId), tid = apiSession.taskIds.get(taskId);
+        if (sid && tid) void runServer(tr("{taskId} assigned to {v0}", { taskId, v0: employee.name }), () => api.claimPickTask(sid, tid, { key: employee.id, name: employee.name }));
+        return undefined;
+      }
+      setPickTasks((prev) => prev.map((x) => (x.id === taskId ? { ...x, assigneeId: employee.id, assigneeName: employee.name } : x)));
+      log({ module: "Picking", action: "Task claimed", entity: taskId, details: tr("Taken by {v0}", { v0: employee.name }), severity: "info" });
+      return undefined;
     },
     [log, pickTasks]
   );
@@ -1506,6 +1526,7 @@ function useStoreValue() {
       setOrderPriority,
       createOrder,
       assignTask,
+      claimTask,
       setTaskStatus,
       confirmPick,
       createTransfer,

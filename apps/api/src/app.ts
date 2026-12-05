@@ -10,6 +10,8 @@ import { localeOf, translate } from "./i18n.js";
 import { deviceRoutes } from "./routes/devices.js";
 import { HttpError } from "./errors.js";
 import { authPlugin } from "./plugins/auth.js";
+import { automationRoutes } from "./routes/automation.js";
+import { dispatchDue, type Post } from "./services/automation.js";
 import { authRoutes } from "./routes/auth.js";
 import { stockRoutes } from "./routes/stock.js";
 import { inboundRoutes } from "./routes/inbound.js";
@@ -38,7 +40,7 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void> }
+export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; automationWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
 
 export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   const app = Fastify({
@@ -51,7 +53,10 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   app.register(cookie);
   const hub = createHub(db, opts.databaseUrl ?? config.databaseUrl);
   app.addHook("onReady", async () => { await hub.start().catch((e) => app.log.error(e, "realtime unavailable")); });
-  app.addHook("onClose", async () => { await hub.close(); });
+  // Sends queued automation events (conveyors, robots, pick-to-light) every few seconds. Off in tests, which drive it by hand.
+  let sender: ReturnType<typeof setInterval> | null = null;
+  app.addHook("onReady", async () => { if (opts.automationWorker) sender = setInterval(() => { dispatchDue(db).catch((e) => app.log.error(e, "automation dispatch failed")); }, 3000); });
+  app.addHook("onClose", async () => { if (sender) clearInterval(sender); await hub.close(); });
 
   // Basic hardening on every response; API answers are never cached.
   app.addHook("onSend", async (req, reply) => {
@@ -126,6 +131,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     layoutRoutes(scope, db);
     userRoutes(scope, db);
     deviceRoutes(scope, db, { send: opts.printerSend });
+    automationRoutes(scope, db, { post: opts.automationPost, lookup: opts.automationLookup });
     pickTaskRoutes(scope, db);
     aiRoutes(scope, db, { provider: opts.aiProvider ?? (config.aiProvider === "mock" && process.env.NODE_ENV !== "production" ? createMockProvider() : createGroqProvider()), messagesPerMinute: opts.aiMessagesPerMinute, sleep: opts.aiSleep });
 

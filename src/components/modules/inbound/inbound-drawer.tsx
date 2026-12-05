@@ -4,6 +4,7 @@ import * as React from "react";
 import { AlertTriangle, ArrowRight, Printer } from "lucide-react";
 import { usePrint } from "@/hooks/use-print";
 import { receiptPalletZpl } from "@/lib/domain/labels";
+import { useLabelTemplates } from "@/lib/label-store";
 import { toast } from "sonner";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ import { t as tr, tx } from "@/lib/i18n";
 export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenChange: (v: boolean) => void }) {
   const { inbound, suppliers, actions } = useWms();
   const print = usePrint();
+  const { zplFor } = useLabelTemplates();
   const s = inbound.find((x) => x.id === id);
   const supplier = suppliers.find((x) => x.id === s?.supplierId);
   const { can } = useAuth();
@@ -156,7 +158,7 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                   <Button
                     variant="ghost"
                     onClick={async () => {
-                      const zpl = Array.from({ length: s.pallets }, (_, i) => receiptPalletZpl({ ref: s.id, seq: i + 1, of: s.pallets, supplier: s.supplierName })).join("\n");
+                      const zpl = Array.from({ length: s.pallets }, (_, i) => zplFor("receipt", { ref: s.id, seq: i + 1, of: s.pallets, supplier: s.supplierName }, () => receiptPalletZpl({ ref: s.id, seq: i + 1, of: s.pallets, supplier: s.supplierName }))).join("\n");
                       const r = await print(zpl, `${s.id}-pallets.zpl`);
                       actions.log({ module: "Inbound", action: "Labels printed", entity: s.id, details: `${s.pallets} pallet labels (${r.via})`, severity: r.ok ? "info" : "warning" });
                     }}
