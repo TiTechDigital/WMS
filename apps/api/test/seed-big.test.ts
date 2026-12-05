@@ -88,3 +88,21 @@ describe("big seed", () => {
     await expect(seedBig(ctx.db, { slug: "nope", now: NOW })).rejects.toThrow(/no company/);
   });
 });
+
+describe("big seed with the admin account of the hosted setup", () => {
+  it("the Admin created by ensureAdmin sees the big data set", async () => {
+    await demoCompany();
+    const { ensureAdmin } = await import("../src/seed.js");
+    expect(await ensureAdmin(ctx.db, { email: "Boss@Example.com", password: "a long demo password" })).toBe(true);
+    await seedBig(ctx.db, { products: 60, orders: 100, now: NOW });
+    const { res, cookie } = await login(ctx.app, "boss@example.com", "demo", "a long demo password");
+    expect(res.statusCode).toBe(200);
+    const sync = await ctx.app.inject({ method: "GET", url: "/sync", headers: { cookie } });
+    expect(sync.statusCode).toBe(200);
+    const r = sync.json().responses as Record<string, any>;
+    expect(r["/products"].products.length).toBeGreaterThan(60);
+    const sites = r["/sites"].sites as { id: string }[];
+    expect(sites.length).toBeGreaterThan(0);
+    for (const s of sites) { expect(r[`/sites/${s.id}/inventory`]).not.toBeNull(); expect(r[`/sites/${s.id}/orders`]).not.toBeNull(); }
+  });
+});
