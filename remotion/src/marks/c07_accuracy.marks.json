@@ -1,0 +1,34 @@
+[
+ {
+  "t": 6.96,
+  "label": "counts"
+ },
+ {
+  "t": 16.08,
+  "label": "scheduled"
+ },
+ {
+  "t": 20.3,
+  "label": "blind"
+ },
+ {
+  "t": 30.26,
+  "label": "review"
+ },
+ {
+  "t": 37.73,
+  "label": "trace"
+ },
+ {
+  "t": 44.92,
+  "label": "trace-lot"
+ },
+ {
+  "t": 56.88,
+  "label": "serials"
+ },
+ {
+  "t": 63.48,
+  "label": "audit"
+ }
+]

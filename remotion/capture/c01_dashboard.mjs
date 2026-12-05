@@ -1,0 +1,17 @@
+import { session } from "./lib.mjs";
+const h = await session("c01_dashboard");
+const { page } = h;
+h.mark("dashboard");
+await h.hover(page.getByText("Late orders").first()); await h.sleep(1800);
+await h.hover(page.getByText("Stock units").first()); await h.sleep(1500);
+await h.scroll(560, 2200); h.mark("charts");
+await h.hover(page.getByText("Warehouse capacity").first()); await h.sleep(1800);
+await h.scroll(700, 2200); await h.sleep(1500);
+await h.scroll(700, 2200); h.mark("bottom"); await h.sleep(1500);
+await h.nav(/Analytics/, 2200); h.mark("analytics");
+await h.scroll(500, 2000); await h.sleep(1500);
+await h.nav(/Insights/, 2200); h.mark("insights");
+await h.scroll(500, 2000); await h.sleep(1200);
+await h.nav(/Reports/, 2200); h.mark("reports");
+await h.scroll(450, 1800); await h.sleep(1500);
+await h.finish();

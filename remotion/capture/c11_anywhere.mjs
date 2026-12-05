@@ -1,0 +1,10 @@
+import { session, t } from "./lib.mjs";
+const h = await session("c11_anywhere");
+const { page } = h;
+await t(async () => { await h.click(page.getByText("Search or scan…").first(), 1000); await page.keyboard.type("inventory", { delay: 80 }); h.mark("cmdk"); await h.sleep(2500); await page.keyboard.press("Escape"); await h.sleep(600); });
+await t(async () => { await h.click(page.getByRole("button", { name: /Notifications/ }), 1200); h.mark("notifications"); await h.sleep(2800); await page.keyboard.press("Escape"); await h.sleep(600); });
+await t(async () => { await page.keyboard.press("Shift+?"); await h.sleep(300); await page.keyboard.type("?"); h.mark("shortcuts"); await h.sleep(3000); await page.keyboard.press("Escape"); await h.sleep(600); });
+await t(async () => { await h.click(page.getByRole("button", { name: /Language/ }), 1000); h.mark("language"); await h.sleep(2200); await page.keyboard.press("Escape"); await h.sleep(500); });
+await h.nav(/Settings/, 2200); h.mark("settings"); await h.sleep(2500);
+await t(async () => { await h.scroll(500, 1500); await h.sleep(1500); });
+await h.finish();

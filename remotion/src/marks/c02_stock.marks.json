@@ -1,0 +1,30 @@
+[
+ {
+  "t": 6.78,
+  "label": "inventory"
+ },
+ {
+  "t": 14.15,
+  "label": "drawer"
+ },
+ {
+  "t": 21.23,
+  "label": "products"
+ },
+ {
+  "t": 26.96,
+  "label": "ledger"
+ },
+ {
+  "t": 34.54,
+  "label": "lpns"
+ },
+ {
+  "t": 40.32,
+  "label": "adjustments"
+ },
+ {
+  "t": 44.66,
+  "label": "import"
+ }
+]

@@ -1,0 +1,18 @@
+[
+ {
+  "t": 2.46,
+  "label": "mobile-dashboard"
+ },
+ {
+  "t": 10.96,
+  "label": "mobile-pick"
+ },
+ {
+  "t": 15.62,
+  "label": "mobile-inventory"
+ },
+ {
+  "t": 20.32,
+  "label": "offline"
+ }
+]

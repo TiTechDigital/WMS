@@ -1,0 +1,22 @@
+[
+ {
+  "t": 2.26,
+  "label": "login"
+ },
+ {
+  "t": 9.18,
+  "label": "roles"
+ },
+ {
+  "t": 16.17,
+  "label": "signin"
+ },
+ {
+  "t": 19.59,
+  "label": "dashboard"
+ },
+ {
+  "t": 24.82,
+  "label": "sites"
+ }
+]

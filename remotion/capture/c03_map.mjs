@@ -1,0 +1,15 @@
+import { session, t } from "./lib.mjs";
+const h = await session("c03_map");
+const { page } = h;
+await h.nav(/Locations/, 2500); h.mark("floorplan");
+await h.sleep(2500);
+await t(async () => { await h.hover(page.getByRole("button", { name: /ATL-A-01-02-C-01/ })); await h.sleep(2500); h.mark("hover"); });
+await t(async () => { await h.click(page.getByRole("button", { name: /ATL-A-01-04-A-01/ }), 1500); h.mark("cell"); await h.sleep(3000); await page.keyboard.press("Escape"); await h.sleep(600); });
+await t(async () => { await h.click(page.getByPlaceholder(/Locate SKU/), 500); await page.keyboard.type("ELC-10129", { delay: 90 }); await h.sleep(1500); await page.keyboard.press("Enter"); await h.sleep(3000); h.mark("locate"); });
+await t(async () => { await page.getByPlaceholder(/Locate SKU/).fill(""); await h.sleep(500); });
+await h.scroll(650, 2200); h.mark("zones"); await h.sleep(2500);
+await t(async () => { await h.hover(page.getByText("Cold Storage").first()); await h.sleep(2500); h.mark("cold"); });
+await t(async () => { await h.hover(page.getByText("Bulk Floor").first()); await h.sleep(2500); });
+await h.scroll(-650, 1500); await h.sleep(500);
+await t(async () => { await h.click(page.getByRole("tab", { name: "Location list" }), 1800); h.mark("list"); await h.sleep(3000); });
+await h.finish();

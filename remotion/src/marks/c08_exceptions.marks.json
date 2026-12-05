@@ -1,0 +1,30 @@
+[
+ {
+  "t": 6.53,
+  "label": "returns"
+ },
+ {
+  "t": 25.51,
+  "label": "requested"
+ },
+ {
+  "t": 31.45,
+  "label": "authorized"
+ },
+ {
+  "t": 33.23,
+  "label": "disposition"
+ },
+ {
+  "t": 38.49,
+  "label": "restocked"
+ },
+ {
+  "t": 45.38,
+  "label": "transfers"
+ },
+ {
+  "t": 52.03,
+  "label": "kitting"
+ }
+]

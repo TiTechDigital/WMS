@@ -1,0 +1,30 @@
+[
+ {
+  "t": 9.42,
+  "label": "floorplan"
+ },
+ {
+  "t": 17.7,
+  "label": "hover"
+ },
+ {
+  "t": 21.21,
+  "label": "cell"
+ },
+ {
+  "t": 36.42,
+  "label": "locate"
+ },
+ {
+  "t": 40,
+  "label": "zones"
+ },
+ {
+  "t": 48.22,
+  "label": "cold"
+ },
+ {
+  "t": 59.47,
+  "label": "list"
+ }
+]

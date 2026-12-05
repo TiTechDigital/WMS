@@ -1,0 +1,26 @@
+[
+ {
+  "t": 3.24,
+  "label": "dashboard"
+ },
+ {
+  "t": 11.85,
+  "label": "charts"
+ },
+ {
+  "t": 22.12,
+  "label": "bottom"
+ },
+ {
+  "t": 29.42,
+  "label": "analytics"
+ },
+ {
+  "t": 39.71,
+  "label": "insights"
+ },
+ {
+  "t": 48.97,
+  "label": "reports"
+ }
+]

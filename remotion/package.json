@@ -1,0 +1,27 @@
+{
+  "name": "stokka-walkthrough",
+  "version": "1.0.0",
+  "description": "Remotion project: 10-minute Stokka WMS client walkthrough",
+  "main": "index.js",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Stokka10 out/stokka-10min.mp4 --browser-executable=/opt/pw-browsers/chromium",
+    "export": "esbuild tools/export.ts --bundle --platform=node --format=cjs --outfile=out/export.cjs --log-level=error && node out/export.cjs",
+    "capture": "node capture/c00_intro.mjs",
+    "changes": "python3 capture/changes.py"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@remotion/cli": "^4.0.548",
+    "@remotion/media-utils": "^4.0.548",
+    "@remotion/transitions": "^4.0.548",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.548",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}

@@ -1,0 +1,27 @@
+import { session, t } from "./lib.mjs";
+const h = await session("c08_exceptions", { role: "Operator" });
+const { page } = h;
+const toast = (x) => page.locator("[data-sonner-toast]").filter({ hasText: x });
+await h.nav(/Returns/, 2200); h.mark("returns"); await h.sleep(1500);
+await t(async () => {
+  await h.click(page.getByRole("button", { name: "New return" }), 1200);
+  const d = page.getByRole("dialog");
+  await h.click(d.getByRole("combobox", { name: /Order/ }), 900);
+  await h.click(page.getByRole("option").first(), 800);
+  await h.click(d.getByRole("textbox", { name: /Return quantity/ }).first(), 200);
+  await d.getByRole("textbox", { name: /Return quantity/ }).first().fill("1"); await h.sleep(700);
+  await h.click(d.getByRole("button", { name: "Request return" }), 800); h.mark("requested");
+  const id = (await toast(/requested/).first().innerText()).match(/RMA-\d+/)[0];
+  await h.sleep(1200);
+  await h.click(page.getByRole("row", { name: new RegExp(id) }), 1200);
+  const sheet = page.getByRole("dialog");
+  await h.click(sheet.getByRole("button", { name: "Authorize return" }), 1500); h.mark("authorized");
+  await h.click(sheet.getByRole("combobox", { name: /Disposition/ }), 900); h.mark("disposition");
+  await h.sleep(1200);
+  await h.click(page.getByRole("option", { name: /^Restock/ }), 800);
+  await h.click(sheet.getByRole("button", { name: "Receive and close" }), 1200); h.mark("restocked");
+  await h.sleep(2500); await page.keyboard.press("Escape"); await h.sleep(500);
+});
+await h.nav(/Stock Transfers/, 2200); h.mark("transfers"); await h.sleep(2800);
+await h.nav(/Kitting/, 2200); h.mark("kitting"); await h.sleep(2800);
+await h.finish();

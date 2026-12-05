@@ -1,0 +1,18 @@
+[
+ {
+  "t": 6.72,
+  "label": "billing"
+ },
+ {
+  "t": 13.12,
+  "label": "customers"
+ },
+ {
+  "t": 18.59,
+  "label": "suppliers"
+ },
+ {
+  "t": 24.22,
+  "label": "employees"
+ }
+]

@@ -1,0 +1,121 @@
+{
+ "c00_intro": {
+  "login": 0.07,
+  "roles": null,
+  "signin": 15.43,
+  "dashboard": 17.53,
+  "sites": 23.37
+ },
+ "c01_dashboard": {
+  "dashboard": 0.43,
+  "charts": 11.73,
+  "bottom": null,
+  "analytics": 25.53,
+  "insights": 35.73,
+  "reports": 45.0
+ },
+ "c02_stock": {
+  "inventory": 4.23,
+  "drawer": 13.2,
+  "products": 16.77,
+  "ledger": 24.37,
+  "lpns": 31.93,
+  "adjustments": 37.73,
+  "import": 42.4
+ },
+ "c03_map": {
+  "floorplan": null,
+  "hover": null,
+  "cell": 19.0,
+  "locate": 36.6,
+  "zones": 38.27,
+  "cold": null,
+  "list": 56.8
+ },
+ "c04_inbound": {
+  "pipeline": 4.6,
+  "putaway": 13.4,
+  "posted": 22.73,
+  "dock": 30.27,
+  "quality": 39.47,
+  "documents": 47.57
+ },
+ "c05_orders": {
+  "orders": 4.57,
+  "order-drawer": 12.0,
+  "planning": 19.23,
+  "release": 27.27,
+  "replen": 37.33,
+  "rules": 44.27,
+  "outbound": 53.17
+ },
+ "c06_pick": {
+  "queue": null,
+  "console": null,
+  "scan-location": 18.8,
+  "scan-item": null,
+  "camera": 32.03,
+  "voice": null,
+  "pack": 37.23,
+  "verify": 43.23,
+  "carton": null,
+  "packed": null,
+  "shipping": 58.6,
+  "rates": null,
+  "shipments": 80.57,
+  "manifests": null
+ },
+ "c06b_ship": {
+  "shipping": 0.4,
+  "rates": 8.83,
+  "label": 17.2,
+  "shipments": 22.53,
+  "manifests": 29.93
+ },
+ "c07_accuracy": {
+  "counts": 4.2,
+  "scheduled": 15.4,
+  "blind": 18.87,
+  "review": 28.77,
+  "trace": 33.37,
+  "trace-lot": 43.47,
+  "serials": 54.07,
+  "audit": 60.67
+ },
+ "c08_exceptions": {
+  "returns": 3.67,
+  "requested": 24.8,
+  "authorized": 27.77,
+  "disposition": null,
+  "restocked": 37.27,
+  "transfers": 41.03,
+  "kitting": 49.17
+ },
+ "c09_optimise": {
+  "simulation": 4.6,
+  "sim-wave": null,
+  "sim-partial": null,
+  "labor": 24.77,
+  "rules": 36.23,
+  "slotting": 44.57
+ },
+ "c10_business": {
+  "billing": 3.83,
+  "customers": 10.53,
+  "suppliers": 15.93,
+  "employees": 21.6
+ },
+ "c11_anywhere": {
+  "cmdk": 3.8,
+  "notifications": 8.07,
+  "shortcuts": 14.47,
+  "language": 17.8,
+  "settings": 24.27
+ },
+ "c11b_mobile": {
+  "mobile-dashboard": 0.4,
+  "mobile-pick": 8.63,
+  "mobile-inventory": 13.27,
+  "offline": 20.33
+ }
+}

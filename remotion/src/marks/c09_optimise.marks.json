@@ -1,0 +1,26 @@
+[
+ {
+  "t": 8.34,
+  "label": "simulation"
+ },
+ {
+  "t": 14.08,
+  "label": "sim-wave"
+ },
+ {
+  "t": 18.8,
+  "label": "sim-partial"
+ },
+ {
+  "t": 28.47,
+  "label": "labor"
+ },
+ {
+  "t": 39.95,
+  "label": "rules"
+ },
+ {
+  "t": 48.25,
+  "label": "slotting"
+ }
+]

@@ -1,0 +1,58 @@
+[
+ {
+  "t": 7.92,
+  "label": "queue"
+ },
+ {
+  "t": 13.41,
+  "label": "console"
+ },
+ {
+  "t": 18.79,
+  "label": "scan-location"
+ },
+ {
+  "t": 23.71,
+  "label": "scan-item"
+ },
+ {
+  "t": 31.95,
+  "label": "camera"
+ },
+ {
+  "t": 36.21,
+  "label": "voice"
+ },
+ {
+  "t": 39.59,
+  "label": "pack"
+ },
+ {
+  "t": 44.77,
+  "label": "verify"
+ },
+ {
+  "t": 49.25,
+  "label": "carton"
+ },
+ {
+  "t": 54.2,
+  "label": "packed"
+ },
+ {
+  "t": 62.3,
+  "label": "shipping"
+ },
+ {
+  "t": 68.95,
+  "label": "rates"
+ },
+ {
+  "t": 82.89,
+  "label": "shipments"
+ },
+ {
+  "t": 89.53,
+  "label": "manifests"
+ }
+]

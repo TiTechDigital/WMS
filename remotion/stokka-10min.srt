@@ -1,0 +1,320 @@
+1
+00:00:00,000 --> 00:00:06,000
+Running a warehouse means keeping stock, people and orders in step. Stokka puts all of it in one simple system.
+
+2
+00:00:06,000 --> 00:00:11,733
+Everyone signs in with their own account.
+
+3
+00:00:11,733 --> 00:00:19,733
+Each person gets a role, from view-only to full admin, so they only see and do what they should.
+
+4
+00:00:20,900 --> 00:00:26,333
+And your day starts on one live screen.
+
+5
+00:00:26,333 --> 00:00:30,000
+Running several sites? Switch between them in one click.
+
+6
+00:00:30,000 --> 00:00:38,000
+The dashboard shows what needs attention right now: late orders, empty shelves, blocked locations.
+
+7
+00:00:41,867 --> 00:00:49,867
+Below, live charts show stock movement, goods in and out, and how full each zone is.
+
+8
+00:00:51,700 --> 00:00:57,133
+On-time delivery and fill rate are always one glance away.
+
+9
+00:00:57,133 --> 00:01:05,133
+Analytics lets you compare any period with the one before.
+
+10
+00:01:08,433 --> 00:01:16,433
+Insights warns you early about low stock and items nearing expiry.
+
+11
+00:01:18,667 --> 00:01:20,000
+And reports produce real files you can send to your team or your customers.
+
+12
+00:01:20,200 --> 00:01:28,200
+Inventory shows every product, where it is, and whether it is available or reserved.
+
+13
+00:01:28,533 --> 00:01:31,867
+Click any item to see its locations and history.
+
+14
+00:01:31,867 --> 00:01:38,900
+The catalog holds your products, with barcodes and photos.
+
+15
+00:01:38,900 --> 00:01:45,933
+The ledger records every change to stock, and why it happened.
+
+16
+00:01:45,933 --> 00:01:51,300
+Pallets can be moved, split, merged, or put on hold.
+
+17
+00:01:51,300 --> 00:01:55,633
+Stock corrections go through an approval, so nothing changes silently.
+
+18
+00:01:55,633 --> 00:02:00,000
+And you can bring your whole catalog in from a spreadsheet.
+
+19
+00:02:01,667 --> 00:02:09,667
+This is your warehouse as a live map. Every square is a storage position, shaded by how full it is.
+
+20
+00:02:11,267 --> 00:02:14,533
+Hover over any position to see what is stored there.
+
+21
+00:02:14,533 --> 00:02:22,533
+Open it to see the stock inside.
+
+22
+00:02:35,000 --> 00:02:36,933
+Type a product code and Stokka shows you exactly where it is on the map.
+
+23
+00:02:36,933 --> 00:02:44,933
+Zones keep things organised: fast-moving items, reserve pallets, bulk floor and cold storage.
+
+24
+00:02:46,767 --> 00:02:54,767
+Cold storage is clearly marked with its temperature range.
+
+25
+00:02:58,500 --> 00:03:00,000
+Prefer a list? Switch views any time.
+
+26
+00:03:00,000 --> 00:03:08,000
+Every delivery moves through simple steps: expected, arrived, receiving, quality check, and putaway.
+
+27
+00:03:08,800 --> 00:03:16,800
+When goods are ready, Stokka suggests the best place to store them, and tells you why.
+
+28
+00:03:19,900 --> 00:03:27,900
+One click confirms it, and the stock is instantly in your inventory.
+
+29
+00:03:28,900 --> 00:03:36,900
+The dock schedule prevents two trucks being booked at the same door.
+
+30
+00:03:39,833 --> 00:03:47,833
+Quality inspections and damage reports can hold stock until it is checked.
+
+31
+00:03:49,500 --> 00:03:55,000
+Delivery papers and certificates are stored right next to the order.
+
+32
+00:03:55,000 --> 00:04:02,767
+All your customer orders live in one list.
+
+33
+00:04:02,767 --> 00:04:10,767
+Open an order to see what is ordered, what is reserved, and what is shipped.
+
+34
+00:04:11,667 --> 00:04:19,667
+Planning groups orders into waves, for example by carrier cut-off time.
+
+35
+00:04:21,567 --> 00:04:29,567
+Release a wave, and stock is reserved for each order.
+
+36
+00:04:33,967 --> 00:04:41,967
+When a picking shelf runs low, Stokka suggests refilling it from reserve stock.
+
+37
+00:04:42,533 --> 00:04:50,533
+You decide the rules: how stock is allocated, how big a wave is, when to refill.
+
+38
+00:04:53,500 --> 00:04:55,000
+Outbound shows every order's progress, from new to shipped.
+
+39
+00:04:56,233 --> 00:05:01,333
+Pickers see their list of tasks, urgent ones first.
+
+40
+00:05:01,333 --> 00:05:07,700
+The screen tells them exactly where to go and what to pick.
+
+41
+00:05:07,700 --> 00:05:15,700
+They scan the shelf, then the item, so mistakes are caught on the spot.
+
+42
+00:05:19,967 --> 00:05:22,467
+No scanner gun? The phone camera can read barcodes.
+
+43
+00:05:22,467 --> 00:05:24,800
+Or pick hands-free, using your voice.
+
+44
+00:05:24,800 --> 00:05:32,800
+At the pack station, every item is checked before the box is closed.
+
+45
+00:05:34,567 --> 00:05:42,567
+Choose the box size and print the label.
+
+46
+00:05:54,233 --> 00:06:02,233
+Shipping compares delivery services for you, and highlights the cheapest and the fastest.
+
+47
+00:06:04,100 --> 00:06:10,367
+Buy the label in one click.
+
+48
+00:06:10,367 --> 00:06:18,367
+You get the shipping label, the packing slip and the bill of lading.
+
+49
+00:06:19,100 --> 00:06:20,000
+At the end of the day, close each carrier with a manifest.
+
+50
+00:06:20,000 --> 00:06:28,000
+Cycle counts let you check stock without closing the warehouse.
+
+51
+00:06:30,500 --> 00:06:33,800
+Schedule a count in seconds.
+
+52
+00:06:33,800 --> 00:06:41,800
+It is a blind count: the person counting cannot see what the system expects, so the count is honest.
+
+53
+00:06:43,167 --> 00:06:47,500
+Any difference goes to a manager to review, and a second person must approve.
+
+54
+00:06:47,500 --> 00:06:55,500
+Lot traceability answers: where did this batch come from, and where did it go?
+
+55
+00:06:57,067 --> 00:07:05,067
+Received, on hand, shipped to which customers. If there is a problem, you can recall the lot in one click.
+
+56
+00:07:07,100 --> 00:07:13,333
+For valuable items, follow each serial number from receipt to customer.
+
+57
+00:07:13,333 --> 00:07:20,000
+And the audit log records who did what, and when.
+
+58
+00:07:20,000 --> 00:07:28,000
+Returns follow a clear process: request, authorise, receive.
+
+59
+00:07:35,433 --> 00:07:41,533
+For each item you decide: restock it, quarantine it, or scrap it.
+
+60
+00:07:41,533 --> 00:07:43,933
+Only restocked items go back into your stock.
+
+61
+00:07:43,933 --> 00:07:49,133
+Transfers move stock between locations or sites.
+
+62
+00:07:49,133 --> 00:07:50,000
+Kitting builds bundles from components, and updates stock for you.
+
+63
+00:07:50,633 --> 00:07:58,633
+The simulation lets you try new rules on a safe copy, before changing anything real.
+
+64
+00:07:59,200 --> 00:08:04,267
+Change a rule, and see right away how fill rate, waves and refills would change.
+
+65
+00:08:04,267 --> 00:08:12,267
+Current rules and new rules, side by side, with better and worse clearly marked.
+
+66
+00:08:12,300 --> 00:08:20,300
+Labor management shows each person's productivity, and assigns open tasks automatically.
+
+67
+00:08:24,567 --> 00:08:32,567
+Rules you save apply across the whole warehouse.
+
+68
+00:08:33,533 --> 00:08:40,000
+Slotting spots fast sellers stuck in reserve, and slow sellers taking up a prime picking shelf, and suggests the swap.
+
+69
+00:08:40,000 --> 00:08:46,933
+Billing turns your activity into customer invoices, using your rate card.
+
+70
+00:08:46,933 --> 00:08:52,700
+Your customers, with their orders and history.
+
+71
+00:08:52,700 --> 00:08:58,733
+Your suppliers, and how reliable they are.
+
+72
+00:08:58,733 --> 00:09:00,000
+And your team on the floor.
+
+73
+00:09:01,533 --> 00:09:05,167
+Press Command-K to search or scan anything, anywhere.
+
+74
+00:09:05,167 --> 00:09:10,600
+Notifications keep you up to date.
+
+75
+00:09:10,600 --> 00:09:18,600
+Power users get keyboard shortcuts.
+
+76
+00:09:18,967 --> 00:09:20,000
+Settings cover your company, sites, people and integrations.
+
+77
+00:09:20,000 --> 00:09:28,000
+It works on phones and tablets, and can be installed like an app.
+
+78
+00:09:36,433 --> 00:09:37,000
+Lose your signal, and it tells you, and keeps working.
+
+79
+00:09:37,000 --> 00:09:45,000
+And an assistant you can simply ask: where is this product, what is late today, what should we refill. It prepares changes, but nothing happens until you confirm.
+
+80
+00:09:45,000 --> 00:09:53,000
+From the truck to the customer's door, Stokka keeps your warehouse simple, accurate and under control. Let's talk about yours.
+

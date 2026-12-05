@@ -1,0 +1,30 @@
+[
+ {
+  "t": 8.48,
+  "label": "orders"
+ },
+ {
+  "t": 13.62,
+  "label": "order-drawer"
+ },
+ {
+  "t": 23.24,
+  "label": "planning"
+ },
+ {
+  "t": 28.81,
+  "label": "release"
+ },
+ {
+  "t": 39.39,
+  "label": "replen"
+ },
+ {
+  "t": 48.19,
+  "label": "rules"
+ },
+ {
+  "t": 57.09,
+  "label": "outbound"
+ }
+]

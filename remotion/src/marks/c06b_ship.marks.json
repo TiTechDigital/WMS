@@ -1,0 +1,22 @@
+[
+ {
+  "t": 2.87,
+  "label": "shipping"
+ },
+ {
+  "t": 8.8,
+  "label": "rates"
+ },
+ {
+  "t": 18.42,
+  "label": "label"
+ },
+ {
+  "t": 24.69,
+  "label": "shipments"
+ },
+ {
+  "t": 32.08,
+  "label": "manifests"
+ }
+]

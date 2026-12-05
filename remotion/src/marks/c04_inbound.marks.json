@@ -1,0 +1,26 @@
+[
+ {
+  "t": 8.88,
+  "label": "pipeline"
+ },
+ {
+  "t": 15.59,
+  "label": "putaway"
+ },
+ {
+  "t": 24.51,
+  "label": "posted"
+ },
+ {
+  "t": 34.56,
+  "label": "dock"
+ },
+ {
+  "t": 43.75,
+  "label": "quality"
+ },
+ {
+  "t": 50.59,
+  "label": "documents"
+ }
+]
