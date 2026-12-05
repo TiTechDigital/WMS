@@ -29,7 +29,7 @@ Next.js 15 (App Router) · TypeScript · Tailwind CSS · shadcn/ui-style compone
 | | `/analytics` | Turnover, accuracy, fulfilment rate, pick time, utilization and volume, with date range, interval and previous-period comparison |
 | Operations | `/inventory` | Searchable, sortable, faceted table; status chips; product drawer (locations, network stock, details, history); bulk cycle counts; CSV export |
 | | `/products` | Table and grid views; add/edit form with validation, image upload, SKU and EAN-13 generation; duplicate and discontinue |
-| | `/locations` | Interactive floor plan (docks, staging, pick racks, pallet racks, bulk lanes, cold storage) shaded by occupancy, with SKU locate; location list; block or activate |
+| | `/locations` | Interactive floor plan for small and very large warehouses (up to thousands of racks): start from a template, draw zones, racks, walls, doors and columns, repeat a rack into back-to-back rows, select and align groups, trace over a building picture, shade by occupancy or picking activity, minimap, zoom to a zone, SKU locate; location list; block or activate |
 | | `/inbound` | Expected → Arrived → Receiving → QC → Putaway → Completed pipeline; line-level receiving with discrepancies; new ASN; completed receipts post stock to inventory |
 | | `/outbound` | New → Allocated → Picking → Packing → Ready → Shipped pipeline; wave release; carrier cut-offs with manifest close |
 | | `/picking` | RF-style pick console (scan location, then item), short pick and skip; pack station with item verification and carton selection |

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { withTx, type Db } from "../db.js";
+import { withTx, type Db, type Tx } from "../db.js";
 import { audit } from "../audit.js";
 import { requireAuth, requirePermission, requireSite } from "../plugins/auth.js";
 import { conflict, HttpError, notFound } from "../errors.js";
@@ -26,10 +26,15 @@ const ZoneProps = z.object({
 }).strict();
 const LabelProps = z.object({ size: z.number().min(0.5).max(20).optional() }).strict();
 const NoProps = z.object({}).strict();
+const DoorProps = z.object({ type: z.enum(["dock", "gate", "exit"]).optional() }).strict();
 
+const MAX_ITEMS = 8000;
+const MAX_SLOTS_PER_CALL = 60_000;
+const BG_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const BG_MAX_BYTES = 5 * 1024 * 1024;
 const Item = z.object({
   id: Id,
-  kind: z.enum(["zone", "rack", "wall", "label"]),
+  kind: z.enum(["zone", "rack", "wall", "label", "door", "column"]),
   x: z.number().finite().min(0).max(1000),
   y: z.number().finite().min(0).max(1000),
   w: z.number().finite().min(0.1).max(1000),
@@ -42,12 +47,14 @@ const Save = z.object({
   widthM: z.number().finite().min(5).max(1000),
   heightM: z.number().finite().min(5).max(1000),
   gridM: z.number().finite().min(0.1).max(5),
-  items: z.array(Item).max(3000),
+  items: z.array(Item).max(MAX_ITEMS),
+  /** Where the background picture sits. Ignored when there is no picture. */
+  background: z.object({ x: z.number().finite().min(-1000).max(2000), y: z.number().finite().min(-1000).max(2000), w: z.number().finite().min(1).max(3000), h: z.number().finite().min(1).max(3000), opacity: z.number().min(0.05).max(1) }).optional(),
 });
 
 type ItemIn = z.infer<typeof Item>;
 function parseProps(i: ItemIn): Record<string, unknown> {
-  const schema = i.kind === "rack" ? RackProps : i.kind === "zone" ? ZoneProps : i.kind === "label" ? LabelProps : NoProps;
+  const schema = i.kind === "rack" ? RackProps : i.kind === "zone" ? ZoneProps : i.kind === "label" ? LabelProps : i.kind === "door" ? DoorProps : NoProps;
   const r = schema.safeParse(i.props);
   if (!r.success) throw new HttpError(422, "invalid_item", `${i.kind} "${i.label || i.id.slice(0, 8)}": ${r.error.issues[0]?.message ?? "invalid"}`);
   return r.data as Record<string, unknown>;
@@ -61,18 +68,19 @@ export function layoutRoutes(app: FastifyInstance, db: Db) {
     const u = requireAuth(req);
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
-    const layout = (await db.query("SELECT width_m, height_m, grid_m, revision FROM site_layouts WHERE site_id = $1 AND tenant_id = $2", [siteId, u.tenantId])).rows[0];
-    const items = (await db.query("SELECT id, kind, x, y, w, h, label, props FROM layout_items WHERE site_id = $1 AND tenant_id = $2 ORDER BY CASE kind WHEN 'zone' THEN 0 WHEN 'wall' THEN 1 WHEN 'rack' THEN 2 ELSE 3 END, label, id", [siteId, u.tenantId])).rows;
+    const layout = (await db.query("SELECT width_m, height_m, grid_m, revision, (bg_data IS NOT NULL) AS has_bg, bg_version, bg_x, bg_y, bg_w, bg_h, bg_opacity FROM site_layouts WHERE site_id = $1 AND tenant_id = $2", [siteId, u.tenantId])).rows[0];
+    const items = (await db.query("SELECT id, kind, x, y, w, h, label, props FROM layout_items WHERE site_id = $1 AND tenant_id = $2 ORDER BY CASE kind WHEN 'zone' THEN 0 WHEN 'wall' THEN 1 WHEN 'column' THEN 2 WHEN 'rack' THEN 3 WHEN 'door' THEN 4 ELSE 5 END, label, id", [siteId, u.tenantId])).rows;
     const placements = (await db.query("SELECT id AS \"locationId\", layout_item_id AS \"itemId\", bay, level FROM locations WHERE site_id = $1 AND tenant_id = $2 AND layout_item_id IS NOT NULL", [siteId, u.tenantId])).rows;
     return {
       layout: layout ? { widthM: layout.width_m, heightM: layout.height_m, gridM: layout.grid_m, revision: layout.revision } : { widthM: 60, heightM: 40, gridM: 0.5, revision: 0 },
+      background: layout?.has_bg ? { x: Number(layout.bg_x), y: Number(layout.bg_y), w: Number(layout.bg_w), h: Number(layout.bg_h), opacity: Number(layout.bg_opacity), version: layout.bg_version } : null,
       items: items.map(itemRow),
       placements,
     };
   });
 
   /** Save the whole drawing. Refused if someone saved a newer one meanwhile. */
-  app.put("/sites/:siteId/layout", async (req) => {
+  app.put("/sites/:siteId/layout", { bodyLimit: 16 * 1024 * 1024 }, async (req) => {
     const u = requirePermission(req, "layout.edit");
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
@@ -123,6 +131,7 @@ export function layoutRoutes(app: FastifyInstance, db: Db) {
            FROM layout_items i WHERE l.layout_item_id = i.id AND l.site_id = $1
             AND (i.kind <> 'rack' OR l.bay > (i.props->>'bays')::int OR l.level > (i.props->>'levels')::int)`, [siteId]);
       unplaced += un.rowCount ?? 0;
+      if (b.background) await tx.query("UPDATE site_layouts SET bg_x = $3, bg_y = $4, bg_w = $5, bg_h = $6, bg_opacity = $7 WHERE site_id = $1 AND tenant_id = $2 AND bg_data IS NOT NULL", [siteId, u.tenantId, b.background.x, b.background.y, b.background.w, b.background.h, b.background.opacity]);
       const revision = cur.revision + 1;
       await tx.query("UPDATE site_layouts SET width_m = $3, height_m = $4, grid_m = $5, revision = $6, updated_by = $7, updated_at = now() WHERE site_id = $1 AND tenant_id = $2", [siteId, u.tenantId, b.widthM, b.heightM, b.gridM, revision, u.id]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "layout.saved", entity: siteId, details: { items: b.items.length, removed: gone.length, unplaced } });
@@ -134,34 +143,113 @@ export function layoutRoutes(app: FastifyInstance, db: Db) {
    * Create the locations of a rack: one per bay and level, named PREFIX-BAY-LEVEL (for example A01-03-02).
    * A location that already has that name and is not on the plan is placed instead of duplicated. Existing ones are left alone.
    */
+  async function generateFor(tx: Tx, u: { tenantId: string }, siteId: string, itemId: string) {
+    const rack = (await tx.query("SELECT id, kind, props FROM layout_items WHERE id = $1 AND site_id = $2 AND tenant_id = $3 FOR UPDATE", [itemId, siteId, u.tenantId])).rows[0];
+    if (!rack || rack.kind !== "rack") throw notFound("Rack");
+    const p = RackProps.parse(rack.props);
+    const placed = new Set((await tx.query("SELECT bay, level FROM locations WHERE layout_item_id = $1", [itemId])).rows.map((r) => `${r.bay}|${r.level}`));
+    const wanted: { code: string; bay: number; level: number }[] = [];
+    for (let bay = 1; bay <= p.bays; bay++) for (let level = 1; level <= p.levels; level++) if (!placed.has(`${bay}|${level}`)) wanted.push({ code: `${p.prefix}-${pad2(bay)}-${pad2(level)}`, bay, level });
+    if (!wanted.length) return { prefix: p.prefix, created: 0, adopted: 0, alreadyThere: placed.size };
+
+    const byCode = new Map((await tx.query("SELECT id, code, layout_item_id FROM locations WHERE site_id = $1 AND tenant_id = $2 AND code = ANY($3::text[])", [siteId, u.tenantId, wanted.map((w) => w.code)])).rows.map((r) => [r.code as string, r]));
+    const adopt = wanted.filter((w) => byCode.has(w.code) && !byCode.get(w.code)!.layout_item_id);
+    const clash = wanted.filter((w) => byCode.get(w.code)?.layout_item_id);
+    if (clash.length) throw conflict("code_in_use", `Location ${clash[0].code} is already placed in another rack. Give this rack a different code.`);
+    const fresh = wanted.filter((w) => !byCode.has(w.code));
+    if (adopt.length) await tx.query(
+      `UPDATE locations l SET layout_item_id = $1, bay = v.bay, level = v.level FROM unnest($2::text[], $3::int[], $4::int[]) AS v(code, bay, level) WHERE l.site_id = $5 AND l.tenant_id = $6 AND l.code = v.code`,
+      [itemId, adopt.map((a) => a.code), adopt.map((a) => a.bay), adopt.map((a) => a.level), siteId, u.tenantId]);
+    if (fresh.length) await tx.query(
+      `INSERT INTO locations(tenant_id, site_id, code, type, capacity, layout_item_id, bay, level)
+       SELECT $1, $2, v.code, $3, $4, $5, v.bay, v.level FROM unnest($6::text[], $7::int[], $8::int[]) AS v(code, bay, level)`,
+      [u.tenantId, siteId, p.type, p.capacity, itemId, fresh.map((f) => f.code), fresh.map((f) => f.bay), fresh.map((f) => f.level)]);
+    return { prefix: p.prefix, created: fresh.length, adopted: adopt.length, alreadyThere: placed.size };
+  }
+
   app.post("/sites/:siteId/layout/racks/:itemId/locations", async (req) => {
     const u = requirePermission(req, "layout.edit");
     const { siteId, itemId } = z.object({ siteId: Id, itemId: Id }).parse(req.params);
     requireSite(u, siteId);
     return withTx(db, async (tx) => {
-      const rack = (await tx.query("SELECT id, kind, props FROM layout_items WHERE id = $1 AND site_id = $2 AND tenant_id = $3 FOR UPDATE", [itemId, siteId, u.tenantId])).rows[0];
-      if (!rack || rack.kind !== "rack") throw notFound("Rack");
-      const p = RackProps.parse(rack.props);
-      const placed = new Set((await tx.query("SELECT bay, level FROM locations WHERE layout_item_id = $1", [itemId])).rows.map((r) => `${r.bay}|${r.level}`));
-      const wanted: { code: string; bay: number; level: number }[] = [];
-      for (let bay = 1; bay <= p.bays; bay++) for (let level = 1; level <= p.levels; level++) if (!placed.has(`${bay}|${level}`)) wanted.push({ code: `${p.prefix}-${pad2(bay)}-${pad2(level)}`, bay, level });
-      if (!wanted.length) return { created: 0, adopted: 0, alreadyThere: placed.size };
-
-      const byCode = new Map((await tx.query("SELECT id, code, layout_item_id FROM locations WHERE site_id = $1 AND tenant_id = $2 AND code = ANY($3::text[])", [siteId, u.tenantId, wanted.map((w) => w.code)])).rows.map((r) => [r.code as string, r]));
-      const adopt = wanted.filter((w) => byCode.has(w.code) && !byCode.get(w.code)!.layout_item_id);
-      const clash = wanted.filter((w) => byCode.get(w.code)?.layout_item_id);
-      if (clash.length) throw conflict("code_in_use", `Location ${clash[0].code} is already placed in another rack. Give this rack a different code.`);
-      const fresh = wanted.filter((w) => !byCode.has(w.code));
-      if (adopt.length) await tx.query(
-        `UPDATE locations l SET layout_item_id = $1, bay = v.bay, level = v.level FROM unnest($2::text[], $3::int[], $4::int[]) AS v(code, bay, level) WHERE l.site_id = $5 AND l.tenant_id = $6 AND l.code = v.code`,
-        [itemId, adopt.map((a) => a.code), adopt.map((a) => a.bay), adopt.map((a) => a.level), siteId, u.tenantId]);
-      if (fresh.length) await tx.query(
-        `INSERT INTO locations(tenant_id, site_id, code, type, capacity, layout_item_id, bay, level)
-         SELECT $1, $2, v.code, $3, $4, $5, v.bay, v.level FROM unnest($6::text[], $7::int[], $8::int[]) AS v(code, bay, level)`,
-        [u.tenantId, siteId, p.type, p.capacity, itemId, fresh.map((f) => f.code), fresh.map((f) => f.bay), fresh.map((f) => f.level)]);
-      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "layout.locations_generated", entity: p.prefix, details: { created: fresh.length, adopted: adopt.length } });
-      return { created: fresh.length, adopted: adopt.length, alreadyThere: placed.size };
+      const r = await generateFor(tx, u, siteId, itemId);
+      if (r.created + r.adopted) await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "layout.locations_generated", entity: r.prefix, details: { created: r.created, adopted: r.adopted } });
+      return { created: r.created, adopted: r.adopted, alreadyThere: r.alreadyThere };
     });
+  });
+
+  /** The same for many racks at once (a whole zone or a repeated row of racks). All or nothing. */
+  app.post("/sites/:siteId/layout/generate-locations", async (req) => {
+    const u = requirePermission(req, "layout.edit");
+    const { siteId } = Site.parse(req.params);
+    requireSite(u, siteId);
+    const b = z.object({ itemIds: z.array(Id).min(1).max(2000) }).parse(req.body);
+    const ids = [...new Set(b.itemIds)];
+    return withTx(db, async (tx) => {
+      const racks = (await tx.query("SELECT id, props FROM layout_items WHERE id = ANY($1::uuid[]) AND site_id = $2 AND tenant_id = $3 AND kind = 'rack'", [ids, siteId, u.tenantId])).rows;
+      if (racks.length !== ids.length) throw notFound("Rack");
+      const slots = racks.reduce((n, r) => n + (r.props.bays as number) * (r.props.levels as number), 0);
+      if (slots > MAX_SLOTS_PER_CALL) throw new HttpError(422, "too_many", `That would create up to ${slots.toLocaleString("en-US")} locations at once. Do it in parts of at most ${MAX_SLOTS_PER_CALL.toLocaleString("en-US")}.`);
+      let created = 0, adopted = 0, racksDone = 0;
+      for (const id of ids) { const r = await generateFor(tx, u, siteId, id); created += r.created; adopted += r.adopted; if (r.created + r.adopted) racksDone++; }
+      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "layout.locations_generated", entity: `${racksDone} racks`, details: { created, adopted, racks: racksDone } });
+      return { created, adopted, racks: racksDone };
+    });
+  });
+
+  /* ── Background picture (a plan of the building to draw over) ── */
+
+  app.put("/sites/:siteId/layout/background", { bodyLimit: 8 * 1024 * 1024 }, async (req) => {
+    const u = requirePermission(req, "layout.edit");
+    const { siteId } = Site.parse(req.params);
+    requireSite(u, siteId);
+    const b = z.object({ mime: z.enum(BG_TYPES as [string, ...string[]]), data: z.string().min(1), aspect: z.number().min(0.05).max(20) }).parse(req.body);
+    const bytes = Buffer.from(b.data, "base64");
+    if (bytes.length === 0 || bytes.length > BG_MAX_BYTES) throw new HttpError(413, "image_too_big", "The picture must be at most 5 MB. Export it smaller, or as JPEG.");
+    // Check the bytes really are the kind of image claimed: a renamed file is not served back as an image.
+    const magic = b.mime === "image/png" ? bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) : b.mime === "image/jpeg" ? bytes[0] === 0xff && bytes[1] === 0xd8 : bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP";
+    if (!magic) throw new HttpError(422, "bad_image", "That file is not a valid picture of the type it claims to be.");
+    return withTx(db, async (tx) => {
+      const cur = (await tx.query("SELECT width_m, height_m FROM site_layouts WHERE site_id = $1 AND tenant_id = $2 FOR UPDATE", [siteId, u.tenantId])).rows[0];
+      if (!cur) throw new HttpError(409, "no_plan", "Save the plan once before adding a background picture.");
+      // Start fitted to the width of the plan, keeping the picture's proportions.
+      const w = Number(cur.width_m), h = Math.round((w / b.aspect) * 100) / 100;
+      await tx.query("UPDATE site_layouts SET bg_mime = $3, bg_data = $4, bg_version = bg_version + 1, bg_x = 0, bg_y = 0, bg_w = $5, bg_h = $6, bg_opacity = 0.5 WHERE site_id = $1 AND tenant_id = $2", [siteId, u.tenantId, b.mime, bytes, w, h]);
+      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "layout.background_set", entity: siteId, details: { bytes: bytes.length } });
+      return { ok: true };
+    });
+  });
+
+  app.delete("/sites/:siteId/layout/background", async (req) => {
+    const u = requirePermission(req, "layout.edit");
+    const { siteId } = Site.parse(req.params);
+    requireSite(u, siteId);
+    await db.query("UPDATE site_layouts SET bg_mime = NULL, bg_data = NULL, bg_version = bg_version + 1 WHERE site_id = $1 AND tenant_id = $2", [siteId, u.tenantId]);
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "layout.background_removed", entity: siteId });
+    return { ok: true };
+  });
+
+  app.get("/sites/:siteId/layout/background", async (req, reply) => {
+    const u = requireAuth(req);
+    const { siteId } = Site.parse(req.params);
+    requireSite(u, siteId);
+    const r = (await db.query("SELECT bg_mime, bg_data FROM site_layouts WHERE site_id = $1 AND tenant_id = $2 AND bg_data IS NOT NULL", [siteId, u.tenantId])).rows[0];
+    if (!r) throw notFound("Background picture");
+    // The address carries the version (?v=), so a changed picture is fetched again and an unchanged one is not.
+    return reply.header("content-type", r.bg_mime).header("cache-control", "private, max-age=86400").header("x-content-type-options", "nosniff").send(r.bg_data);
+  });
+
+  /** How much stock left each location lately: the "hot" parts of the warehouse. */
+  app.get("/sites/:siteId/layout/activity", async (req) => {
+    const u = requireAuth(req);
+    const { siteId } = Site.parse(req.params);
+    requireSite(u, siteId);
+    const { days } = z.object({ days: z.coerce.number().int().min(1).max(365).default(30) }).parse(req.query);
+    const rows = (await db.query(
+      `SELECT location_id AS "locationId", sum(-delta)::int AS units, count(*)::int AS lines
+         FROM ledger WHERE site_id = $1 AND tenant_id = $2 AND delta < 0 AND reason IN ('Shipment','Pick line','Pick task') AND created_at > now() - make_interval(days => $3)
+        GROUP BY location_id`, [siteId, u.tenantId, days])).rows;
+    return { days, locations: rows };
   });
 
   /** Put one location into a slot of a rack, move it, or take it off the plan (itemId null). */

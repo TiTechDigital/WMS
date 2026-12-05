@@ -125,3 +125,108 @@ describe("undo and redo", () => {
     expect(commit(h, [9]).future).toEqual([]);
   });
 });
+
+import { activityByBay, align, bbox, distribute, hotColor, hotThresholds, inBand, moveMany, nextRackCodes, rackOccupancy, repeatRack, SIZE_PRESETS, startPlan, TEMPLATES, bayOccupancy as bayOcc, problems as plansProblems } from "@/lib/domain/floor-plan";
+
+describe("several shapes at once", () => {
+  const mk = (id: string, x: number, y: number, w = 4, h = 1): PlanItem => ({ id, kind: "rack", x, y, w, h, label: id, props: { prefix: id, bays: 2, levels: 1, type: "pallet", capacity: 10 } });
+  const items = [mk("A", 2, 2), mk("B", 10, 5), mk("C", 20, 9, 2, 2)];
+
+  it("a rubber band catches what it touches, but a zone only when it is wholly inside", () => {
+    const zone: PlanItem = { id: "Z", kind: "zone", x: 0, y: 0, w: 30, h: 20, label: "Z", props: {} };
+    expect(inBand([...items, zone], { x: 0, y: 0, w: 12, h: 8 }).map((i) => i.id).sort()).toEqual(["A", "B"]);
+    expect(inBand([...items, zone], { x: -1, y: -1, w: 40, h: 40 }).map((i) => i.id)).toContain("Z");
+  });
+
+  it("moves a group together and keeps it inside the plan", () => {
+    const moved = moveMany(items, new Set(["A", "B"]), 3, 1, 0.5, { w: 40, h: 30 });
+    expect(moved.find((i) => i.id === "A")).toMatchObject({ x: 5, y: 3 });
+    expect(moved.find((i) => i.id === "B")).toMatchObject({ x: 13, y: 6 });
+    expect(moved.find((i) => i.id === "C")).toMatchObject({ x: 20, y: 9 });
+    const wall = moveMany(items, new Set(["A", "B"]), 500, -500, 0.5, { w: 40, h: 30 });
+    const box = bbox(wall.filter((i) => i.id !== "C"))!;
+    expect(box.x + box.w).toBeLessThanOrEqual(40);
+    expect(box.y).toBe(0);
+    expect(box.w).toBe(12); // the group kept its shape
+  });
+
+  it("aligns and distributes", () => {
+    expect(align(items, new Set(["A", "B"]), "left").filter((i) => i.id !== "C").map((i) => i.x)).toEqual([2, 2]);
+    expect(align(items, new Set(["A", "B", "C"]), "right").map((i) => i.x + i.w)).toEqual([22, 22, 22]);
+    const row = [mk("P", 0, 0), mk("Q", 5, 0), mk("R", 30, 0)];
+    const even = distribute(row, new Set(["P", "Q", "R"]), "x");
+    expect(even.map((i) => i.x)).toEqual([0, 15, 30]); // equal gaps of 11
+    expect(distribute(row.slice(0, 2), new Set(["P", "Q"]), "x")).toEqual(row.slice(0, 2)); // needs three
+  });
+});
+
+describe("repeating a rack", () => {
+  const src: PlanItem = { id: "src", kind: "rack", x: 2, y: 2, w: 10.8, h: 1.2, label: "Rack A01", props: { prefix: "A01", bays: 4, levels: 3, type: "pallet", capacity: 480 } };
+
+  it("continues the numbering and never reuses a code", () => {
+    expect(nextRackCodes([src], "A01", 3)).toEqual(["A02", "A03", "A04"]);
+    const withA03 = [src, { ...src, id: "x", props: { ...src.props, prefix: "A03" } }];
+    expect(nextRackCodes(withA03, "A01", 3)).toEqual(["A02", "A04", "A05"]);
+    expect(nextRackCodes([], "R7", 2)).toEqual(["R1", "R2"]);
+  });
+
+  it("lays out a grid with an aisle between rows", () => {
+    const { created, skipped } = repeatRack(src, [src], { cols: 2, rows: 3, gapX: 1, aisle: 3, backToBack: false }, { w: 100, h: 100 });
+    expect(skipped).toBe(0);
+    expect(created).toHaveLength(5);
+    expect(created.map((c) => [c.x, c.y])).toEqual([[13.8, 2], [2, 6.2], [13.8, 6.2], [2, 10.4], [13.8, 10.4]]);
+    expect(new Set(created.map((c) => c.id)).size).toBe(5);
+    expect(created.map((c) => c.props.prefix)).toEqual(["A02", "A03", "A04", "A05", "A06"]);
+    expect(plansProblems([src, ...created], { widthM: 100, heightM: 100 }).filter((p) => !p.blocking)).toEqual([]);
+  });
+
+  it("puts rows back to back in pairs, with the aisle between pairs", () => {
+    const { created } = repeatRack(src, [src], { cols: 1, rows: 4, gapX: 0, aisle: 3, backToBack: true }, { w: 100, h: 100 });
+    expect(created.map((c) => c.y)).toEqual([3.2, 7.4, 8.6]); // a pair touches, the next pair is one aisle further
+    expect(plansProblems([src, ...created], { widthM: 100, heightM: 100 }).filter((p) => !p.blocking)).toEqual([]);
+  });
+
+  it("leaves out copies that would not fit and says how many", () => {
+    const { created, skipped } = repeatRack(src, [src], { cols: 10, rows: 1, gapX: 0, aisle: 3, backToBack: false }, { w: 40, h: 20 });
+    expect(created.length + skipped).toBe(9);
+    expect(skipped).toBeGreaterThan(0);
+    for (const c of created) expect(c.x + c.w).toBeLessThanOrEqual(40);
+  });
+});
+
+describe("starting a plan", () => {
+  it("every template fits every size, with unique codes and no racks on top of each other", () => {
+    for (const t of TEMPLATES) for (const s of SIZE_PRESETS) {
+      const items = startPlan(t.id, s.w, s.h);
+      expect(items.length, `${t.id} ${s.w}x${s.h}`).toBeGreaterThanOrEqual(4);
+      expect(plansProblems(items, { widthM: s.w, heightM: s.h }), `${t.id} ${s.w}x${s.h}`).toEqual([]);
+    }
+    const big = startPlan("distribution", 150, 100);
+    expect(big.filter((i) => i.kind === "rack").length).toBeGreaterThan(80);
+    expect(startPlan("distribution", 300, 200).filter((i) => i.kind === "rack").length).toBeGreaterThan(150);
+    expect(big.filter((i) => i.kind === "zone").map((z) => z.props.code).sort()).toEqual(["CR", "PK", "PL", "RC", "SH"]);
+    expect(big.some((i) => i.kind === "door")).toBe(true);
+  });
+});
+
+describe("seeing a big plan", () => {
+  const rack: PlanItem = { id: "r1", kind: "rack", x: 0, y: 0, w: 5, h: 1, label: "", props: { prefix: "A", bays: 2, levels: 1 } };
+  const locs = [{ id: "l1", code: "A-01-01", capacity: 100, occupied: 50, status: "active" }, { id: "l2", code: "A-02-01", capacity: 100, occupied: 100, status: "active" }];
+  const placements = [{ locationId: "l1", itemId: "r1", bay: 1, level: 1 }, { locationId: "l2", itemId: "r1", bay: 2, level: 1 }];
+
+  it("totals a rack over its bays", () => {
+    const r = rackOccupancy(bayOcc(placements, locs)).get("r1")!;
+    expect(r).toMatchObject({ occupied: 150, capacity: 200, placed: 2 });
+    expect(r.pct).toBe(75);
+    void rack;
+  });
+
+  it("colours picking activity relative to the busiest bays", () => {
+    const a = activityByBay(placements, [{ locationId: "l1", units: 10 }, { locationId: "l2", units: 500 }, { locationId: "gone", units: 9 }]);
+    expect([...a.values()]).toEqual([10, 500]);
+    const cuts = hotThresholds([...a.values(), 20, 30, 40, 50, 60, 70, 80]);
+    expect(hotColor(0, cuts)).toBe("#ffffff");
+    expect(hotColor(500, cuts)).not.toBe(hotColor(10, cuts));
+    expect(hotThresholds([0, 0])).toEqual([]);
+  });
+});

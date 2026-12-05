@@ -165,3 +165,75 @@ describe("arrange", () => {
     expect(a.rackIds.size).toBe(48);
   });
 });
+
+describe("floor plan for big warehouses", () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]);
+  const bgPut = (cookie: string, body: object) => ctx.app.inject({ method: "PUT", url: `/sites/${ctx.world.siteId}/layout/background`, headers: { cookie }, payload: body });
+
+  it("draws doors and columns, and takes thousands of racks in one save", async () => {
+    const mgr = await as("Manager");
+    const door = { id: randomUUID(), kind: "door", x: 1, y: 1, w: 3.6, h: 0.6, label: "Door 1", props: { type: "dock" } };
+    const col = { id: randomUUID(), kind: "column", x: 10, y: 10, w: 0.6, h: 0.6, label: "", props: {} };
+    expect((await save(mgr, [door, col])).statusCode).toBe(200);
+    expect((await get(mgr)).items.map((i: { kind: string }) => i.kind).sort()).toEqual(["column", "door"]);
+    expect((await save(mgr, [{ ...door, props: { type: "nonsense" } }], 1)).json().error).toBe("invalid_item");
+
+    const many = Array.from({ length: 5000 }, (_, n) => rack({ x: (n % 100) * 9.5, y: Math.floor(n / 100) * 2, w: 9, h: 1.2, label: `R${n}` }, { prefix: `R${n}`, bays: 3, levels: 2 }));
+    const r = await put(mgr, { revision: 1, widthM: 1000, heightM: 200, gridM: 0.5, items: many });
+    expect(r.statusCode, r.body.slice(0, 200)).toBe(200);
+    expect((await get(mgr)).items).toHaveLength(5000);
+  });
+
+  it("creates the locations of many racks at once, all or nothing", async () => {
+    const mgr = await as("Manager");
+    const racks = ["A01", "A02", "A03"].map((prefix, n) => rack({ y: 2 + n * 3 }, { prefix, bays: 4, levels: 3 }));
+    await save(mgr, racks);
+    const gen = (itemIds: string[], cookie = mgr) => ctx.app.inject({ method: "POST", url: `/sites/${ctx.world.siteId}/layout/generate-locations`, headers: { cookie }, payload: { itemIds } });
+    expect((await gen(racks.map((r) => r.id), await as("Operator"))).statusCode).toBe(403);
+    const r = await gen(racks.map((r) => r.id));
+    expect(r.json()).toMatchObject({ created: 36, adopted: 0, racks: 3 });
+    expect((await gen(racks.map((r) => r.id))).json()).toMatchObject({ created: 0, racks: 0 });
+    // One unknown id and nothing is created.
+    const fresh = rack({ y: 20 }, { prefix: "B01" });
+    await save(mgr, [...racks, fresh], 1);
+    expect((await gen([fresh.id, randomUUID()])).statusCode).toBe(404);
+    expect((await ctx.db.query("SELECT count(*)::int AS n FROM locations WHERE code LIKE 'B01-%'")).rows[0].n).toBe(0);
+    expect((await gen([fresh.id])).json().created).toBe(12);
+  });
+
+  it("keeps a background picture, serves it back, and removes it", async () => {
+    const mgr = await as("Manager");
+    expect((await bgPut(mgr, { mime: "image/png", data: PNG.toString("base64"), aspect: 2 })).statusCode).toBe(409); // no plan saved yet
+    await save(mgr, [rack()]);
+    expect((await bgPut(await as("Operator"), { mime: "image/png", data: PNG.toString("base64"), aspect: 2 })).statusCode).toBe(403);
+    expect((await bgPut(mgr, { mime: "image/png", data: Buffer.from("not an image at all").toString("base64"), aspect: 2 })).statusCode).toBe(422);
+    expect((await bgPut(mgr, { mime: "image/svg+xml", data: PNG.toString("base64"), aspect: 2 })).statusCode).toBe(400);
+    expect((await bgPut(mgr, { mime: "image/png", data: Buffer.alloc(6 * 1024 * 1024, 7).toString("base64"), aspect: 2 })).statusCode).toBe(413);
+    expect((await bgPut(mgr, { mime: "image/png", data: PNG.toString("base64"), aspect: 2 })).statusCode).toBe(200);
+
+    const doc = await get(await as("Viewer"));
+    expect(doc.background).toMatchObject({ x: 0, y: 0, w: 40, h: 20, opacity: 0.5, version: 1 });
+    const img = await ctx.app.inject({ method: "GET", url: `/sites/${ctx.world.siteId}/layout/background`, headers: { cookie: await as("Viewer") } });
+    expect(img.statusCode).toBe(200);
+    expect(img.headers["content-type"]).toBe("image/png");
+    expect(img.rawPayload.equals(PNG)).toBe(true);
+
+    // Moving and fading it is saved with the plan.
+    expect((await save(mgr, [rack()], 1, { background: { x: 3, y: 4, w: 30, h: 15, opacity: 0.8 } })).statusCode).toBe(200);
+    expect((await get(mgr)).background).toMatchObject({ x: 3, y: 4, w: 30, h: 15, opacity: 0.8 });
+    expect((await ctx.app.inject({ method: "DELETE", url: `/sites/${ctx.world.siteId}/layout/background`, headers: { cookie: mgr } })).statusCode).toBe(200);
+    expect((await get(mgr)).background).toBeNull();
+    expect((await ctx.app.inject({ method: "GET", url: `/sites/${ctx.world.siteId}/layout/background`, headers: { cookie: mgr } })).statusCode).toBe(404);
+  });
+
+  it("reports which locations stock left lately", async () => {
+    const mgr = await as("Manager");
+    await ctx.db.query("INSERT INTO inventory(tenant_id, site_id, product_id, location_id, lot, total) VALUES ($1,$2,$3,$4,'L1',10)", [ctx.world.tenantId, ctx.world.siteId, ctx.world.productId, ctx.world.locationId]);
+    const inv = (await ctx.db.query("SELECT id FROM inventory LIMIT 1")).rows[0].id;
+    const add = (delta: number, reason: string, ago: string) => ctx.db.query(`INSERT INTO ledger(tenant_id, site_id, inventory_id, product_id, location_id, lot, delta, balance, reason, created_at) VALUES ($1,$2,$3,$4,$5,'L1',$6,10,$7, now() - interval '${ago}')`, [ctx.world.tenantId, ctx.world.siteId, inv, ctx.world.productId, ctx.world.locationId, delta, reason]);
+    await add(-4, "Shipment", "2 days"); await add(-3, "Pick line", "5 days"); await add(-9, "Shipment", "90 days"); await add(5, "Receipt", "1 day");
+    const a = (await ctx.app.inject({ method: "GET", url: `/sites/${ctx.world.siteId}/layout/activity?days=30`, headers: { cookie: mgr } })).json();
+    expect(a.locations).toEqual([{ locationId: ctx.world.locationId, units: 7, lines: 2 }]);
+    expect((await ctx.app.inject({ method: "GET", url: `/sites/${ctx.world.siteId}/layout/activity?days=0`, headers: { cookie: mgr } })).statusCode).toBe(400);
+  });
+});

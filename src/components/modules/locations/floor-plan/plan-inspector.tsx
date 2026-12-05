@@ -44,12 +44,13 @@ interface EditProps {
   onDuplicate: () => void;
   onRotate: () => void;
   onGenerate: () => void;
+  onRepeat?: () => void;
 }
 
-export function ItemEditor({ item, saved, busy, onChange, onDelete, onDuplicate, onRotate, onGenerate }: EditProps) {
+export function ItemEditor({ item, saved, busy, onChange, onDelete, onDuplicate, onRotate, onGenerate, onRepeat }: EditProps) {
   const set = (patch: Partial<PlanItem>) => onChange({ ...item, ...patch });
   const prop = (patch: Record<string, unknown>) => onChange({ ...item, props: { ...item.props, ...patch } });
-  const title = item.kind === "rack" ? "Rack" : item.kind === "zone" ? "Zone" : item.kind === "wall" ? "Wall" : "Label";
+  const title = { rack: "Rack", zone: "Zone", wall: "Wall", label: "Label", door: "Door", column: "Column" }[item.kind];
   const info = typeInfo(item.props.type);
   const bays = rackBays(item), levels = rackLevels(item);
   return (
@@ -63,7 +64,7 @@ export function ItemEditor({ item, saved, busy, onChange, onDelete, onDuplicate,
         </div>
       </div>
 
-      {item.kind !== "wall" && <Row label={item.kind === "label" ? "Text" : "Name"}><Input aria-label="Name" value={item.label} maxLength={60} onChange={(e) => set({ label: e.target.value, ...(item.kind === "label" ? { w: Math.max(1, Math.round(e.target.value.length * (Number(item.props.size) || 1.2) * 0.6 * 10) / 10) } : {}) })} className="h-8 text-[13px]" /></Row>}
+      {item.kind !== "wall" && item.kind !== "column" && <Row label={item.kind === "label" ? "Text" : "Name"}><Input aria-label="Name" value={item.label} maxLength={60} onChange={(e) => set({ label: e.target.value, ...(item.kind === "label" ? { w: Math.max(1, Math.round(e.target.value.length * (Number(item.props.size) || 1.2) * 0.6 * 10) / 10) } : {}) })} className="h-8 text-[13px]" /></Row>}
 
       {item.kind === "rack" && (
         <>
@@ -77,6 +78,7 @@ export function ItemEditor({ item, saved, busy, onChange, onDelete, onDuplicate,
             <Row label="Units / loc."><NumField label="Capacity per location" value={Number(item.props.capacity) || 0} min={0} step={1} onCommit={(n) => prop({ capacity: Math.round(n) })} /></Row>
           </div>
           <Button variant="outline" size="sm" className="w-full" onClick={() => prop({ bays: Math.max(1, Math.round(Math.max(item.w, item.h) / info.bayW)) })}>Fit bays to length ({info.bayW} m each)</Button>
+          {onRepeat && <Button variant="outline" size="sm" className="w-full" onClick={onRepeat}>Repeat as rows…</Button>}
           <div className="rounded-md border bg-subtle p-2.5 text-xs text-muted-foreground">
             <p>{bays} bays × {levels} level{levels === 1 ? "" : "s"} = <span className="font-semibold text-foreground">{bays * levels}</span> locations, named <span className="font-mono">{String(item.props.prefix)}-01-01</span> to <span className="font-mono">{String(item.props.prefix)}-{String(bays).padStart(2, "0")}-{String(levels).padStart(2, "0")}</span>.</p>
             <Button size="sm" className="mt-2 w-full" disabled={!saved || busy} onClick={onGenerate}><Layers /> Create the locations</Button>
@@ -99,6 +101,10 @@ export function ItemEditor({ item, saved, busy, onChange, onDelete, onDuplicate,
         </>
       )}
 
+      {item.kind === "door" && (
+        <Row label="Kind"><select aria-label="Door kind" className={sel} value={String(item.props.type ?? "dock")} onChange={(e) => prop({ type: e.target.value })}><option value="dock">Dock door (trucks)</option><option value="gate">Gate / personnel door</option><option value="exit">Emergency exit</option></select></Row>
+      )}
+
       {item.kind === "label" && <Row label="Text size (m)"><NumField label="Text size" value={Number(item.props.size) || 1.2} min={0.5} max={20} onCommit={(n) => prop({ size: n })} /></Row>}
 
       <div className="grid grid-cols-4 gap-2">
@@ -110,7 +116,7 @@ export function ItemEditor({ item, saved, busy, onChange, onDelete, onDuplicate,
   );
 }
 
-export function PlanSettingsEditor({ settings, onChange, problems, unplacedCount, unplaced }: { settings: PlanSettings; onChange: (s: Partial<PlanSettings>) => void; problems: Problem[]; unplacedCount: number; unplaced: string[] }) {
+export function PlanSettingsEditor({ settings, onChange, problems, unplacedCount, unplaced, children }: { settings: PlanSettings; onChange: (s: Partial<PlanSettings>) => void; problems: Problem[]; unplacedCount: number; unplaced: string[]; children?: React.ReactNode }) {
   return (
     <div className="space-y-3" data-testid="plan-settings">
       <h3 className="text-sm font-semibold">The plan</h3>
@@ -119,7 +125,7 @@ export function PlanSettingsEditor({ settings, onChange, problems, unplacedCount
         <Row label="Length (m)"><NumField label="Plan length" value={settings.heightM} min={5} max={1000} step={1} onCommit={(n) => onChange({ heightM: n })} /></Row>
         <Row label="Snap (m)"><select aria-label="Snap to" className={sel} value={settings.gridM} onChange={(e) => onChange({ gridM: Number(e.target.value) })}>{[0.1, 0.25, 0.5, 1].map((g) => <option key={g} value={g}>{g}</option>)}</select></Row>
       </div>
-      <p className="text-xs text-muted-foreground">Pick a tool above and drag on the plan to draw. Click a shape to move it, drag its handles to resize it. Scroll to zoom, drag the empty background to move around.</p>
+      <p className="text-xs text-muted-foreground">Pick a tool above and drag on the plan to draw. Click a shape to move it, drag its handles to resize it. Drag on empty space to select an area, hold Space (or use the hand) to move around, scroll to zoom.</p>
       {problems.length > 0 && (
         <ul className="space-y-1 text-xs" aria-label="Problems with the plan">
           {problems.map((p, i) => <li key={i} className={p.blocking ? "text-destructive" : "text-warning-text"}>{p.blocking ? "Fix: " : "Check: "}{p.message}</li>)}
@@ -132,6 +138,7 @@ export function PlanSettingsEditor({ settings, onChange, problems, unplacedCount
           <p className="mt-1">Draw a rack whose code matches their names (for example a rack coded A01 adopts A01-01-01) and press “Create the locations”: existing ones are placed, not duplicated.</p>
         </div>
       )}
+      {children}
     </div>
   );
 }

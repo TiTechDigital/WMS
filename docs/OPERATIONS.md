@@ -52,3 +52,13 @@ Pianificare `backup.sh` ogni notte (cron o scheduler del provider) e `restore-ch
 - La persona riceve una mail d'invito con un link valido 7 giorni e sceglie da sola la password. `MAIL_FROM` deve essere un indirizzo del dominio verificato su Resend. `MAIL_REDIRECT_TO` serve solo in prova (dominio non verificato) e va lasciata vuota in produzione.
 - Il **ruolo** decide cosa si può fare (il server lo fa rispettare); le **schermate** decidono cosa si vede nel menu. Un Admin vede sempre tutto e non può disattivarsi da solo.
 - Tabella schermate per ruolo: `src/lib/domain/modules.ts`. Permessi per azione: `src/lib/domain/permissions.ts`.
+
+## Mappa del magazzino (grandi magazzini)
+
+- La mappa (`/locations`) regge migliaia di scaffali: fino a 8.000 elementi per sede, disegno fino a 1.000 × 1.000 m. Da lontano gli scaffali sono disegnati come blocchi colorati, da vicino si vedono campate e ripiani; si disegna solo ciò che è sullo schermo.
+- Chi ha il permesso `layout.edit` (Manager) parte da un **modello** (edificio vuoto o centro di distribuzione con baie, zone, scaffalature e cella frigo), poi disegna zone, scaffali, muri, porte (baia/varco/uscita) e colonne. **Ripeti** crea file di scaffali schiena contro schiena con corridoio; si seleziona a gruppi (rettangolo, Maiusc-clic, Ctrl+A), si allinea e si distribuisce.
+- **Crea le ubicazioni per ogni scaffale** genera in blocco i codici (tutto o niente, a blocchi da massimo 60.000 ubicazioni per richiesta). Le ubicazioni già esistenti vengono collocate, non duplicate.
+- **Immagine di sfondo** (PNG, JPEG o WebP, max 5 MB): la planimetria dell'architetto sotto il disegno, da scalare finché un muro noto corrisponde ai metri reali. Si salva nel database (migrazione `019_layout_large.sql`); serve aver salvato la mappa almeno una volta.
+- **Attività di prelievo**: colora ogni campata per le unità uscite negli ultimi 30 giorni (spedizioni e prelievi dal libro mastro), per vedere le zone calde.
+- Scorciatoie in modifica: V selezione, H mano, Z zona, R scaffale, W muro, D porta, C colonna, T testo, Maiusc+R ruota, Ctrl+D duplica, Ctrl+A tutto, Spazio per spostarsi.
+- Limiti noti: rotazione solo a 90°, una mappa per sede, nessun percorso di prelievo calcolato dalla mappa, non verificata su touch screen reali.
