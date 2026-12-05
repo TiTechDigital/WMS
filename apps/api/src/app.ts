@@ -36,6 +36,8 @@ export interface AppOptions { logger?: boolean; logStream?: { write(line: string
 export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   const app = Fastify({
     bodyLimit: 1_000_000, trustProxy: config.trustProxy,
+    // "//auth/login" (a trailing slash in the proxy address) is the same route as "/auth/login".
+    rewriteUrl: (req) => (req.url ?? "/").replace(/^\/{2,}/, "/"),
     // Never log credentials or session cookies.
     logger: opts.logger ? { redact: ["req.headers.cookie", "req.headers.authorization", "res.headers['set-cookie']"], ...(opts.logStream ? { stream: opts.logStream } : {}) } : false,
   });

@@ -7,7 +7,8 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // With API_URL set, /api/* is proxied to the backend so the session cookie stays first-party.
   async rewrites() {
-    const api = process.env.API_URL;
+    // A trailing slash in API_URL would produce "//auth/login", which the server does not know.
+    const api = process.env.API_URL?.trim().replace(/\/+$/, "");
     return api ? [{ source: "/api/:path*", destination: `${api}/:path*` }] : [];
   },
 };
