@@ -9,6 +9,7 @@ import { createLimiter } from "./rate-limit.js";
 import { localeOf, translate } from "./i18n.js";
 import { deviceRoutes } from "./routes/devices.js";
 import { HttpError } from "./errors.js";
+import { resolveEdge } from "./edge.js";
 import { authPlugin } from "./plugins/auth.js";
 import { automationRoutes } from "./routes/automation.js";
 import { workflowRoutes } from "./routes/workflows.js";
@@ -45,7 +46,7 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; snapshotWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
+export interface AppOptions { edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; snapshotWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
 
 /**
  * Fastify refuses to count hops on its own (it fails closed), so a hop count becomes an explicit rule here:
@@ -61,7 +62,8 @@ const describeTrust = (t: false | number | string[]) => (t === false ? "nothing"
 
 export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   const app = Fastify({
-    bodyLimit: 1_000_000, trustProxy: toFastifyTrust(opts.trustProxy ?? config.trustProxy),
+    bodyLimit: 1_000_000, // With edge secrets configured, forwarding headers are never trusted at all (see edge.ts); the older hop-count setting applies only without them.
+    trustProxy: (opts.edgeSecrets ?? config.edgeSecrets).length ? false : toFastifyTrust(opts.trustProxy ?? config.trustProxy),
     // "//auth/login" (a trailing slash in the proxy address) is the same route as "/auth/login".
     rewriteUrl: (req) => (req.url ?? "/").replace(/^\/{2,}/, "/"),
     // Never log credentials or session cookies.
@@ -96,9 +98,22 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   const generalLimit = createLimiter(opts.requestsPerMinute ?? config.requestsPerMinute, 60_000);
   // /sync reads many endpoints in-process; those internal reads carry a per-process secret no client can know, and are not counted again.
   const syncSecret = randomBytes(24).toString("hex");
+  const edgeSecrets = opts.edgeSecrets ?? config.edgeSecrets;
+  const edgeEnforce = (opts.edgeEnforce ?? config.edgeEnforce) && edgeSecrets.length > 0;
+  app.decorateRequest("clientIp", "");
+  app.decorateRequest("viaEdge", false);
+  // First hook: decide what to believe about where the request came from. Everything later (throttling, diagnostics) uses req.clientIp, never a header.
+  app.addHook("onRequest", async (req) => {
+    const e = edgeSecrets.length ? resolveEdge(req.headers, req.socket.remoteAddress ?? "unknown", edgeSecrets) : { viaEdge: false, ip: req.ip };
+    req.clientIp = e.ip; req.viaEdge = e.viaEdge;
+    const path = req.url.split("?")[0];
+    if (edgeEnforce && !e.viaEdge && path !== "/health" && path !== "/ping" && req.headers["x-internal-sync"] !== syncSecret) {
+      throw new HttpError(403, "edge_required", "This API is reached through the web app only.");
+    }
+  });
   app.addHook("onRequest", async (req, reply) => {
     if (req.url === "/health" || req.url === "/ping" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret) return;
-    const wait = (req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll") ? loginLimit : generalLimit).hit(req.ip);
+    const wait = (req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll") ? loginLimit : generalLimit).hit(req.clientIp);
     if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests. Try again in ${wait} seconds.`); }
   });
 
@@ -140,7 +155,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     // Lets an Admin see which address the server resolves for them, to verify the TRUST_PROXY setting after a deploy. Reveals only the caller's own request.
     scope.get("/diagnostics/client-ip", async (req) => {
       requirePermission(req, "settings.edit");
-      return { resolvedIp: req.ip, forwardedChain: req.ips ?? [req.ip], xForwardedFor: String(req.headers["x-forwarded-for"] ?? ""), trustProxy: describeTrust(opts.trustProxy ?? config.trustProxy) };
+      return { resolvedIp: req.clientIp, viaEdge: req.viaEdge, forwardedChain: req.ips ?? [req.ip], xForwardedFor: String(req.headers["x-forwarded-for"] ?? ""), trustProxy: describeTrust(opts.trustProxy ?? config.trustProxy) };
     });
     stockRoutes(scope, db);
     inboundRoutes(scope, db);

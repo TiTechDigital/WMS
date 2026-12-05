@@ -1,6 +1,10 @@
 import { expect, request as pwRequest, type Page } from "@playwright/test";
 
 export const API = "http://localhost:4100";
+/** Where a print agent connects in production: the web app's /api, so the edge secret is added. Direct calls to the API host are refused (EDGE_ENFORCE). */
+export const AGENT_API = "http://localhost:3200/api";
+/** Setup calls from the test itself play the part of the web app's edge. */
+export const EDGE_HEADERS = { "x-stokka-edge": "e2e-edge-secret-0123456789abcdef-aaaa" };
 export const PASSWORD = "demo-password-123";
 export type Role = "Viewer" | "Operator" | "Supervisor" | "Manager" | "Admin";
 export const email = (r: Role) => `${r.toLowerCase()}@demo.test`;
@@ -22,7 +26,7 @@ export const go = async (page: Page, link: RegExp) => { await page.getByRole("li
 
 /** Direct API access as a role, for setting up and checking data without going through the screens. */
 export async function api(role: Role) {
-  const ctx = await pwRequest.newContext({ baseURL: API });
+  const ctx = await pwRequest.newContext({ baseURL: API, extraHTTPHeaders: EDGE_HEADERS });
   const r = await ctx.post("/auth/login", { data: { tenant: "demo", email: email(role), password: PASSWORD } });
   expect(r.ok()).toBeTruthy();
   const get = async <T = Record<string, never>>(path: string) => { const x = await ctx.get(path); expect(x.ok(), path).toBeTruthy(); return (await x.json()) as T; };

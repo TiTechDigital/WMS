@@ -1,0 +1,37 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+/**
+ * The only door to the API. Every /api request passes here before Next forwards it to the backend (see `rewrites` in next.config.ts).
+ *
+ *  1. Every forwarding header the caller sent is removed, so nothing a browser or script writes can reach the API.
+ *  2. The client address the platform recorded is added as x-stokka-client-ip, together with the secret x-stokka-edge, which proves to the API
+ *     that this request really came through here. The secret is EDGE_SECRET (server-side only; never NEXT_PUBLIC_*, never sent to a browser).
+ *
+ * On Vercel the platform overwrites x-forwarded-for / x-real-ip / x-vercel-forwarded-for with the real client address before any code runs.
+ * That is Vercel's documented behaviour and it is what makes the address trustworthy here; it is not true on a host that passes those headers through.
+ * With no EDGE_SECRET the headers are still stripped and the API falls back to the connection address (rate limits then share one bucket).
+ */
+const STRIP = ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-forwarded-port", "forwarded", "x-real-ip", "true-client-ip", "cf-connecting-ip", "x-client-ip", "x-cluster-client-ip", "x-stokka-client-ip", "x-stokka-edge", "x-vercel-forwarded-for", "x-vercel-ip-country"];
+
+/**
+ * `onVercel` must be true only where the platform itself writes those headers (the VERCEL variable is set by Vercel). Anywhere else
+ * (a local server, another host) the headers are whatever the caller sent, so no address is passed on and the API uses the connection address.
+ */
+export function edgeHeaders(incoming: Headers, secret: string | undefined, onVercel = false): Headers {
+  const platformIp = onVercel ? (incoming.get("x-vercel-forwarded-for") ?? incoming.get("x-real-ip") ?? incoming.get("x-forwarded-for") ?? "").split(",")[0].trim() : "";
+  const out = new Headers(incoming);
+  for (const h of STRIP) out.delete(h);
+  if (secret) {
+    out.set("x-stokka-edge", secret); // proves the request passed through here, even where the platform gives no address (local runs)
+    if (platformIp) out.set("x-stokka-client-ip", platformIp);
+  }
+  return out;
+}
+
+export function middleware(req: NextRequest) {
+  // EDGE_SECRET may hold the current secret; during a rotation EDGE_SECRET_NEXT is sent instead once the API accepts both.
+  const secret = process.env.EDGE_SECRET_NEXT || process.env.EDGE_SECRET;
+  return NextResponse.next({ request: { headers: edgeHeaders(req.headers, secret, Boolean(process.env.VERCEL)) } });
+}
+
+export const config = { matcher: "/api/:path*" };

@@ -16,6 +16,8 @@ export function parseTrustProxy(raw: string | undefined): false | number | strin
   return list;
 }
 
+import { parseEdgeSecrets } from "./edge.js";
+
 export const config = {
   databaseUrl: process.env.DATABASE_URL ?? "postgres://wms:wms@localhost:5432/wms_dev",
   port: Number(process.env.PORT ?? 4000),
@@ -24,6 +26,10 @@ export const config = {
   secureCookies: process.env.NODE_ENV === "production",
   /** Which forwarding proxies to believe; see parseTrustProxy. Decides req.ip, which the rate limits use. */
   trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
+  /** Secret(s) shared with the web app's edge. When set, forwarding headers are ignored and the edge's client address is used only if the secret verifies. */
+  edgeSecrets: parseEdgeSecrets(process.env.EDGE_SECRETS),
+  /** When 1, protected routes refuse any request that did not come through the edge (health checks stay open). Off while rolling out. */
+  edgeEnforce: process.env.EDGE_ENFORCE === "1",
   loginsPerIp: Number(process.env.RATE_LIMIT_LOGIN_MAX ?? 20),
   loginWindowMs: 10 * 60 * 1000,
   requestsPerMinute: Number(process.env.RATE_LIMIT_MAX ?? 600),

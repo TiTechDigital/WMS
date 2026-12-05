@@ -3,7 +3,7 @@ import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { api, API, uniq } from "./helpers";
+import { api, AGENT_API as API, uniq } from "./helpers";
 
 const AGENT = path.resolve("tools/print-agent/agent.mjs");
 

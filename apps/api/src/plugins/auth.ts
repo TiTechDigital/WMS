@@ -7,7 +7,7 @@ import { userForToken, type AuthUser } from "../auth/sessions.js";
 import { can, requiredRole, type Permission } from "@/lib/domain/permissions";
 
 declare module "fastify" {
-  interface FastifyRequest { auth: AuthUser | null }
+  interface FastifyRequest { auth: AuthUser | null; clientIp: string; viaEdge: boolean }
 }
 
 /** Reads the session cookie on every request and attaches the signed-in user (or null). */

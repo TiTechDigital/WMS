@@ -11,7 +11,7 @@ TESTED means: automated tests written for the specific risk pass locally against
 | 3 | Production demo safety | M7 | TESTED | Seeding and demo floor-plan generation blocked in production by default. `deployment-guide.md` has inspection and deactivation steps. |
 | 4 | Direct printing restrictions | M2 | TESTED | Off in production; generic errors; audit; size cap; address/port/network allow-lists. `printing-security.md`. |
 | 5 | CI security scanning | H5 | IMPLEMENTED | `security.yml` written; **has never run on GitHub**. npm audit and CycloneDX commands run locally; Semgrep, Gitleaks, Trivy not executed anywhere yet. |
-| 6 | Proxy / edge-secret design | H1 | IN PROGRESS (interim only) | Interim: `TRUST_PROXY` is a hop count or address list, never "everything" (TESTED). The reviewed Vercel edge-secret design is **NOT STARTED**; the requirement not to rely on a hop count is not yet met. |
+| 6 | Proxy / edge-secret design | H1 | TESTED | Edge secret + validated client address + optional enforcement; not yet verified on Vercel/Render. `api-proxy-security.md`. |
 | 7 | Device-bound sessions | N1 | NOT STARTED | |
 | 8 | MFA (TOTP) | H4 | NOT STARTED | |
 | 9 | Database roles and RLS | H2 | NOT STARTED | High-risk: waiting for approval. |

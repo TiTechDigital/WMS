@@ -12,7 +12,9 @@ services:
       - { key: NODE_VERSION, value: "22" }
       # Number of proxies in front of the API whose X-Forwarded-For entries we believe (NOT "trust everything"). 1 = only the host's own edge.
       # Verify after deploying with GET /diagnostics/client-ip as an Admin; see docs/OPERATIONS.md. Never raise it without measuring.
-      - { key: TRUST_PROXY, value: "1" }
+      - { key: TRUST_PROXY, value: "1" }                               # fallback only; ignored once EDGE_SECRETS is set
+      - { key: EDGE_SECRETS, sync: false }                            # 1-2 secrets (32+ chars) shared with the web app (Vercel EDGE_SECRET); see security/phase-2/api-proxy-security.md
+      # EDGE_ENFORCE=1 (refuse requests that did not come through the web app) is set by hand after the secret is verified on a preview deploy.
       - { key: DATABASE_URL, sync: false }          # Neon connection string (direct, not pooled)
       - { key: ALLOWED_ORIGINS, sync: false }       # the Vercel address of the web app, e.g. https://stokka.vercel.app
       # Email (Resend). The key is a secret: set it in Render, never in this file.

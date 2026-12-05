@@ -26,14 +26,14 @@ export default defineConfig({
   webServer: [
     {
       command: `cd apps/api && npx tsx scripts/e2e-prepare.ts && npx tsx src/server.ts`,
-      env: { DATABASE_URL: DB, PORT: String(API), TRUST_PROXY: "1", ALLOWED_ORIGINS: `http://localhost:${WEB}`, RATE_LIMIT_LOGIN_MAX: "100000", RATE_LIMIT_MAX: "1000000", AI_PROVIDER: "mock" },
+      env: { DATABASE_URL: DB, PORT: String(API), TRUST_PROXY: "1", ALLOWED_ORIGINS: `http://localhost:${WEB}`, EDGE_SECRETS: "e2e-edge-secret-0123456789abcdef-aaaa,e2e-edge-secret-0123456789abcdef-bbbb", EDGE_ENFORCE: "1", RATE_LIMIT_LOGIN_MAX: "100000", RATE_LIMIT_MAX: "1000000", AI_PROVIDER: "mock" },
       url: `http://localhost:${API}/health`,
       reuseExistingServer: false,
       timeout: 120_000,
     },
     {
       command: `npx next build && npx next start -p ${WEB}`,
-      env: { NEXT_PUBLIC_API_MODE: "1", API_URL: `http://localhost:${API}`, NEXT_DIST_DIR: ".next-api" },
+      env: { EDGE_SECRET: "e2e-edge-secret-0123456789abcdef-aaaa", NEXT_PUBLIC_API_MODE: "1", API_URL: `http://localhost:${API}`, NEXT_DIST_DIR: ".next-api" },
       url: `http://localhost:${WEB}/login`,
       reuseExistingServer: false,
       timeout: 300_000,
