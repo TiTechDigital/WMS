@@ -90,3 +90,57 @@ describe("network printers", () => {
     await app.close(); await db.end();
   });
 });
+
+
+describe("print agent and device enforcement", () => {
+  it("a printer behind an agent queues labels the agent collects, and a bad key gets nothing", async () => {
+    const admin = await as("Admin");
+    const ag = (await call("POST", "/devices", admin, { kind: "agent", name: "AGENT-DOCK" })).json();
+    expect(ag.enrollmentCode).toMatch(/^[A-Z0-9]{8}$/);
+    const enrolled = await ctx.app.inject({ method: "POST", url: "/agent/enroll", payload: { code: ag.enrollmentCode } });
+    expect(enrolled.statusCode).toBe(200);
+    const key = enrolled.json().key as string;
+    expect((await ctx.app.inject({ method: "POST", url: "/agent/enroll", payload: { code: ag.enrollmentCode } })).statusCode).toBe(422);
+    const auth = { authorization: `Bearer ${key}` };
+
+    const pr = (await call("POST", "/devices", admin, { kind: "printer", name: "ZB-1", host: "192.168.1.50", agentId: ag.id })).json();
+    const sent = await call("POST", `/devices/${pr.id}/print`, admin, { zpl: "^XA^FDhi^FS^XZ" });
+    expect(sent.json()).toMatchObject({ ok: true, queued: true });
+
+    expect((await ctx.app.inject({ method: "GET", url: "/agent/jobs", headers: { authorization: "Bearer " + "0".repeat(36) + ".x".repeat(15) } })).statusCode).toBe(401);
+    const jobs = (await ctx.app.inject({ method: "GET", url: "/agent/jobs", headers: auth })).json().jobs;
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({ host: "192.168.1.50", port: 9100, zpl: "^XA^FDhi^FS^XZ" });
+    // Claimed once: a second poll right away gets nothing.
+    expect((await ctx.app.inject({ method: "GET", url: "/agent/jobs", headers: auth })).json().jobs).toHaveLength(0);
+    expect((await ctx.app.inject({ method: "POST", url: `/agent/jobs/${jobs[0].id}/result`, headers: auth, payload: { ok: true } })).statusCode).toBe(200);
+    expect((await call("GET", "/devices/print-jobs", admin)).json().jobs[0]).toMatchObject({ printer: "ZB-1", status: "printed" });
+    // Not a printer of another agent: an agent only gets jobs for printers assigned to it.
+    expect((await call("POST", "/devices", admin, { kind: "printer", name: "ZB-2", host: "192.168.1.51", agentId: "00000000-0000-4000-8000-000000000000" })).statusCode).toBe(422);
+  });
+
+  it("a switched-off handheld is refused by the server, and the company can require enrolled devices", async () => {
+    const admin = await as("Admin"), op = await as("Operator");
+    const made = (await call("POST", "/devices", admin, { kind: "handheld", name: "RF-9" })).json();
+    const { deviceId, token } = (await call("POST", "/devices/enroll", op, { code: made.enrollmentCode })).json();
+    const withDev = { cookie: op, "x-device-id": deviceId, "x-device-token": token };
+    expect((await ctx.app.inject({ method: "GET", url: "/auth/me", headers: withDev })).statusCode).toBe(200);
+    expect((await ctx.app.inject({ method: "GET", url: "/devices", headers: withDev })).statusCode).toBe(200);
+    expect((await ctx.app.inject({ method: "GET", url: "/devices", headers: { ...withDev, "x-device-token": "y".repeat(40) } })).json()).toMatchObject({ error: "device_locked" });
+
+    // Policy: writes claiming to come from a handheld need an enrolled device.
+    await ctx.app.inject({ method: "PUT", url: "/device-policy", headers: { cookie: admin }, payload: { requireEnrolledHandhelds: true } });
+    expect((await ctx.app.inject({ method: "PUT", url: "/device-policy", headers: { cookie: op }, payload: { requireEnrolledHandhelds: false } })).statusCode).toBe(403);
+    const write = (h: object) => ctx.app.inject({ method: "POST", url: "/devices/heartbeat", headers: { cookie: op, ...h }, payload: { deviceId, token } });
+    expect((await ctx.app.inject({ method: "POST", url: "/devices/enroll", headers: { cookie: op, "x-client": "handheld" }, payload: { code: "ZZZZZZZZ" } })).statusCode).toBe(422); // enrolling stays possible
+    const blocked = await ctx.app.inject({ method: "POST", url: "/devices", headers: { cookie: admin, "x-client": "handheld" }, payload: { kind: "handheld", name: "RF-X" } });
+    expect(blocked.json()).toMatchObject({ error: "device_required" });
+    expect((await ctx.app.inject({ method: "GET", url: "/device-policy", headers: { cookie: op, "x-client": "handheld" } })).json()).toEqual({ requireEnrolledHandhelds: true });
+    expect((await write({})).statusCode).toBe(200);
+
+    // Switching the device off locks it everywhere, even with the right key.
+    await call("PATCH", `/devices/${deviceId}`, admin, { active: false });
+    expect((await ctx.app.inject({ method: "GET", url: "/auth/me", headers: withDev })).statusCode).toBe(200); // auth routes stay open so the screen can show the lock
+    expect((await ctx.app.inject({ method: "GET", url: "/devices", headers: withDev })).json()).toMatchObject({ error: "device_locked" });
+  });
+});

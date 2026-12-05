@@ -3,6 +3,7 @@
  * so the session cookie is first-party and never readable by scripts.
  */
 import { getLocale } from "@/lib/i18n";
+import { deviceIdentity } from "@/lib/device";
 import { enqueue, isQueueable, looksOffline, type QueuedCall } from "@/lib/offline-queue";
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
@@ -28,14 +29,23 @@ export type AiEvent =
   | { event: "done"; data: { usage: { input: number; output: number }; complete: boolean } };
 export interface AiChatBody { conversationId?: string; message: string; siteId?: string; path?: string; context?: { kind: string; ref: string } }
 
-export interface DeviceRow { id: string; kind: "handheld" | "printer"; name: string; active: boolean; host?: string | null; port?: number | null; siteId: string | null; siteCode: string | null; enrolledAt: string | null; lastSeenAt: string | null; createdAt: string; awaitingEnrollment: boolean }
+export interface PrintJobRow { id: string; printer: string; status: "queued" | "printing" | "printed" | "failed"; error: string | null; createdAt: string; finishedAt: string | null }
+export interface DeviceRow { id: string; kind: "handheld" | "printer" | "agent"; agentId?: string | null; name: string; active: boolean; host?: string | null; port?: number | null; siteId: string | null; siteCode: string | null; enrolledAt: string | null; lastSeenAt: string | null; createdAt: string; awaitingEnrollment: boolean }
 export interface UserInput { name: string; role: string; siteIds: string[]; extraModules: string[]; hiddenModules: string[] }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
   async function send(method: string, path: string, body: unknown, locale: string): Promise<Response> {
+    // On the handheld screens the request says so, and carries this device's key, so the server can refuse a switched-off device.
+    const headers: Record<string, string> = { "x-locale": locale };
+    if (body !== undefined) headers["content-type"] = "application/json";
+    if (typeof location !== "undefined" && location.pathname.startsWith("/handheld")) {
+      headers["x-client"] = "handheld";
+      const d = deviceIdentity();
+      if (d && !path.startsWith("/devices/enroll")) { headers["x-device-id"] = d.id; headers["x-device-token"] = d.token; }
+    }
     return f(`${baseUrl}${path}`, {
       method, credentials: "include",
-      headers: body === undefined ? { "x-locale": locale } : { "content-type": "application/json", "x-locale": locale },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   }
@@ -50,7 +60,10 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     }
     const text = await res.text();
     const data = text ? JSON.parse(text) : {};
-    if (!res.ok) throw new ApiError(res.status, data.error ?? "error", data.message ?? res.statusText);
+    if (!res.ok) {
+      if (data.error === "device_locked" && typeof window !== "undefined") window.dispatchEvent(new Event("wms:device-locked"));
+      throw new ApiError(res.status, data.error ?? "error", data.message ?? res.statusText);
+    }
     return data as T;
   }
   /** Replays queued calls. */
@@ -115,13 +128,16 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
       }
     },
     devices: () => call<{ devices: DeviceRow[] }>("GET", "/devices"),
-    createDevice: (b: { kind: "handheld" | "printer"; name: string; siteId?: string | null; host?: string; port?: number }) => call<{ id: string; enrollmentCode?: string; expiresInMinutes?: number }>("POST", "/devices", b),
-    updateDevice: (id: string, b: { name?: string; active?: boolean; siteId?: string | null; host?: string; port?: number }) => call<{ ok: boolean }>("PATCH", `/devices/${id}`, b),
+    createDevice: (b: { kind: "handheld" | "printer" | "agent"; name: string; siteId?: string | null; agentId?: string | null; host?: string; port?: number }) => call<{ id: string; enrollmentCode?: string; expiresInMinutes?: number }>("POST", "/devices", b),
+    updateDevice: (id: string, b: { name?: string; active?: boolean; siteId?: string | null; agentId?: string | null; host?: string; port?: number }) => call<{ ok: boolean }>("PATCH", `/devices/${id}`, b),
     deleteDevice: (id: string) => call<{ ok: boolean }>("DELETE", `/devices/${id}`),
     reenrollDevice: (id: string) => call<{ enrollmentCode: string; expiresInMinutes: number }>("POST", `/devices/${id}/enrollment`),
     enrollDevice: (code: string) => call<{ deviceId: string; name: string; token: string }>("POST", "/devices/enroll", { code }),
     deviceHeartbeat: (deviceId: string, token: string) => call<{ active: boolean; name?: string; reason?: string }>("POST", "/devices/heartbeat", { deviceId, token }),
-    printOnDevice: (id: string, zpl: string) => call<{ ok: boolean }>("POST", `/devices/${id}/print`, { zpl }),
+    printOnDevice: (id: string, zpl: string) => call<{ ok: boolean; queued?: boolean; jobId?: string }>("POST", `/devices/${id}/print`, { zpl }),
+    printJobs: () => call<{ jobs: PrintJobRow[] }>("GET", "/devices/print-jobs"),
+    devicePolicy: () => call<{ requireEnrolledHandhelds: boolean }>("GET", "/device-policy"),
+    setDevicePolicy: (requireEnrolledHandhelds: boolean) => call<{ ok: boolean }>("PUT", "/device-policy", { requireEnrolledHandhelds }),
     logout: () => call<{ ok: boolean }>("POST", "/auth/logout"),
     users: () => call<{ users: ManagedUser[] }>("GET", "/users"),
     inviteUser: (b: UserInput & { email: string }) => call<{ id: string; mailSent: boolean; mailProblem?: string }>("POST", "/users", b),

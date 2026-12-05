@@ -1,0 +1,16 @@
+{
+  "name": "Stokka Handheld",
+  "short_name": "Stokka RF",
+  "description": "Scan-driven receiving, putaway, moves, picking and counts.",
+  "id": "/handheld",
+  "start_url": "/handheld",
+  "scope": "/handheld",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#2563EB",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

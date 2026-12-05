@@ -30,6 +30,15 @@ export function HandheldShell({ children }: { children: React.ReactNode }) {
     document.addEventListener("fullscreenchange", onFs);
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
+  // The browser drops the screen lock whenever the page is hidden; take it again when the person comes back.
+  React.useEffect(() => {
+    const again = async () => {
+      if (document.visibilityState !== "visible" || !document.fullscreenElement) return;
+      try { wake.current = (await (navigator as unknown as { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request("screen")) ?? null; } catch { /* refused */ }
+    };
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, []);
   const toggleKiosk = async () => {
     try {
       if (!document.fullscreenElement) {

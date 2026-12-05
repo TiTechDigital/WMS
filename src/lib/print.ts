@@ -16,7 +16,7 @@ export function setPrintConfig(c: Partial<PrintConfig>) {
   try { localStorage.setItem(KEY, JSON.stringify({ ...printConfig(), ...c })); } catch { /* storage unavailable */ }
 }
 
-export interface PrintResult { ok: boolean; via: PrintMode; error?: string }
+export interface PrintResult { ok: boolean; via: PrintMode; error?: string; queued?: boolean }
 
 export function downloadZpl(filename: string, zpl: string) {
   const url = URL.createObjectURL(new Blob([zpl], { type: "text/plain" }));
@@ -36,14 +36,14 @@ async function viaBrowserPrint(zpl: string, cfg: PrintConfig): Promise<void> {
 }
 
 /** Sends `zpl` to the configured printer; falls back to a download if that fails. `serverPrint` is supplied by the caller in API mode. */
-export async function printZpl(zpl: string, filename: string, serverPrint?: (printerId: string, zpl: string) => Promise<void>): Promise<PrintResult> {
+export async function printZpl(zpl: string, filename: string, serverPrint?: (printerId: string, zpl: string) => Promise<{ queued?: boolean } | void>): Promise<PrintResult> {
   const cfg = printConfig();
   try {
     if (cfg.mode === "browser-print") { await viaBrowserPrint(zpl, cfg); return { ok: true, via: "browser-print" }; }
     if (cfg.mode === "server") {
       if (!cfg.printerId || !serverPrint) throw new Error("No network printer is chosen.");
-      await serverPrint(cfg.printerId, zpl);
-      return { ok: true, via: "server" };
+      const r = await serverPrint(cfg.printerId, zpl);
+      return { ok: true, via: "server", queued: !!(r && r.queued) };
     }
   } catch (e) {
     downloadZpl(filename, zpl);

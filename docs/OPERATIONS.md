@@ -72,3 +72,11 @@ Pianificare `backup.sh` ogni notte (cron o scheduler del provider) e `restore-ch
 - **Sicurezza:** ogni strumento filtra per azienda, magazzini assegnati, ruolo e schermate visibili alla persona; i testi letti dal database sono trattati come dati, mai come istruzioni. Le modifiche (trasferimento, rifornimento, bozza d'acquisto) sono solo *proposte*: chi le ha chieste preme "Invia per approvazione" e **un Admin deve approvarle** (icona approvazioni nel pannello, con contatore; può anche rifiutare con motivo). Se la richiesta è di un Admin basta la sua conferma. All'approvazione si ricontrollano permessi e magazzino di chi ha chiesto, giacenza e integrità; la richiesta scade dopo 24 ore, si esegue una volta sola e finisce nel registro audit (`ai.action.proposed/submitted/executed/rejected/failed`, con chi ha chiesto e chi ha approvato). Migrazione 021. Un trasferimento proposto nasce "richiesto": lo stock si muove quando lo si completa in Trasferimenti.
 - **Costi/limiti:** consumi per messaggio in `ai_usage`; oltre il budget giornaliero l'assistente risponde che il limite è raggiunto.
 - **Test:** i test automatici usano un modello simulato (`AI_PROVIDER=mock`, mai in produzione). La qualità delle risposte con il modello reale va verificata a mano dopo aver impostato la chiave.
+
+
+## Handheld devices and the print agent (migrations 022, 023)
+
+- Migration 022 adds `devices`; 023 adds print agents (`devices.kind = 'agent'`, `devices.agent_id`), `print_jobs` and `tenants.require_enrolled_handhelds`. Both run automatically on API start.
+- A print agent needs a computer on the warehouse LAN with Node 18+; see `tools/print-agent/README.md`. Its key is stored hashed; re-issuing the code in Settings cuts the old key off.
+- Turning on "Only enrolled handhelds may make changes" before every handheld is enrolled will stop handheld writes: enrol first.
+- Device keys are checked on each request from the handheld screens (one indexed lookup). Labels not collected by an agent within 30 minutes are marked failed.

@@ -197,6 +197,13 @@ export const MESSAGES: [en: string, it: string, sq: string][] = [
   ["Enter the 8-character code.", "Inserisci il codice di 8 caratteri.", "Fut kodin me 8 karaktere."],
   ["Device", "Dispositivo", "Pajisje"],
   ["Printer", "Stampante", "Printer"],
+  ["This device is switched off or no longer enrolled. Ask an Admin.", "Questo dispositivo è disattivato o non più registrato. Chiedi a un Admin.", "Kjo pajisje është çaktivizuar ose nuk është më e regjistruar. Pyet një Admin."],
+  ["This company only allows changes from enrolled handhelds. Enrol this device first.", "Questa azienda consente modifiche solo da palmari registrati. Registra prima questo dispositivo.", "Kjo kompani lejon ndryshime vetëm nga pajisje të regjistruara. Regjistro fillimisht këtë pajisje."],
+  ["The print agent key is not valid.", "La chiave dell'agente di stampa non è valida.", "Çelësi i agjentit të printimit nuk është i vlefshëm."],
+  ["This print agent is switched off.", "Questo agente di stampa è disattivato.", "Ky agjent printimi është çaktivizuar."],
+  ["Choose a print agent registered for this company.", "Scegli un agente di stampa registrato per questa azienda.", "Zgjidh një agjent printimi të regjistruar për këtë kompani."],
+  ["The print agent did not collect this label.", "L'agente di stampa non ha ritirato questa etichetta.", "Agjenti i printimit nuk e mori këtë etiketë."],
+  ["Print job", "Lavoro di stampa", "Puna e printimit"],
 ];
 
 /** Single words that may appear as values inside a sentence (a status, a role). */

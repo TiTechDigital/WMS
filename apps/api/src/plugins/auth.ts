@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { Db } from "../db.js";
 import { config } from "../config.js";
 import { forbidden, HttpError } from "../errors.js";
@@ -15,6 +16,28 @@ export function authPlugin(app: FastifyInstance, db: Db) {
   app.addHook("onRequest", async (req) => {
     const token = req.cookies[config.cookieName];
     req.auth = token ? await userForToken(db, token) : null;
+  });
+
+  /**
+   * A handheld that sends its device key is checked on every request: a switched-off or re-issued device is refused by the server,
+   * not just by its own screen. A company can also require that writes from the handheld screens come from an enrolled device.
+   */
+  app.addHook("onRequest", async (req) => {
+    const path = req.url.split("?")[0].replace(/\/{2,}/g, "/");
+    if (path.startsWith("/auth/") || path.startsWith("/agent/") || path === "/devices/enroll" || path === "/devices/heartbeat" || path === "/health") return;
+    const id = req.headers["x-device-id"], key = req.headers["x-device-token"];
+    let enrolled = false;
+    if (typeof id === "string" && typeof key === "string" && id) {
+      const d = /^[0-9a-f-]{36}$/.test(id) ? (await db.query("SELECT tenant_id, active, token_hash FROM devices WHERE id = $1 AND kind = 'handheld'", [id])).rows[0] : null;
+      const given = Buffer.from(createHash("sha256").update(key).digest("hex")), have = Buffer.from(d?.token_hash ?? "");
+      const ok = d && d.token_hash && d.active && given.length === have.length && timingSafeEqual(given, have) && (!req.auth || d.tenant_id === req.auth.tenantId);
+      if (!ok) throw new HttpError(403, "device_locked", "This device is switched off or no longer enrolled. Ask an Admin.");
+      enrolled = true;
+    }
+    if (!enrolled && req.auth && req.headers["x-client"] === "handheld" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+      const r = (await db.query("SELECT require_enrolled_handhelds AS r FROM tenants WHERE id = $1", [req.auth.tenantId])).rows[0];
+      if (r?.r) throw new HttpError(403, "device_required", "This company only allows changes from enrolled handhelds. Enrol this device first.");
+    }
   });
 }
 

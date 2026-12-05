@@ -16,3 +16,23 @@ test("the scanner simulator feeds a code like a handheld scanner", async ({ page
 
   errs.expectClean();
 });
+
+test("scanner detection reads the ending key, a prefix and the speed from two scans", async ({ page }) => {
+  await signInAs(page, "Admin");
+  await page.goto("/settings");
+  await page.getByRole("tab", { name: /Devices/ }).click();
+  await page.getByRole("button", { name: "Start detection" }).click();
+  const box = page.getByTestId("scanner-detect");
+  await box.focus();
+  // Two scans typed fast, each starting with "#" and ending with Tab, the way a configured scanner would.
+  for (const code of ["#LOC-A-01-01", "#4006381333931"]) {
+    await page.keyboard.type(code, { delay: 5 });
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(500);
+  }
+  const res = page.getByTestId("scanner-detect-result");
+  await expect(res).toContainText("Tab");
+  await expect(res).toContainText("#");
+  await page.getByRole("button", { name: "Use these settings" }).click();
+  await expect(page.getByLabel("Prefix to ignore")).toHaveValue("#");
+});

@@ -93,3 +93,22 @@ test("label printing falls back to a file when the printer cannot be reached", a
   await expect(page.locator("[data-sonner-toast]").filter({ hasText: /Could not print/ })).toBeVisible({ timeout: 15_000 });
   admin.dispose();
 });
+
+test("when the company requires enrolled handhelds, an unenrolled device cannot work and the server refuses its writes", async ({ page }) => {
+  const admin = await api("Admin");
+  expect((await admin.ctx.put("/device-policy", { data: { requireEnrolledHandhelds: true } })).ok()).toBeTruthy();
+  try {
+    await signIn(page, "Operator");
+    await page.goto("/handheld");
+    await expect(page.getByLabel("Enrolment code")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Move/ })).toHaveCount(0); // the menu is hidden until the device is enrolled
+    // The server enforces it too: a write that says it comes from a handheld, without a device key, is refused.
+    const res = await page.evaluate(async () => (await fetch("/api/devices/heartbeat", { method: "POST", credentials: "include", headers: { "content-type": "application/json", "x-client": "handheld" }, body: "{\"deviceId\":\"00000000-0000-4000-8000-000000000000\",\"token\":\"" + "x".repeat(30) + "\"}" })).status);
+    expect(res).toBe(200); // heartbeat and enrolment are the only calls open to an unenrolled device
+    const blocked = await page.evaluate(async () => (await fetch("/api/devices", { method: "POST", credentials: "include", headers: { "content-type": "application/json", "x-client": "handheld" }, body: "{}" })).status);
+    expect(blocked).toBe(403);
+  } finally {
+    await admin.ctx.put("/device-policy", { data: { requireEnrolledHandhelds: false } });
+    admin.dispose();
+  }
+});
