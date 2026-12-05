@@ -3,7 +3,7 @@ import type { Db } from "../db.js";
 import { config } from "../config.js";
 import type { AppRole } from "@/lib/domain/permissions";
 
-export interface AuthUser { id: string; tenantId: string; email: string; name: string; role: AppRole; siteIds: string[] }
+export interface AuthUser { id: string; tenantId: string; email: string; name: string; role: AppRole; siteIds: string[]; extraModules: string[]; hiddenModules: string[] }
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -17,7 +17,7 @@ export async function createSession(db: Db, userId: string, userAgent?: string):
 
 export async function userForToken(db: Db, token: string): Promise<AuthUser | null> {
   const { rows } = await db.query(
-    `SELECT u.id, u.tenant_id, u.email, u.name, u.role,
+    `SELECT u.id, u.tenant_id, u.email, u.name, u.role, u.extra_modules, u.hidden_modules,
             COALESCE(array_agg(us.site_id) FILTER (WHERE us.site_id IS NOT NULL), '{}') AS site_ids
        FROM sessions s JOIN users u ON u.id = s.user_id
        LEFT JOIN user_sites us ON us.user_id = u.id
@@ -26,7 +26,7 @@ export async function userForToken(db: Db, token: string): Promise<AuthUser | nu
     [sha(token)]
   );
   const r = rows[0];
-  return r ? { id: r.id, tenantId: r.tenant_id, email: r.email, name: r.name, role: r.role, siteIds: r.site_ids } : null;
+  return r ? { id: r.id, tenantId: r.tenant_id, email: r.email, name: r.name, role: r.role, siteIds: r.site_ids, extraModules: r.extra_modules, hiddenModules: r.hidden_modules } : null;
 }
 
 export const deleteSession = (db: Db, token: string) => db.query("DELETE FROM sessions WHERE token_hash = $1", [sha(token)]);

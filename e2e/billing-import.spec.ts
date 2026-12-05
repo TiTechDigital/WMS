@@ -8,7 +8,7 @@ const HEAD = "sku,name,barcode,unitCost,unitPrice,minStock,maxStock,weightKg\n";
 test.describe("import, billing, insights", () => {
   test("import: invalid rows are shown and skipped, valid rows create products", async ({ page }) => {
     const errs = watchErrors(page);
-    await signInAs(page, "Supervisor");
+    await signInAs(page, "Manager");
     await page.goto("/import");
     await page.locator('input[type="file"]').setInputFiles(csv(`${HEAD}E2E-NEW-1,E2E Widget,12345678,1,2,5,10,0.5\nbad,,abc,-1,x,10,5,1\n`));
     const table = page.getByRole("table", { name: "Import preview" });
@@ -24,7 +24,7 @@ test.describe("import, billing, insights", () => {
   });
 
   test("import: wrong columns are rejected with a message", async ({ page }) => {
-    await signInAs(page, "Supervisor");
+    await signInAs(page, "Manager");
     await page.goto("/import");
     await page.locator('input[type="file"]').setInputFiles(csv("sku,name\nA,B\n"));
     await expect(page.getByRole("alert").filter({ hasText: "Missing columns" })).toBeVisible();
@@ -43,8 +43,8 @@ test.describe("import, billing, insights", () => {
     errs.expectClean();
   });
 
-  test("billing is read-only for operators", async ({ page }) => {
-    await signInAs(page, "Operator");
+  test("billing is read-only for people who only look", async ({ page }) => {
+    await signInAs(page, "Viewer");
     await page.goto("/billing");
     await expect(page.getByRole("button", { name: "Generate invoice" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Save rate card" })).toBeDisabled();

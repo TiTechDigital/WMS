@@ -34,8 +34,10 @@ import {
   Barcode,
   FlaskConical,
   BellRing,
+  UserCog,
   type LucideIcon,
 } from "lucide-react";
+import { moduleOfPath, type ModuleKey } from "@/lib/domain/modules";
 
 export interface NavItem {
   title: string;
@@ -103,9 +105,16 @@ export const NAVIGATION: NavSection[] = [
       { title: "Reports", href: "/reports", icon: FileBarChart, description: "Scheduled and on-demand reports" },
       { title: "Activity Logs", href: "/activity", icon: History, description: "Audit trail of every transaction" },
       { title: "Warehouse Rules", href: "/rules", icon: SlidersVertical, description: "Allocation, replenishment, wave and alert rules" },
+      { title: "Users & Access", href: "/users", icon: UserCog, description: "Invite people, set their role, sites and screens" },
       { title: "Settings", href: "/settings", icon: Settings, description: "Site, users and integrations" },
     ],
   },
 ];
 
 export const ALL_NAV_ITEMS = NAVIGATION.flatMap((s) => s.items);
+
+/** The menu for one person: only the screens they may open, and no empty sections. User management needs the server. */
+export function visibleNavigation(canSee: (module: ModuleKey) => boolean, apiMode: boolean): NavSection[] {
+  const ok = (i: NavItem) => { const m = moduleOfPath(i.href); return !!m && canSee(m) && (apiMode || m !== "users"); };
+  return NAVIGATION.map((s) => ({ ...s, items: s.items.filter(ok) })).filter((s) => s.items.length > 0);
+}

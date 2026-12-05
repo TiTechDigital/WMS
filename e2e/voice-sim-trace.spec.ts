@@ -101,12 +101,12 @@ test.describe("traceability, serials, simulation", () => {
   });
 
   test("simulation shows current vs candidate and only applies with the Manager role", async ({ page }) => {
-    await signInAs(page, "Supervisor");
+    await signInAs(page, "Viewer");
     await page.goto("/simulation");
     const table = page.getByRole("table", { name: "Simulation result" });
     await expect(table.getByRole("row", { name: /Fill rate/ })).toBeVisible();
     await page.getByLabel("Partial orders").selectOption("false");
-    await expect(page.getByRole("button", { name: "Apply to live rules" })).toBeDisabled(); // Supervisors cannot edit rules
+    await expect(page.getByRole("button", { name: "Apply to live rules" })).toBeDisabled(); // only a Manager can edit rules
     await expect(table.getByRole("row", { name: /Partly allocated/ }).getByRole("cell").nth(2)).toHaveText("0");
   });
 });

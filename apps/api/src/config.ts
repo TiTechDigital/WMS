@@ -17,6 +17,7 @@ export const config = {
   /** Address of the web app, used in links inside emails. Defaults to the first allowed origin. */
   appUrl: (process.env.APP_URL ?? (process.env.ALLOWED_ORIGINS ?? "http://localhost:3000").split(",")[0]).replace(/\/$/, ""),
   resetTtlMinutes: 60,
+  inviteTtlHours: 168,
   maxFailedLogins: 5,
   lockMinutes: 15,
 };

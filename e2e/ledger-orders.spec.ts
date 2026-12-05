@@ -10,7 +10,7 @@ const goto = async (page: Page, name: string | RegExp) => {
 test.describe("ledger, order changes, time zone", () => {
   test("a kit build appears in the stock ledger with its reason", async ({ page }) => {
     const errs = watchErrors(page);
-    await signInAs(page, "Operator");
+    await signInAs(page, "Supervisor");
     await page.goto("/kitting");
     await page.getByRole("button", { name: "Build kits Starter bundle" }).click();
     await expect(toast(page, "Built 1 × Starter bundle")).toBeVisible();

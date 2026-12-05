@@ -35,3 +35,11 @@ export function passwordResetMail(opts: { name: string; link: string; minutes: n
     html: `<p>Hi ${esc(opts.name)},</p><p>Someone asked to reset the password for your Stokka account. Use the button to choose a new one. It works once and expires in ${opts.minutes} minutes.</p><p><a href="${esc(opts.link)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">Choose a new password</a></p><p style="color:#666;font-size:13px">If you did not ask for this, ignore this email: your password stays as it is.</p>`,
   };
 }
+
+export function inviteMail(opts: { name: string; invitedBy: string; company: string; companyCode: string; role: string; link: string; days: number }): Pick<Mail, "subject" | "text" | "html"> {
+  return {
+    subject: `${opts.invitedBy} invited you to Stokka`,
+    text: `Hi ${opts.name},\n\n${opts.invitedBy} created a Stokka account for you at ${opts.company} (role: ${opts.role}).\n\nOpen this link to choose your password (it works once and expires in ${opts.days} days):\n\n${opts.link}\n\nTo sign in afterwards you will need your company code: ${opts.companyCode}\n`,
+    html: `<p>Hi ${esc(opts.name)},</p><p>${esc(opts.invitedBy)} created a Stokka account for you at <b>${esc(opts.company)}</b> (role: ${esc(opts.role)}).</p><p><a href="${esc(opts.link)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">Choose your password</a></p><p style="color:#666;font-size:13px">The link works once and expires in ${opts.days} days. To sign in afterwards you will need your company code: <b>${esc(opts.companyCode)}</b></p>`,
+  };
+}

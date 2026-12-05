@@ -73,7 +73,9 @@ export function ForgotPasswordView() {
 }
 
 export function ResetPasswordView() {
-  const token = useSearchParams().get("token") ?? "";
+  const params = useSearchParams();
+  const token = params.get("token") ?? "";
+  const invited = params.get("invite") === "1";
   const [password, setPassword] = React.useState("");
   const [again, setAgain] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -100,12 +102,12 @@ export function ResetPasswordView() {
   if (!token) return <Shell title="Choose a new password"><p role="alert" className="text-[13px] text-destructive">This link is incomplete. Open the link from the email again, or ask for a new one.</p></Shell>;
   if (done)
     return (
-      <Shell title="Password changed">
-        <p role="status" className="text-[13px] text-muted-foreground">Your password was changed and you were signed out everywhere. Sign in with the new one.</p>
+      <Shell title={invited ? "You are all set" : "Password changed"}>
+        <p role="status" className="text-[13px] text-muted-foreground">{invited ? "Your password is saved. Sign in with your company code, your work email and this password." : "Your password was changed and you were signed out everywhere. Sign in with the new one."}</p>
       </Shell>
     );
   return (
-    <Shell title="Choose a new password" intro="At least 10 characters. A few random words is a good password.">
+    <Shell title={invited ? "Choose your password" : "Choose a new password"} intro={invited ? "Welcome. Choose a password to finish creating your account. At least 10 characters." : "At least 10 characters. A few random words is a good password."}>
       <form onSubmit={submit} className="space-y-3.5">
         <Field label="New password" required>
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
@@ -114,7 +116,7 @@ export function ResetPasswordView() {
           <Input type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" required />
         </Field>
         {error && <p role="alert" className="text-[13px] text-destructive">{error}</p>}
-        <Button type="submit" className="w-full" disabled={busy}>{busy ? "Saving…" : "Change password"}</Button>
+        <Button type="submit" className="w-full" disabled={busy}>{busy ? "Saving…" : invited ? "Save password" : "Change password"}</Button>
       </form>
     </Shell>
   );

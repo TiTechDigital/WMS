@@ -15,7 +15,7 @@ export async function signIn(page: Page, role: Role) {
   await page.getByLabel("Work email").fill(email(role));
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL(/dashboard/);
+  await page.waitForURL((u) => !/\/login/.test(u.pathname)); // each role lands on its own home
 }
 
 export const go = async (page: Page, link: RegExp) => { await page.getByRole("link", { name: link }).first().click(); await page.waitForLoadState("networkidle"); };

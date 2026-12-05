@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Check, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, Warehouse as WarehouseIcon } from "lucide-react";
-import { NAVIGATION, type NavItem } from "@/lib/navigation";
+import { visibleNavigation, type NavItem } from "@/lib/navigation";
+import { API_MODE } from "@/lib/api-mode";
+import { useAuth } from "@/store/auth";
 import { cn } from "@/lib/utils";
 import { WAREHOUSES } from "@/lib/constants";
 import { useWms } from "@/store/wms-store";
@@ -130,9 +132,11 @@ function NavLink({ item, collapsed, badge, onNavigate }: { item: NavItem; collap
 
 export function SidebarNav({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const badges = useNavBadges();
+  const { canSee } = useAuth();
+  const sections = React.useMemo(() => visibleNavigation(canSee, API_MODE), [canSee]);
   return (
     <nav className="flex flex-col gap-4">
-      {NAVIGATION.map((section) => (
+      {sections.map((section) => (
         <div key={section.title}>
           {!collapsed ? (
             <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-sidebar-muted">{section.title}</div>

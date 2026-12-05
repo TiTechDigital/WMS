@@ -90,7 +90,7 @@ export function authRoutes(app: FastifyInstance, db: Db) {
         `UPDATE password_resets SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`, [hash]);
       const uid = claimed.rows[0]?.user_id as string | undefined;
       if (!uid) throw new HttpError(400, "invalid_token", "This link is invalid or has expired. Ask for a new one.");
-      const user = (await tx.query("UPDATE users SET password_hash = $2, failed_logins = 0, locked_until = NULL WHERE id = $1 RETURNING tenant_id, email", [uid, newHash])).rows[0];
+      const user = (await tx.query("UPDATE users SET password_hash = $2, password_set = true, failed_logins = 0, locked_until = NULL WHERE id = $1 RETURNING tenant_id, email", [uid, newHash])).rows[0];
       await tx.query("DELETE FROM sessions WHERE user_id = $1", [uid]);
       await audit(tx, { tenantId: user.tenant_id, userId: uid, action: "password.reset", entity: user.email });
     });
@@ -108,6 +108,6 @@ export function authRoutes(app: FastifyInstance, db: Db) {
 
   app.get("/auth/me", async (req) => {
     const u = requireAuth(req);
-    return { id: u.id, name: u.name, email: u.email, role: u.role, siteIds: u.siteIds };
+    return { id: u.id, name: u.name, email: u.email, role: u.role, siteIds: u.siteIds, extraModules: u.extraModules, hiddenModules: u.hiddenModules };
   });
 }

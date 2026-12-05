@@ -28,8 +28,8 @@ test.describe("kitting, quality, dock", () => {
     errs.expectClean();
   });
 
-  test("dock: operators cannot book", async ({ page }) => {
-    await signInAs(page, "Operator");
+  test("dock: a read-only role cannot book", async ({ page }) => {
+    await signInAs(page, "Viewer");
     await page.goto("/dock");
     await expect(page.getByRole("button", { name: "Book appointment" })).toBeDisabled();
   });

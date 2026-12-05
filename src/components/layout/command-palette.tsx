@@ -4,7 +4,9 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ArrowRight, ClipboardList, CornerDownLeft, MapPin, Package, PackageOpen, Search } from "lucide-react";
-import { ALL_NAV_ITEMS } from "@/lib/navigation";
+import { visibleNavigation } from "@/lib/navigation";
+import { API_MODE } from "@/lib/api-mode";
+import { useAuth } from "@/store/auth";
 import { useWms } from "@/store/wms-store";
 import { cn } from "@/lib/utils";
 import { Kbd } from "@/components/ui/kbd";
@@ -27,9 +29,10 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     }
   }, [open]);
 
+  const { canSee } = useAuth();
   const results = React.useMemo<Result[]>(() => {
     const term = q.trim().toLowerCase();
-    const pages: Result[] = ALL_NAV_ITEMS.filter((i) => !term || i.title.toLowerCase().includes(term) || i.description.toLowerCase().includes(term)).map((i) => ({
+    const pages: Result[] = visibleNavigation(canSee, API_MODE).flatMap((s) => s.items).filter((i) => !term || i.title.toLowerCase().includes(term) || i.description.toLowerCase().includes(term)).map((i) => ({
       id: i.href,
       group: "Navigate",
       title: i.title,
@@ -71,7 +74,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       .slice(0, 4)
       .map((l) => ({ id: l.id, group: "Locations", title: l.code, subtitle: `${l.occupied}/${l.capacity} units`, href: `/locations?q=${encodeURIComponent(l.code)}`, icon: MapPin }));
     return [...pages.slice(0, 4), ...prod, ...ord, ...asn, ...loc];
-  }, [q, products, orders, inbound, locations]);
+  }, [q, products, orders, inbound, locations, canSee]);
 
   React.useEffect(() => setActive(0), [q]);
   React.useEffect(() => {

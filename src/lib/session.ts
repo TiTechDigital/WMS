@@ -12,5 +12,5 @@ export const CURRENT_USER = {
   company: "Northstar Logistics",
 };
 
-export type SessionUser = Pick<typeof CURRENT_USER, "name" | "email" | "role">;
+export type SessionUser = Pick<typeof CURRENT_USER, "name" | "email" | "role"> & { extraModules?: string[]; hiddenModules?: string[] };
 export const applySession = (u: SessionUser) => Object.assign(CURRENT_USER, u);

@@ -45,3 +45,10 @@ Pianificare `backup.sh` ogni notte (cron o scheduler del provider) e `restore-ch
 - Nessun monitoraggio esterno né avvisi: collegare `/health` a un controllo esterno e i log a un raccoglitore.
 - Nessuna rotazione delle sessioni dopo il cambio password e nessun reset password via email (servono un servizio di posta e un flusso dedicato).
 - Il frontend non mostra ancora un avviso quando la connessione ai dati in tempo reale cade (si riconnette da sola).
+
+## Persone e accessi
+
+- L'**Admin** crea gli account da **Users & Access** (solo con il server collegato): nome, email, ruolo, sedi e, se serve, schermate in più o in meno rispetto al ruolo.
+- La persona riceve una mail d'invito con un link valido 7 giorni e sceglie da sola la password. Con `MAIL_REDIRECT_TO` attivo (dominio non ancora verificato su Resend) le mail arrivano solo a quell'indirizzo.
+- Il **ruolo** decide cosa si può fare (il server lo fa rispettare); le **schermate** decidono cosa si vede nel menu. Un Admin vede sempre tutto e non può disattivarsi da solo.
+- Tabella schermate per ruolo: `src/lib/domain/modules.ts`. Permessi per azione: `src/lib/domain/permissions.ts`.

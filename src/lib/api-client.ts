@@ -9,7 +9,9 @@ export class ApiError extends Error {
 export type Fetch = typeof fetch;
 export interface ApiOptions { baseUrl?: string; fetch?: Fetch }
 
-export interface ApiUser { id: string; email: string; name: string; role: string; siteIds: string[] }
+export interface ApiUser { id: string; email: string; name: string; role: string; siteIds: string[]; extraModules?: string[]; hiddenModules?: string[] }
+export interface ManagedUser { id: string; email: string; name: string; role: string; active: boolean; passwordSet: boolean; siteIds: string[]; extraModules: string[]; hiddenModules: string[]; createdAt: string }
+export interface UserInput { name: string; role: string; siteIds: string[]; extraModules: string[]; hiddenModules: string[] }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -40,6 +42,10 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     generateRackLocations: (siteId: string, itemId: string) => call<{ created: number; adopted: number; alreadyThere: number }>("POST", `${site(siteId)}/layout/racks/${itemId}/locations`),
     placeLocation: (siteId: string, b: { locationId: string; itemId: string | null; bay?: number; level?: number }) => call<{ ok: boolean }>("POST", `${site(siteId)}/layout/placements`, b),
     logout: () => call<{ ok: boolean }>("POST", "/auth/logout"),
+    users: () => call<{ users: ManagedUser[] }>("GET", "/users"),
+    inviteUser: (b: UserInput & { email: string }) => call<{ id: string; mailSent: boolean; mailProblem?: string }>("POST", "/users", b),
+    updateUser: (id: string, b: Partial<UserInput> & { active?: boolean }) => call<{ ok: boolean }>("PATCH", `/users/${id}`, b),
+    resendInvite: (id: string) => call<{ ok: boolean }>("POST", `/users/${id}/invite`),
     me: () => call<ApiUser>("GET", "/auth/me"),
     sites: () => call<{ sites: { id: string; code: string; name: string }[] }>("GET", "/sites"),
     siteLocations: (siteId: string) => call<{ locations: Record<string, unknown>[] }>("GET", `${site(siteId)}/locations`),

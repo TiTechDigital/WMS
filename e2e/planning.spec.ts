@@ -34,8 +34,8 @@ test.describe("planning", () => {
     await expect(page.getByRole("row").filter({ hasText: /Replenishment/ }).first()).toBeVisible();
   });
 
-  test("operators cannot release waves", async ({ page }) => {
-    await signInAs(page, "Operator");
+  test("a read-only role cannot release waves", async ({ page }) => {
+    await signInAs(page, "Viewer");
     await page.goto("/planning");
     await expect(page.getByRole("button", { name: /^Release wave/ }).first()).toBeDisabled();
   });
@@ -95,7 +95,7 @@ test.describe("rules", () => {
   });
 
   test("rules are read-only below Manager", async ({ page }) => {
-    await signInAs(page, "Supervisor");
+    await signInAs(page, "Viewer");
     await page.goto("/rules");
     await expect(page.getByText("Rules are read-only for your role.")).toBeVisible();
     await expect(page.getByLabel("Max orders per wave")).toBeDisabled();
