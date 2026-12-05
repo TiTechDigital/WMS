@@ -25,3 +25,9 @@ Security-specific tests added: `trust-proxy.test.ts` (7), `startup-seed.test.ts`
 ## Stage 8 (H4 MFA)
 * API vitest: 40 files / 359 passed (includes `mfa.test.ts`, 20 tests). Root vitest: 45 files / 366 passed. `tsc` clean in both packages; eslint clean for `src`.
 * Not executed: browser e2e for the code step / Settings card; anything on Render/Vercel.
+
+## Stage 9 (H2 RLS)
+* API vitest as the restricted role `wms_app` (all `buildApp` calls; owner pool only for seeding/inspection): 41 files; `rls.test.ts` 14 tests incl. a negative control. Earlier run during development: 358/359 passing, the single failure being tests whose expected status changed (401 instead of 403 once a revoked device's sessions are gone), updated; final full-suite count recorded below.
+* Browser e2e (`npm run test:e2e:api`) with the API running as `wms_app` and the owner URL only for migrations/seeding: **53 passed**.
+* Not measured: latency cost of the two extra round trips per scoped statement against a remote database (Neon). Not executed: anything on Render/Neon/Vercel.
+* Final API run: 41 files, 372/373 passed on the first full run; the one failure (`ai-tools.test.ts` "orders: pending, blocked by a shortage…") passed on two isolated re-runs (18/18). Together with the one unexplained failure noted under Stage 7, this is an **intermittent failure in the full suite that I have not diagnosed**; it is not known whether it predates these changes.
