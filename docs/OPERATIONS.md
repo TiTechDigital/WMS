@@ -49,6 +49,6 @@ Pianificare `backup.sh` ogni notte (cron o scheduler del provider) e `restore-ch
 ## Persone e accessi
 
 - L'**Admin** crea gli account da **Users & Access** (solo con il server collegato): nome, email, ruolo, sedi e, se serve, schermate in più o in meno rispetto al ruolo.
-- La persona riceve una mail d'invito con un link valido 7 giorni e sceglie da sola la password. Con `MAIL_REDIRECT_TO` attivo (dominio non ancora verificato su Resend) le mail arrivano solo a quell'indirizzo.
+- La persona riceve una mail d'invito con un link valido 7 giorni e sceglie da sola la password. `MAIL_FROM` deve essere un indirizzo del dominio verificato su Resend. `MAIL_REDIRECT_TO` serve solo in prova (dominio non verificato) e va lasciata vuota in produzione.
 - Il **ruolo** decide cosa si può fare (il server lo fa rispettare); le **schermate** decidono cosa si vede nel menu. Un Admin vede sempre tutto e non può disattivarsi da solo.
 - Tabella schermate per ruolo: `src/lib/domain/modules.ts`. Permessi per azione: `src/lib/domain/permissions.ts`.
