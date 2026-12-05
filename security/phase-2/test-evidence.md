@@ -17,3 +17,7 @@ All results below are from runs in the development sandbox on this branch (Postg
 Security-specific tests added: `trust-proxy.test.ts` (7), `startup-seed.test.ts` (9), `print-policy.test.ts` (19), `csv-safe.test.ts` (32), `e2e/security-headers.spec.ts` and `e2e-api/security-headers.spec.ts` (headers present, zero CSP violations across 12 and 9 screens, plus a control).
 
 **Not executed:** the GitHub workflows; Semgrep, Gitleaks, Trivy; any test of RLS, MFA, device-bound sessions, edge secret, audit chain or backups (not built); anything on Vercel, Render, Neon, real printers or handhelds.
+
+## Stage 7 (N1 device-bound sessions)
+* API vitest: 39 files / 339 tests passed (`apps/api`, includes `test/device-sessions.test.ts`). One earlier full run had one failure that did not reproduce in two re-runs; cause unidentified.
+* Browser e2e (`playwright.api.config.ts`): full run 45 passed + 1 failed (the handheld switch-off test, whose expectation changed because revoking now ends the session); after updating that assertion, `e2e-api/handheld.spec.ts` 10 passed. The full e2e-api suite was not re-run end to end after the assertion change.

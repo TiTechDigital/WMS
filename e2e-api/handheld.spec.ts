@@ -86,8 +86,7 @@ test("device enrolment: a code binds a handheld once, and switching it off locks
   await page.getByLabel("Work email").fill(email("Operator"));
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.locator("[role=alert]").first()).toContainText(/switched off|no longer enrolled/);
-  expect(page.url()).toMatch(/\/login/);
+  await expect(page.getByTestId("device-locked").or(page.locator("[role=alert]").first())).toContainText(/switched off|no longer enrolled/);
   admin.dispose();
 });
 
