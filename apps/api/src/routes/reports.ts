@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { csvCell } from "@/lib/csv-safe";
 import { Readable } from "node:stream";
 import { z } from "zod";
 import type { Db } from "../db.js";
@@ -12,7 +13,7 @@ const Id = z.string().uuid();
 const Site = z.object({ siteId: Id });
 /** A date (end of that UTC day is not implied: midnight at its start) or a full timestamp. */
 const When = z.string().refine((s) => !Number.isNaN(Date.parse(s)), "Not a date").transform((s) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00Z` : s));
-const csv = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const csv = csvCell; // formula-safe: a lot or reference like "=cmd|..." must not run when the export is opened in a spreadsheet
 
 export function reportRoutes(app: FastifyInstance, db: Db) {
   /** Stock as it stood at a past moment. `at` is a date (start of that day, UTC) or a timestamp. */

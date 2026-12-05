@@ -71,9 +71,9 @@ src/
   hooks/                        local storage, hotkeys, URL query flags
 ```
 
-### Integrating a backend later
+### Demo store and the API
 
-The step-by-step plan (in Italian) is in [`docs/BACKEND_PLAN.md`](docs/BACKEND_PLAN.md).
+The browser-only demo runs on the client store below. In server mode the same screens call the API through `src/lib/api-client.ts`; the original migration plan (in Italian) is [`docs/BACKEND_PLAN.md`](docs/BACKEND_PLAN.md) and is partly historical.
 
 
 - **All mutations go through store actions** (`useWms().actions.*`). Pages never edit data directly. To connect an API, keep the action signatures and implement them with fetch, server actions or React Query mutations.
@@ -88,13 +88,26 @@ An assistant panel on every screen (button bottom-right, `⌘J`), backed by Groq
 
 ## Roles and permissions
 
-Sign in at `/login` and pick a role: Viewer, Operator, Supervisor, Manager or Admin. The rules live in `src/lib/domain/permissions.ts` (one table: permission → minimum role). They are applied twice:
+Five roles: Viewer, Operator, Supervisor, Manager, Admin. The rules live in one table (`src/lib/domain/permissions.ts`: permission → minimum role) shared by the web app and the API.
 
-- **Screens** disable or explain controls the role cannot use.
-- **Separation of duties:** nobody can approve their own stock adjustment or sign off a cycle count they counted; a second person must.
-- **The store** refuses the action (`withPermissions` in `src/store/wms-store.tsx`), so a screen that forgets to disable a button still cannot change data.
+- **In server mode the API is the control.** Every route checks the signed-in person's role, company and sites on the server; the browser only hides or disables what the role cannot do. Changing the role in the browser changes nothing on the server.
+- **Separation of duties:** nobody can approve their own stock adjustment or sign off a cycle count they counted; the server and database constraints both enforce it.
+- **In the browser-only demo** (no server) the role is a local setting and the store refuses actions by role; that mode is for demonstration and is **not** a security boundary.
 
-> This is a **demo session in the browser**. Anyone can open dev tools and change their role, so it demonstrates the model and keeps honest users in their lane; it is not security. The backend must authenticate users and repeat every check.
+## Security overview
+
+- **Architecture:** a Next.js 15 / React 19 frontend (Vercel) talks to a Fastify 5 API (`apps/api`, Node 22) over same-origin `/api` calls that the frontend proxies to the API; the API stores data in PostgreSQL. The frontend never talks to the database.
+- **Authentication:** passwords hashed with scrypt; httpOnly session cookies (only a hash of the token is stored); account lock after repeated failures; throttling per client address; password reset and invitations by single-use, expiring email links; origin check on requests that change data.
+- **Client address and throttling:** the API trusts forwarding headers only as configured by `TRUST_PROXY` (a hop count or a list of proxy addresses, never "everything"); see `docs/OPERATIONS.md`.
+- **Authorisation:** role checks on the server for every route; separation-of-duties rules; configurable workflow rules (require a role, block) applied inside transactions.
+- **Tenant isolation:** every row carries a `tenant_id`, every query is scoped by it, and a site outside the person's assignment answers 404. Customer-portal logins (a client of a 3PL warehouse) are deny-by-default: they reach only `/portal/*`, sign-in and health.
+- **Data integrity:** the stock ledger and the audit log are append-only (database triggers).
+- **Handheld devices:** a device enrols once with a short-lived single-use code and then holds its own key; the server refuses a switched-off device and can require enrolled devices for handheld writes. Offline data on a handheld is a browser copy, deleted on sign-out; use device lock or MDM on shared terminals.
+- **Printing:** the recommended path is the **print agent** (`tools/print-agent`) inside the warehouse network: it makes outgoing connections only and fetches labels from the server. The API does not open connections to printers itself in production unless an operator explicitly enables and restricts it (`docs/OPERATIONS.md`). Printer addresses are plain private IPv4 literals; names and special addresses are refused.
+- **Web security headers:** a Content-Security-Policy, HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` and `Permissions-Policy` on every page (`next.config.ts`). `script-src` still allows inline scripts, a known trade-off documented in `security/phase-2-immediate-fixes.md`.
+- **Exports:** CSV exports neutralise spreadsheet formulas (`src/lib/csv-safe.ts`).
+- **Security tests:** API tests for authentication, tenant isolation, roles, device enforcement, trusted-proxy handling, print policy, seeding policy and portal limits; unit tests for CSV safety; browser tests that load the main screens under the policy and fail on any violation. Automated scanning (dependency audit, secret scan, static analysis, SBOM) runs in CI; see `security/scans/README.md`.
+- **Not claimed:** no penetration test, certification or compliance attestation has been done. The security work is tracked in `security/`.
 
 ## Testing
 
@@ -125,7 +138,7 @@ A compact, big-target screen for RF-style work on a phone or rugged Android devi
 - **Device health:** each check-in reports battery, charging, connection type and online state when the browser offers them; Settings shows the battery on each handheld and flags low ones.
 - **Function keys:** F1 menu, F2 Receive, F3 Putaway, F4 Pick, F5 Count, F6 Move, F7 Look up, Escape back, for rugged handhelds whose programmable keys send function keys.
 - **Scanner setup:** besides setting suffix, prefix and speed by hand, "Detect my scanner" reads two scans of different barcodes and proposes the ending key, a symbol prefix and a safe gap, with warnings (no ending key, mixed keys, typing instead of scanning).
-- **Label printing:** four paths. Zebra Browser Print on the same device; the server printing raw to a printer it can reach (private addresses only); **a print agent** (`tools/print-agent`, Node 18, no packages) running inside the warehouse network, which fetches labels from the server and prints them locally, so a cloud server works with LAN printers and no router change is needed (outgoing connections only); or a downloadable `.zpl` file, also the fallback if the others fail. Settings shows each agent label as Waiting, Printed or Failed. Migrations 022 (devices) and 023 (print agent, print jobs, device policy).
+- **Label printing:** four paths. Zebra Browser Print on the same device; the server printing raw to a printer it can reach (**off by default in production**, private addresses only, restricted to a configured network and printer ports); **a print agent** (`tools/print-agent`, Node 18, no packages) running inside the warehouse network, which fetches labels from the server and prints them locally, so a cloud server works with LAN printers and no router change is needed (outgoing connections only); or a downloadable `.zpl` file, also the fallback if the others fail. Settings shows each agent label as Waiting, Printed or Failed. Migrations 022 (devices) and 023 (print agent, print jobs, device policy).
 
 - **Offline data cache:** after each load the app keeps a copy of the company data in the browser (IndexedDB), so a handheld restarted without a connection still opens signed in, shows the saved stock and orders (banner "Showing the saved copy") and keeps queueing safe writes. Signing out deletes the copy. The copy sits on the device unencrypted, so use device lock or MDM on shared terminals.
 - **Task assignment:** pick tasks can be claimed. The planner in `src/lib/domain/work-assignment.ts` proposes work by zone, skill and current workload (Settings of a person: skills; Labor screen shows the proposal). The handheld pick list shows "Yours" and "Your zone" first and claims a task when started. Honest limit: claiming and skills guide the screens and the planner; the server does not reject a pick from someone who did not claim it, and a hazmat rule is not enforced server-side.

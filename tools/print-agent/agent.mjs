@@ -17,14 +17,17 @@ const args = process.argv.slice(2);
 const flag = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 const log = (m) => console.log(`${new Date().toISOString()} ${m}`);
 
-/** Same rule as the server: only printers on a private network, never the open internet. */
+/** Same rule as the server: only printers on a private network (RFC 1918), written as a plain dotted IPv4 address. No names, no octal forms. */
 export function isPrivateHost(host) {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return false;
-  const [a, b, c, d] = m.slice(1).map(Number);
+  if (!net.isIPv4(host) || !/^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$/.test(host)) return false;
+  const [a, b, c, d] = host.split(".").map(Number);
   if ([a, b, c, d].some((n) => n > 255)) return false;
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
+
+/** Printers listen on 9100 (or 6101). The server cannot point this agent at other services on the warehouse network, even if it is compromised. */
+const PORTS = (process.env.PRINT_AGENT_PORTS ?? "9100,6101").split(",").map(Number);
+export const isPrinterPort = (port) => PORTS.includes(Number(port));
 
 export function sendToPrinter(host, port, data, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
@@ -62,6 +65,7 @@ async function run() {
       for (const j of jobs) {
         try {
           if (!isPrivateHost(j.host)) throw new Error("Refused: not a local network address.");
+          if (!isPrinterPort(j.port ?? 9100)) throw new Error("Refused: not a printer port.");
           await sendToPrinter(j.host, j.port ?? 9100, j.zpl);
           await api(cfg.url, cfg.key, "POST", `/agent/jobs/${j.id}/result`, { ok: true });
           log(`Printed ${j.id} on ${j.host}`);

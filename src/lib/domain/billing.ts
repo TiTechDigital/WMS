@@ -1,3 +1,4 @@
+import { csvQuoted } from "@/lib/csv-safe";
 import type { Customer, Invoice, InvoiceLine, Order, RateCard, Shipment } from "@/types";
 
 export const DEFAULT_RATE_CARD: RateCard = { perPickLine: 0.45, perUnit: 0.12, perCarton: 0.85, freightMarkupPct: 8, taxPct: 0, minimumCharge: 25 };
@@ -48,6 +49,6 @@ export function buildInvoice(customer: Pick<Customer, "id" | "name">, orders: Or
   return { id, customerId: customer.id, customerName: customer.name, from, to, lines, orderIds: [...ids], subtotal, tax, total: money(subtotal + tax), status: "issued", createdAt: now };
 }
 
-const q = (s: string | number) => `"${String(s).replace(/"/g, '""')}"`;
+const q = csvQuoted;
 export const invoiceCsv = (i: Invoice) =>
   ["Description,Quantity,Rate,Amount", ...i.lines.map((l) => [q(l.description), l.quantity, l.rate.toFixed(2), l.amount.toFixed(2)].join(",")), `Subtotal,,,${i.subtotal.toFixed(2)}`, `Tax,,,${i.tax.toFixed(2)}`, `Total,,,${i.total.toFixed(2)}`].join("\n");

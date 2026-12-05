@@ -33,7 +33,7 @@
     "geist": "^1.9.2",
     "jsbarcode": "^3.12.3",
     "lucide-react": "^1.70.0",
-    "next": "^15.5.28",
+    "next": "^15.5.29",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "recharts": "^2.15.4",
@@ -60,5 +60,10 @@
     "tsx": "^4.23.15",
     "typescript": "5.9",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.34"
+    }
   }
 }

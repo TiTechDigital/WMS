@@ -1,0 +1,122 @@
+name: security
+# Security scanning. Reporting first: findings are uploaded as private workflow artifacts (never published, no SARIF to the Security tab),
+# and only the checks marked "enforced" fail the run. Set the repository variable SECURITY_ENFORCE=true to make every scan fail on findings.
+# Nothing here sends source code to an outside service: Semgrep runs locally (metrics off; it only downloads rule packs),
+# Trivy scans lockfiles locally (it downloads its vulnerability database), Gitleaks and CycloneDX run entirely locally.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ENFORCE: ${{ vars.SECURITY_ENFORCE == 'true' }}
+
+jobs:
+  dependencies:
+    # npm audit on both lockfiles. Enforced: a known HIGH or CRITICAL advisory in production dependencies fails the run.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [".", "apps/api"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - name: npm audit (production dependencies, high and above)
+        working-directory: ${{ matrix.dir }}
+        run: npm audit --omit=dev --audit-level=high
+      - name: npm audit (everything, report only)
+        working-directory: ${{ matrix.dir }}
+        continue-on-error: true
+        run: npm audit --audit-level=moderate
+
+  sbom:
+    # Software bill of materials (CycloneDX 1.5, production dependencies) for the web app and the API.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+        working-directory: apps/api
+      - name: Generate SBOMs
+        run: |
+          mkdir -p sbom
+          npm exec --yes --package=@cyclonedx/cyclonedx-npm@7.0.1 -- cyclonedx-npm --omit dev --spec-version 1.5 --output-format JSON --output-file sbom/web.cdx.json
+          (cd apps/api && npm exec --yes --package=@cyclonedx/cyclonedx-npm@7.0.1 -- cyclonedx-npm --omit dev --spec-version 1.5 --output-format JSON --output-file ../../sbom/api.cdx.json)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: sbom, path: sbom, retention-days: 30 }
+
+  secrets:
+    # Gitleaks over the whole Git history. Findings are redacted in the log and in the report.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Install Gitleaks 8.30.1 (checksum pinned)
+        run: |
+          curl -sSfL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c -
+          tar xzf gitleaks.tgz gitleaks
+      - name: Scan history
+        continue-on-error: ${{ env.ENFORCE != 'true' }}
+        run: ./gitleaks git --redact --no-banner --exit-code 1 --report-format json --report-path gitleaks-report.json .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: gitleaks-report, path: gitleaks-report.json, retention-days: 14, if-no-files-found: ignore }
+
+  semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Install Semgrep 1.188.0
+        run: python3 -m pip install --quiet semgrep==1.188.0
+      - name: Scan (first-party code, errors and warnings)
+        continue-on-error: ${{ env.ENFORCE != 'true' }}
+        run: |
+          semgrep scan --metrics=off --disable-version-check --error --severity ERROR --severity WARNING \
+            --config p/typescript --config p/javascript --config p/nodejs --config p/owasp-top-ten --config p/secrets \
+            --exclude node_modules --exclude .next --exclude .next-api --exclude "*.test.ts" --exclude tests --exclude e2e --exclude e2e-api \
+            --json --output semgrep-report.json src apps/api/src tools
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: semgrep-report, path: semgrep-report.json, retention-days: 14, if-no-files-found: ignore }
+
+  trivy:
+    # Vulnerable dependencies in both lockfiles, plus committed secrets and misconfigurations in the repository files.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Install Trivy 0.77.0 (checksum pinned)
+        run: |
+          curl -sSfL -o trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tgz" | sha256sum -c -
+          tar xzf trivy.tgz trivy
+      - name: Scan the repository
+        continue-on-error: ${{ env.ENFORCE != 'true' }}
+        run: ./trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --skip-dirs node_modules,.next,.next-api --format json --output trivy-report.json .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: trivy-report, path: trivy-report.json, retention-days: 14, if-no-files-found: ignore }

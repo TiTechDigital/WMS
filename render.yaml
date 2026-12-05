@@ -10,15 +10,15 @@ services:
     envVars:
       - { key: NODE_ENV, value: production }
       - { key: NODE_VERSION, value: "22" }
+      # Number of proxies in front of the API whose X-Forwarded-For entries we believe (NOT "trust everything"). 1 = only the host's own edge.
+      # Verify after deploying with GET /diagnostics/client-ip as an Admin; see docs/OPERATIONS.md. Never raise it without measuring.
       - { key: TRUST_PROXY, value: "1" }
       - { key: DATABASE_URL, sync: false }          # Neon connection string (direct, not pooled)
       - { key: ALLOWED_ORIGINS, sync: false }       # the Vercel address of the web app, e.g. https://stokka.vercel.app
-      - { key: SEED_DEMO_PASSWORD, sync: false }    # 12+ characters; creates the demo company on an empty database
       # Email (Resend). The key is a secret: set it in Render, never in this file.
       - { key: RESEND_API_KEY, sync: false }
       - { key: GROQ_API_KEY, sync: false }                            # Stokka AI; without it the assistant stays hidden. Admins switch it on per company.
       - { key: MAIL_FROM, sync: false }                               # an address on your verified Resend domain, e.g. Stokka <noreply@yourdomain>
       - { key: APP_URL, sync: false }                                 # e.g. https://wms.titechdigital.it (used in links inside emails)
-      # Optional demo helpers (both run once and are safe to leave on)
-      - { key: SEED_ADMIN_EMAIL, sync: false }                        # also creates an Admin account with this email (same password as SEED_DEMO_PASSWORD)
-      - { key: SEED_BIG, sync: false }                                # 1 = load a year of data: ~1,200 products, ~12,000 stock movements, 4,000 orders
+      # Demo data (SEED_DEMO_PASSWORD, SEED_ADMIN_EMAIL, SEED_BIG) is NOT created in production: with NODE_ENV=production those variables are
+      # ignored and a warning is logged. For a deliberate, temporary demo deployment only, see "Dati demo in produzione" in docs/OPERATIONS.md.

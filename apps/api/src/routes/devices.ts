@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { isPrivateHost, refuseServerPrint, resolvePrintPolicy, type PrintPolicy } from "../net-policy.js";
 import { z } from "zod";
 import net from "node:net";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
@@ -24,14 +25,7 @@ const DeviceConfig = z.object({
 }).partial().strict();
 const Health = z.object({ battery: z.number().int().min(0).max(100).optional(), charging: z.boolean().optional(), network: z.string().max(20).optional(), version: z.string().max(30).optional(), online: z.boolean().optional() }).strict();
 
-/** Printers may only be on a private network: the server must never be pointed at the open internet or at itself. */
-export function isPrivateHost(host: string): boolean {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return false;
-  const [a, b, c, d] = m.slice(1).map(Number);
-  if ([a, b, c, d].some((n) => n > 255)) return false;
-  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-}
+export { isPrivateHost };
 
 const Create = z.object({
   kind: z.enum(["handheld", "printer", "agent"]),
@@ -56,6 +50,8 @@ const COLS = `d.config, d.command, d.health, d.id, d.kind, d.name, d.active, d.h
 /** Sends raw ZPL to a printer's port 9100. */
 export function sendToPrinter(host: string, port: number, data: string, timeoutMs = 5000): Promise<void> {
   return new Promise((resolve, reject) => {
+    // Defence in depth: whatever called this, never connect to anything but a private IPv4 literal (no name lookup happens).
+    if (!isPrivateHost(host)) return reject(new Error("Refused: not a local network address."));
     const sock = net.connect({ host, port });
     const done = (err?: Error) => { sock.destroy(); err ? reject(err) : resolve(); };
     sock.setTimeout(timeoutMs, () => done(new Error("The printer did not answer.")));
@@ -64,8 +60,9 @@ export function sendToPrinter(host: string, port: number, data: string, timeoutM
   });
 }
 
-export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof sendToPrinter } = {}) {
+export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof sendToPrinter; printPolicy?: PrintPolicy } = {}) {
   const send = opts.send ?? sendToPrinter;
+  const policy = opts.printPolicy ?? resolvePrintPolicy(process.env);
   const ownedAgent = async (tenantId: string, id: string) => {
     if (!(await db.query("SELECT 1 FROM devices WHERE id = $1 AND tenant_id = $2 AND kind = 'agent'", [id, tenantId])).rowCount) throw new HttpError(422, "bad_agent", "Choose a print agent registered for this company.");
   };
@@ -219,6 +216,11 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
       const job = (await db.query("INSERT INTO print_jobs(tenant_id, printer_id, zpl, requested_by) VALUES ($1,$2,$3,$4) RETURNING id", [u.tenantId, id, zpl, u.id])).rows[0].id as string;
       return { ok: true, queued: true, jobId: job };
     }
+    // No print agent: the server itself would open a TCP connection. Cloud deployments do not allow that by default (a printer address there is
+    // the host's own internal network, not the customer's). Use a print agent inside the warehouse network instead.
+    const refused = refuseServerPrint(policy, p.host, p.port ?? 9100);
+    if (refused === "server_printing_disabled") throw new HttpError(409, refused, "This server does not print to local networks directly. Install the print agent in the warehouse and choose it for this printer, or download the label.");
+    if (refused) throw new HttpError(422, refused, "This printer address or port is not allowed for printing from the server.");
     try { await send(p.host, p.port ?? 9100, zpl); } catch (e) { throw new HttpError(502, "printer_unreachable", `The server could not reach printer ${p.name}: ${(e as Error).message}`); }
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: "label.printed", entity: p.name, details: { bytes: zpl.length } });
     return { ok: true };

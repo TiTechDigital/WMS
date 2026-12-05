@@ -8,7 +8,9 @@
 | `PORT` | Porta del backend | 4000 |
 | `NODE_ENV` | `production` attiva i cookie `Secure` e l'header HSTS | `production` |
 | `ALLOWED_ORIGINS` | Origini ammesse per le richieste che modificano dati, separate da virgola | l'indirizzo pubblico del frontend |
-| `TRUST_PROXY` | `1` se il backend sta dietro a un proxy o al frontend: l'indirizzo del client viene da `X-Forwarded-For`. **Senza, tutti gli utenti condividono un solo indirizzo e il limite di accessi scatta per tutti** | `1` dietro proxy |
+| `TRUST_PROXY` | Quali proxy sono fidati per `X-Forwarded-For`. **Mai «tutto»**: un numero di passaggi (`1` = solo il proxy del servizio di hosting), oppure un elenco di indirizzi/CIDR dei proxy (`10.0.0.0/8`). Vuoto o `0` = nessun proxy fidato (l'indirizzo è quello della connessione). `true`, `all`, `*` fanno fallire l'avvio. Un numero troppo alto permette di falsificare l'indirizzo e aggirare il limite di accessi: **non aumentarlo senza misurare** (vedi sotto) | `1` finché non misurato |
+| `ALLOW_PRODUCTION_DEMO_SEED` | Solo in `NODE_ENV=production`: con `SEED_DEMO_PASSWORD`, `SEED_ADMIN_EMAIL` o `SEED_BIG` creano dati/account demo **solo se** vale esattamente `I_UNDERSTAND_THIS_CREATES_DEMO_ACCOUNTS`. Altrimenti sono ignorati e viene scritto un avviso | non impostare |
+| `ALLOW_SERVER_PRINTING` | `1` permette al server di aprire connessioni TCP verso stampanti senza print agent. Spento di default in produzione. In produzione richiede anche `SERVER_PRINTER_CIDRS` (es. `192.168.50.0/24`, non più largo di /8); `SERVER_PRINTER_PORTS` (default `9100,6101`) | non impostare: usare il print agent |
 | `SESSION_TTL_HOURS` | Durata della sessione | 12 |
 | `RATE_LIMIT_LOGIN_MAX` | Tentativi di accesso per indirizzo ogni 10 minuti | 20 |
 | `RATE_LIMIT_MAX` | Richieste per indirizzo al minuto (ogni ricaricamento della schermata ne conta una sola, grazie a `/sync`) | 600 |
@@ -117,3 +119,16 @@ Le migrazioni 028–031 partono da sole all'avvio dell'API: controllare nei log 
 L'intera lista stock in una richiesta: 432 ms, 29,6 MB.
 
 **Cosa NON dimostra**: API, generatore di carico e Postgres stanno sulla stessa macchina, senza rete; nessuna coda di messaggi, nessun partizionamento delle tabelle, nessun failover o replica. Il rate limit resta in memoria per istanza. Il frontend carica ancora tutta la lista stock all'avvio (≈30 MB a 100.000 righe): oltre qualche decina di migliaia di righe le schermate vanno paginate. Le cifre sono un ordine di grandezza per una singola istanza, non una garanzia per milioni di righe in produzione.
+
+
+## Sicurezza: proxy, dati demo, stampa, intestazioni web
+
+**Misurare `TRUST_PROXY`.** Il percorso è browser → Vercel (riscrittura `/api`) → host del backend → API. Il numero di passaggi non si deduce dal codice: va misurato. Dopo il deploy, da Admin, aprire `GET /api/diagnostics/client-ip` (da browser, già autenticati) e confrontare `resolvedIp` con il proprio indirizzo pubblico reale e `xForwardedFor` con la catena. Se `resolvedIp` è un indirizzo dell'infrastruttura (non il proprio), il numero è troppo basso (il limite di accessi è condiviso: sicuro ma grossolano); se mostra un valore che si può cambiare inviando una propria intestazione `X-Forwarded-For`, è troppo alto. Il valore giusto è quello in cui `resolvedIp` è il proprio indirizzo **e** non cambia forzando l'intestazione. Il blocco per account (5 errori) resta attivo in ogni caso.
+
+**Dati demo in produzione.** Con `NODE_ENV=production` le variabili `SEED_DEMO_PASSWORD`, `SEED_ADMIN_EMAIL`, `SEED_BIG` non creano nulla: all'avvio compare l'avviso `[startup] SEED_* variables are set but this is a production deployment…`. Per un'eccezione consapevole (demo temporanea) impostare anche `ALLOW_PRODUCTION_DEMO_SEED=I_UNDERSTAND_THIS_CREATES_DEMO_ACCOUNTS` e una password di 12+ caratteri, poi **rimuovere tutte** queste variabili. Mai usare password demo su dati reali.
+
+**Stampa.** In produzione le etichette passano dal print agent (`tools/print-agent`), che sta nella rete del magazzino. Il server non apre connessioni verso indirizzi privati: in un host cloud un indirizzo come `10.x` è la rete interna dell'host, non quella del cliente. Una stampante senza agent risponde `409 server_printing_disabled`. Gli indirizzi stampante sono solo IPv4 privati scritti in modo canonico (niente nomi, niente `010.1.1.1`); l'agent rifiuta anche porte diverse da 9100/6101 (`PRINT_AGENT_PORTS`).
+
+**Intestazioni e CSP** (`next.config.ts`, frontend). Se un print agent o Zebra Browser Print non è su `localhost`, aggiungere la sua origine in fase di build: `CSP_EXTRA_CONNECT_SRC="http://192.168.1.20:9100"`. Una violazione CSP compare in console come `violates the following Content Security Policy directive`.
+
+**Rollback.** Tutte le modifiche sono nel codice: tornare al commit precedente su `main` e ridistribuire ripristina il comportamento di prima (inclusa la lettura di `TRUST_PROXY=1` come «fidati di tutto», che è la parte non sicura).

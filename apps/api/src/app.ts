@@ -37,7 +37,7 @@ import { lpnRoutes } from "./routes/lpns.js";
 import { layoutRoutes } from "./routes/layout.js";
 import { userRoutes } from "./routes/users.js";
 import { pickTaskRoutes } from "./routes/pick-tasks.js";
-import { requireAuth } from "./plugins/auth.js";
+import { requireAuth, requirePermission } from "./plugins/auth.js";
 import { aiRoutes } from "./routes/ai.js";
 import { createGroqProvider } from "./ai/groq.js";
 import { createMockProvider } from "./ai/scripted-provider.js";
@@ -45,11 +45,23 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; automationWorker?: boolean; snapshotWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
+export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; snapshotWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
+
+/**
+ * Fastify refuses to count hops on its own (it fails closed), so a hop count becomes an explicit rule here:
+ * the TCP peer and the next N-1 entries from the right are our own proxies; the first entry beyond them is the client.
+ * This is only sound when every request really arrives through those N proxies (the app is not reachable directly).
+ */
+export function toFastifyTrust(t: false | number | string[]): boolean | string[] | ((addr: string, i: number) => boolean) {
+  if (t === false) return false;
+  if (typeof t === "number") return (_addr: string, i: number) => i < t;
+  return t;
+}
+const describeTrust = (t: false | number | string[]) => (t === false ? "nothing" : typeof t === "number" ? `${t} hop(s)` : `addresses: ${t.join(", ")}`);
 
 export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   const app = Fastify({
-    bodyLimit: 1_000_000, trustProxy: config.trustProxy,
+    bodyLimit: 1_000_000, trustProxy: toFastifyTrust(opts.trustProxy ?? config.trustProxy),
     // "//auth/login" (a trailing slash in the proxy address) is the same route as "/auth/login".
     rewriteUrl: (req) => (req.url ?? "/").replace(/^\/{2,}/, "/"),
     // Never log credentials or session cookies.
@@ -125,6 +137,11 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   app.register(async (scope) => {
     authPlugin(scope, db);
     authRoutes(scope, db);
+    // Lets an Admin see which address the server resolves for them, to verify the TRUST_PROXY setting after a deploy. Reveals only the caller's own request.
+    scope.get("/diagnostics/client-ip", async (req) => {
+      requirePermission(req, "settings.edit");
+      return { resolvedIp: req.ip, forwardedChain: req.ips ?? [req.ip], xForwardedFor: String(req.headers["x-forwarded-for"] ?? ""), trustProxy: describeTrust(opts.trustProxy ?? config.trustProxy) };
+    });
     stockRoutes(scope, db);
     inboundRoutes(scope, db);
     orderRoutes(scope, db);
@@ -143,7 +160,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     lpnRoutes(scope, db);
     layoutRoutes(scope, db);
     userRoutes(scope, db);
-    deviceRoutes(scope, db, { send: opts.printerSend });
+    deviceRoutes(scope, db, { send: opts.printerSend, printPolicy: opts.printPolicy });
     automationRoutes(scope, db, { post: opts.automationPost, lookup: opts.automationLookup });
     workflowRoutes(scope, db);
     reportRoutes(scope, db);

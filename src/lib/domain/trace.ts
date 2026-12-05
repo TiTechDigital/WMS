@@ -1,3 +1,4 @@
+import { csvCell, csvQuoted } from "@/lib/csv-safe";
 import type { InboundShipment, InventoryRecord, Order } from "@/types";
 
 export interface LotTrace {
@@ -41,6 +42,6 @@ export function traceLot(lot: string, d: { inventory: InventoryRecord[]; inbound
 
 export const knownLots = (inventory: InventoryRecord[]) => [...new Set(inventory.map((r) => r.lot))].sort();
 
-const q = (s: string | number) => `"${String(s).replace(/"/g, '""')}"`;
+const q = csvQuoted;
 export const recallCsv = (t: LotTrace) =>
-  ["Order,Customer,SKU,Quantity,Status,Shipped", ...t.dispatched.map((x) => [x.orderId, q(x.customer), x.sku, x.quantity, x.status, x.shippedAt ?? ""].join(","))].join("\n");
+  ["Order,Customer,SKU,Quantity,Status,Shipped", ...t.dispatched.map((x) => [csvCell(x.orderId), q(x.customer), csvCell(x.sku), x.quantity, csvCell(x.status), x.shippedAt ?? ""].join(","))].join("\n");

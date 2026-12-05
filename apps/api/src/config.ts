@@ -1,11 +1,29 @@
+/**
+ * What to trust in X-Forwarded-For. Never "everything": Fastify's `true` takes the LEFTMOST entry, which any caller can write.
+ *   unset / "0" / "false" : trust nothing; the address is the TCP peer (safe; behind a proxy every user then shares the proxy's address)
+ *   "2" (a whole number)  : trust that many proxy hops counted from the server; the address is the entry just beyond them
+ *   "10.0.0.0/8,fd00::/8" : trust only proxies whose own address is in the list
+ * "1" used to mean "trust everything"; it now means exactly one hop. "true" / "all" / "*" are refused.
+ */
+export function parseTrustProxy(raw: string | undefined): false | number | string[] {
+  const v = (raw ?? "").trim();
+  if (v === "" || v === "0" || v.toLowerCase() === "false") return false;
+  if (/^\d+$/.test(v)) { const n = Number(v); if (n > 10) throw new Error("TRUST_PROXY: more than 10 proxy hops is not plausible."); return n; }
+  if (["true", "all", "*"].includes(v.toLowerCase())) throw new Error("TRUST_PROXY must be a hop count or a list of proxy addresses, never everything.");
+  const list = v.split(",").map((x) => x.trim()).filter(Boolean);
+  const ok = /^[0-9a-fA-F:.]+(\/\d{1,3})?$/;
+  if (!list.length || !list.every((x) => ok.test(x))) throw new Error("TRUST_PROXY must be a hop count or a comma-separated list of IP addresses / CIDR ranges.");
+  return list;
+}
+
 export const config = {
   databaseUrl: process.env.DATABASE_URL ?? "postgres://wms:wms@localhost:5432/wms_dev",
   port: Number(process.env.PORT ?? 4000),
   sessionTtlHours: Number(process.env.SESSION_TTL_HOURS ?? 12),
   cookieName: "wms_session",
   secureCookies: process.env.NODE_ENV === "production",
-  /** Behind a proxy (the web app, a load balancer) set TRUST_PROXY=1 so the client address comes from X-Forwarded-For. */
-  trustProxy: process.env.TRUST_PROXY === "1",
+  /** Which forwarding proxies to believe; see parseTrustProxy. Decides req.ip, which the rate limits use. */
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
   loginsPerIp: Number(process.env.RATE_LIMIT_LOGIN_MAX ?? 20),
   loginWindowMs: 10 * 60 * 1000,
   requestsPerMinute: Number(process.env.RATE_LIMIT_MAX ?? 600),
