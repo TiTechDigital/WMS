@@ -39,7 +39,7 @@ describe("demo seeding policy", () => {
 describe("start-up seeding in production", () => {
   it("creates no company and no accounts, and never prints the password", async () => {
     const db = createPool();
-    await db.query("TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE");
+    await db.query("BEGIN; SET LOCAL app.allow_truncate = \'on\'; TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE; COMMIT");
     const s = fakes();
     const logs: string[] = [];
     const err = vi.spyOn(console, "error").mockImplementation((...a) => { logs.push(a.join(" ")); });
@@ -55,7 +55,7 @@ describe("start-up seeding in production", () => {
   });
   it("seeds outside production, only into an empty database", async () => {
     const db = createPool();
-    await db.query("TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE");
+    await db.query("BEGIN; SET LOCAL app.allow_truncate = \'on\'; TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE; COMMIT");
     const s = fakes();
     await runStartupSeeding(db, { NODE_ENV: "development", SEED_DEMO_PASSWORD: PW, SEED_ADMIN_EMAIL: "a@b.test" }, () => undefined, s);
     expect(s.seedDemo).toHaveBeenCalledOnce();
@@ -64,7 +64,7 @@ describe("start-up seeding in production", () => {
     const s2 = fakes();
     await runStartupSeeding(db, { NODE_ENV: "development", SEED_DEMO_PASSWORD: PW }, () => undefined, s2);
     expect(s2.seedDemo).not.toHaveBeenCalled();
-    await db.query("TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE");
+    await db.query("BEGIN; SET LOCAL app.allow_truncate = \'on\'; TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE; COMMIT");
     await db.end();
   });
 });

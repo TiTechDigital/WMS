@@ -18,7 +18,7 @@ log(`migrations done (${applied.length} applied now)`);
 // Demo data is created only outside production (or with the explicit override); see startup-seed.ts. A bad SEED_DEMO_PASSWORD stops the start.
 try { planStartupSeeding(process.env); } catch (e) { console.error((e as Error).message); process.exit(1); }
 log("starting web server");
-const app = buildApp(db, { logger: true, automationWorker: true, snapshotWorker: true });
+const app = buildApp(db, { logger: true, automationWorker: true, snapshotWorker: true, auditSealWorker: true });
 await app.listen({ port: config.port, host: "0.0.0.0" });
 log("web server listening");
 await runStartupSeeding(ownerDb, process.env, log);

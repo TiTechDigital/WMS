@@ -18,7 +18,7 @@ export interface World {
 }
 
 export async function resetDb(db: Db) {
-  await db.query("TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE");
+  await db.query("BEGIN; SET LOCAL app.allow_truncate = \'on\'; TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE; COMMIT");
 }
 
 /** One tenant with one site, one product, two locations and a user of every role who can work in the site. */

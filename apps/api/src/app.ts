@@ -39,6 +39,7 @@ import { layoutRoutes } from "./routes/layout.js";
 import { userRoutes } from "./routes/users.js";
 import { pickTaskRoutes } from "./routes/pick-tasks.js";
 import { requireAuth, requirePermission } from "./plugins/auth.js";
+import { sealAudit, verifyAudit } from "./services/audit-seal.js";
 import { mfaRoutes, type MfaOptions } from "./routes/mfa.js";
 import { aiRoutes } from "./routes/ai.js";
 import { createGroqProvider } from "./ai/groq.js";
@@ -47,7 +48,7 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { mfa?: MfaOptions; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; snapshotWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
+export interface AppOptions { mfa?: MfaOptions; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; snapshotWorker?: boolean; auditSealWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
 
 /**
  * Fastify refuses to count hops on its own (it fails closed), so a hop count becomes an explicit rule here:
@@ -84,7 +85,10 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     setTimeout(run, 5000).unref();
     snapper = setInterval(run, 30 * 60 * 1000);
   });
-  app.addHook("onClose", async () => { if (sender) clearInterval(sender); if (snapper) clearInterval(snapper); await hub.close(); });
+  // Seals new audit rows into the tamper-evident chain every ten minutes (rows must be five minutes old first).
+  let sealer: ReturnType<typeof setInterval> | null = null;
+  app.addHook("onReady", async () => { if (opts.auditSealWorker) sealer = setInterval(() => { sealAudit(db).catch((e) => app.log.error(e, "audit sealing failed")); }, 10 * 60 * 1000); });
+  app.addHook("onClose", async () => { if (sender) clearInterval(sender); if (snapper) clearInterval(snapper); if (sealer) clearInterval(sealer); await hub.close(); });
 
   // Basic hardening on every response; API answers are never cached.
   app.addHook("onSend", async (req, reply) => {
@@ -155,6 +159,11 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   app.register(async (scope) => {
     authPlugin(scope, db);
     authRoutes(scope, db);
+    // Admin: recomputes the audit chain of the signed-in company and reports any row or seal that no longer matches.
+    scope.get("/diagnostics/audit-integrity", async (req) => {
+      const u = requirePermission(req, "settings.edit");
+      return verifyAudit(db, u.tenantId);
+    });
     mfaRoutes(scope, db, opts.mfa);
     // Lets an Admin see which address the server resolves for them, to verify the TRUST_PROXY setting after a deploy. Reveals only the caller's own request.
     scope.get("/diagnostics/client-ip", async (req) => {

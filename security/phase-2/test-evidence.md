@@ -31,3 +31,6 @@ Security-specific tests added: `trust-proxy.test.ts` (7), `startup-seed.test.ts`
 * Browser e2e (`npm run test:e2e:api`) with the API running as `wms_app` and the owner URL only for migrations/seeding: **53 passed**.
 * Not measured: latency cost of the two extra round trips per scoped statement against a remote database (Neon). Not executed: anything on Render/Neon/Vercel.
 * Final API run: 41 files, 372/373 passed on the first full run; the one failure (`ai-tools.test.ts` "orders: pending, blocked by a shortage…") passed on two isolated re-runs (18/18). Together with the one unexplained failure noted under Stage 7, this is an **intermittent failure in the full suite that I have not diagnosed**; it is not known whether it predates these changes.
+
+## Stage 10 (H3 audit integrity)
+* `audit-integrity.test.ts` 13 tests; full API suite 42 files / 386 tests passed. `scripts/verify-audit.ts` run on the test database: exit 0. Not run on any real database or under load.

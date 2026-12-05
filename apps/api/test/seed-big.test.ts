@@ -7,7 +7,7 @@ const ctx = useApp();
 const NOW = new Date("2025-06-01T12:00:00Z");
 
 async function demoCompany() {
-  await ctx.db.query("TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE");
+  await ctx.db.query("BEGIN; SET LOCAL app.allow_truncate = \'on\'; TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE; COMMIT");
   await seedDemo(ctx.db, { password: "a long demo password" });
 }
 
@@ -84,7 +84,7 @@ describe("big seed", () => {
   });
 
   it("refuses a company that does not exist", async () => {
-    await ctx.db.query("TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE");
+    await ctx.db.query("BEGIN; SET LOCAL app.allow_truncate = \'on\'; TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE; COMMIT");
     await expect(seedBig(ctx.db, { slug: "nope", now: NOW })).rejects.toThrow(/no company/);
   });
 });

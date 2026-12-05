@@ -131,7 +131,7 @@ describe("floor plan", () => {
 
 describe("floor plan drawn from the demo company", () => {
   it("places every demo location on a plan that fits", async () => {
-    await ctx.db.query("TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE");
+    await ctx.db.query("BEGIN; SET LOCAL app.allow_truncate = \'on\'; TRUNCATE tenants, audit_log RESTART IDENTITY CASCADE; COMMIT");
     await seedDemo(ctx.db, { password: "a long demo password" });
     const unplaced = (await ctx.db.query("SELECT code FROM locations WHERE layout_item_id IS NULL")).rows;
     expect(unplaced).toEqual([]);
