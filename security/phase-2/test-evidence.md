@@ -39,3 +39,10 @@ Security-specific tests added: `trust-proxy.test.ts` (7), `startup-seed.test.ts`
 * `backup-selftest.sh`: 10 passed, 0 failed (local PostgreSQL 16, age 1.1.1). Restore verification of an e2e-seeded database: 62 tables, 0 ledger mismatches, audit chain ok, RLS on everywhere.
 * Read-only backup role verified manually (dump OK; delete/insert/truncate refused).
 * Not executed: GitHub workflows, uploads, any provider, Neon, production-size restore (so no RTO measurement).
+
+## Stage 12 and final run (all on branch `claude/security-hardening`, which contains every stage)
+* API vitest (restricted role): **44 files / 398 tests passed**. Root vitest: 46 files / 368 passed. `tsc` clean (root and API); `eslint src` clean.
+* Demo browser e2e (`next build` OK, 147 tests): **147 passed**.
+* API browser e2e (API as `wms_app`, edge enforcement on): **53 passed**.
+* Intermittent failures seen earlier in the full API suite (see Stages 7 and 9) did not recur in this final run; still undiagnosed.
+* Not executed anywhere: GitHub workflows (`security`, `backup`, `backup-verify`), Semgrep, Gitleaks, Trivy, Dependabot, anything on Vercel/Render/Neon, real hardware. No browser e2e for the MFA screens.
