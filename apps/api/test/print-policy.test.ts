@@ -3,7 +3,7 @@ import { buildApp } from "../src/app.js";
 import { createPool } from "../src/db.js";
 import { canonicalIPv4, isPrivateHost, parseCidr, refuseServerPrint, resolvePrintPolicy } from "../src/net-policy.js";
 import { MAX_ZPL_BYTES, sendToPrinter } from "../src/routes/devices.js";
-import { login, resetDb, seedWorld } from "./helpers.js";
+import { login, resetDb, seedWorld, runtimeDb } from "./helpers.js";
 
 describe("printer address validation", () => {
   it("accepts only canonical RFC 1918 IPv4 literals", () => {
@@ -48,7 +48,7 @@ describe("printing routes", () => {
   async function setup(policy: Parameters<typeof resolvePrintPolicy>[0]) {
     const sent: string[] = [];
     const db = createPool();
-    const app = buildApp(db, { printerSend: async (host, port) => { sent.push(`${host}:${port}`); }, printPolicy: resolvePrintPolicy(policy) });
+    const app = buildApp(runtimeDb(), { printerSend: async (host, port) => { sent.push(`${host}:${port}`); }, printPolicy: resolvePrintPolicy(policy) });
     await app.ready();
     await resetDb(db);
     const w = await seedWorld(db);
@@ -62,7 +62,7 @@ describe("printing routes", () => {
     const sent: string[] = [];
     const db = createPool();
     const err = Object.assign(new Error("connect ECONNREFUSED 10.9.8.7:9100"), { code: "ECONNREFUSED" });
-    const app = buildApp(db, { printerSend: async () => { throw err; }, printPolicy: resolvePrintPolicy({ NODE_ENV: "test" }) });
+    const app = buildApp(runtimeDb(), { printerSend: async () => { throw err; }, printPolicy: resolvePrintPolicy({ NODE_ENV: "test" }) });
     await app.ready(); await resetDb(db);
     const w = await seedWorld(db);
     const admin = (await login(app, w.users.Admin.email)).cookie, op = (await login(app, w.users.Operator.email)).cookie;

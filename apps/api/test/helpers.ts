@@ -5,6 +5,11 @@ import { createPool, type Db } from "../src/db.js";
 import { hashPassword } from "../src/auth/password.js";
 import type { AppRole } from "@/lib/domain/permissions";
 
+/** The role the application runs as in these tests: no ownership, no BYPASSRLS, no SUPERUSER (see migration 034). Tests that seed or inspect use the owner pool instead. */
+export const APP_ROLE = "wms_app";
+let runtime: Db | null = null;
+export const runtimeDb = (): Db => (runtime ??= createPool(undefined, { role: APP_ROLE }));
+
 export const PASSWORD = "correct horse battery";
 
 export interface World {
@@ -38,7 +43,7 @@ export function useApp() {
   const ctx = {} as { db: Db; app: FastifyInstance; world: World };
   beforeAll(async () => {
     ctx.db = createPool();
-    ctx.app = buildApp(ctx.db);
+    ctx.app = buildApp(runtimeDb());
     await ctx.app.ready();
   });
   beforeEach(async () => {

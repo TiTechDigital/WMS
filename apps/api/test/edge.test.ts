@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { createPool } from "../src/db.js";
 import { edgeSecretValid, parseEdgeSecrets, resolveEdge } from "../src/edge.js";
-import { login, resetDb, seedWorld } from "./helpers.js";
+import { login, resetDb, seedWorld, runtimeDb } from "./helpers.js";
 
 const S1 = "edge-secret-number-one-0123456789abcdef";
 const S2 = "edge-secret-number-two-0123456789abcdef";
@@ -34,7 +34,7 @@ describe("edge secret parsing and checking", () => {
 /** The sign-in throttle (3 per address) is the observable result: it shows which address the API believed. */
 async function setup(opts: { edgeSecrets?: string[]; edgeEnforce?: boolean }) {
   const db = createPool();
-  const app = buildApp(db, { ...opts, loginsPerIp: 3 });
+  const app = buildApp(runtimeDb(), { ...opts, loginsPerIp: 3 });
   await app.ready();
   const attempt = (headers: Record<string, string>, remoteAddress = PEER) =>
     app.inject({ method: "POST", url: "/auth/login", remoteAddress, headers, payload: { tenant: "nope", email: "a@b.test", password: "wrong-password-1" } });
@@ -93,7 +93,7 @@ describe("rate limiting uses the validated address only", () => {
 describe("direct access when the edge is enforced", () => {
   it("refuses protected routes without the secret, keeps health minimal, accepts the edge", async () => {
     const db = createPool();
-    const app = buildApp(db, { edgeSecrets: [S1], edgeEnforce: true });
+    const app = buildApp(runtimeDb(), { edgeSecrets: [S1], edgeEnforce: true });
     await app.ready(); await resetDb(db);
     const w = await seedWorld(db);
     const direct = await app.inject({ method: "POST", url: "/auth/login", remoteAddress: PEER, payload: { tenant: "acme", email: w.users.Admin.email, password: "correct horse battery" } });
@@ -113,7 +113,7 @@ describe("direct access when the edge is enforced", () => {
 
   it("enforcement is off unless asked for, so a rollout can start with the secret only", async () => {
     const db = createPool();
-    const app = buildApp(db, { edgeSecrets: [S1] });
+    const app = buildApp(runtimeDb(), { edgeSecrets: [S1] });
     await app.ready();
     expect((await app.inject({ method: "GET", url: "/sites" })).statusCode).toBe(401); // reaches auth, not the edge check
     await app.close(); await db.end();
@@ -121,7 +121,7 @@ describe("direct access when the edge is enforced", () => {
 
   it("the admin diagnostic shows whether the secret verified and which address is used", async () => {
     const db = createPool();
-    const app = buildApp(db, { edgeSecrets: [S1] });
+    const app = buildApp(runtimeDb(), { edgeSecrets: [S1] });
     await app.ready(); await resetDb(db);
     const w = await seedWorld(db);
     const cookie = (await login(app, w.users.Admin.email)).cookie;

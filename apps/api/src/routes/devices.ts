@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 import type { Db } from "../db.js";
 import { audit } from "../audit.js";
 import { requireAuth, requirePermission, requireStepUp } from "../plugins/auth.js";
+import { runAsTenant } from "../db.js";
 import { bindSessionToDevice, deleteDeviceSessions } from "../auth/sessions.js";
 import { conflict, HttpError, notFound } from "../errors.js";
 import { LABEL_KINDS, validateTemplate, type LabelKind } from "@/lib/label-template";
@@ -271,29 +272,32 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
   });
 
   /* ───────── Print agent: a program on the warehouse network. It has no user login, only its own key. ───────── */
+  /** Identifies the agent from its key (a narrow database function answers before any company is known), then runs `fn` as that agent's company. */
+  const asAgent = async <T>(req: FastifyRequest, fn: (a: { id: string; tenantId: string }) => Promise<T>): Promise<T> => {
+    const a = await agentOf(req);
+    return runAsTenant(a.tenantId, () => fn(a));
+  };
   const agentOf = async (req: FastifyRequest) => {
     const m = /^Bearer ([0-9a-f-]{36})\.([A-Za-z0-9_-]{20,100})$/.exec(String(req.headers.authorization ?? ""));
-    const d = m ? (await db.query("SELECT id, tenant_id, active, token_hash FROM devices WHERE id = $1 AND kind = 'agent'", [m[1]])).rows[0] : null;
+    const d = m ? (await db.query("SELECT * FROM auth_agent($1)", [m[1]])).rows[0] : null;
     const given = Buffer.from(sha(m?.[2] ?? "")), have = Buffer.from(d?.token_hash ?? "");
     if (!d || !d.token_hash || given.length !== have.length || !timingSafeEqual(given, have)) throw new HttpError(401, "bad_agent_key", "The print agent key is not valid.");
     if (!d.active) throw new HttpError(403, "agent_disabled", "This print agent is switched off.");
-    await db.query("UPDATE devices SET last_seen_at = now() WHERE id = $1", [d.id]);
+    await runAsTenant(d.tenant_id, () => db.query("UPDATE devices SET last_seen_at = now() WHERE id = $1", [d.id]));
     return { id: d.id as string, tenantId: d.tenant_id as string };
   };
 
   app.post("/agent/enroll", async (req) => {
     const { code } = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{8}$/) }).parse(req.body);
     const token = randomBytes(32).toString("base64url");
-    const r = await db.query(
-      `UPDATE devices SET token_hash = $2, enrolled_at = now(), last_seen_at = now(), enrollment_code_hash = NULL, enrollment_expires_at = NULL
-       WHERE kind = 'agent' AND enrollment_code_hash = $1 AND enrollment_expires_at > now() AND active RETURNING id, name`, [sha(code), sha(token)]);
+    const r = await db.query("SELECT * FROM auth_agent_enroll($1, $2)", [sha(code), sha(token)]);
     if (!r.rowCount) throw new HttpError(422, "bad_code", "This code is not valid or has expired. Ask an Admin for a new one.");
     return { name: r.rows[0].name as string, key: `${r.rows[0].id}.${token}` };
   });
 
   /** The agent asks for labels waiting for its printers. A job not confirmed within a minute is offered again. */
   app.get("/agent/jobs", async (req) => {
-    const a = await agentOf(req);
+    return asAgent(req, async (a) => {
     const rows = (await db.query(
       `WITH picked AS (
          SELECT j.id FROM print_jobs j JOIN devices p ON p.id = j.printer_id
@@ -302,10 +306,11 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
        UPDATE print_jobs j SET status = 'printing', claimed_at = now() FROM picked, devices p
        WHERE j.id = picked.id AND p.id = j.printer_id RETURNING j.id, j.zpl, p.host, p.port`, [a.id, a.tenantId])).rows;
     return { jobs: rows };
+    });
   });
 
   app.post("/agent/jobs/:id/result", async (req) => {
-    const a = await agentOf(req);
+    return asAgent(req, async (a) => {
     const { id } = z.object({ id: Id }).parse(req.params);
     const b = z.object({ ok: z.boolean(), error: z.string().max(300).optional() }).strict().parse(req.body);
     const r = await db.query(
@@ -314,5 +319,6 @@ export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof
     if (!r.rowCount) throw notFound("Print job");
     if (b.ok) await audit(db, { tenantId: a.tenantId, userId: r.rows[0].requested_by, action: "label.printed", entity: r.rows[0].name, details: { via: "agent" } });
     return { ok: true };
+    });
   });
 }

@@ -1,4 +1,4 @@
-import type { Db, Tx } from "../db.js";
+import { listTenantIds, runAsTenant, type Db, type Tx } from "../db.js";
 
 type Q = Pick<Db | Tx, "query">;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -75,10 +75,11 @@ export async function takeSnapshot(db: Db, tenantId: string, siteId: string, day
 export async function catchUpSnapshots(db: Db, now = new Date(), lookback = 45): Promise<number> {
   const today = now.toISOString().slice(0, 10);
   let made = 0;
-  const sites = (await db.query("SELECT id, tenant_id FROM sites")).rows as { id: string; tenant_id: string }[];
-  for (const s of sites) {
+  const sites: { id: string; tenant_id: string }[] = [];
+  for (const t of await listTenantIds(db)) sites.push(...((await runAsTenant(t, () => db.query("SELECT id, tenant_id FROM sites"))).rows as { id: string; tenant_id: string }[]));
+  for (const s of sites) await runAsTenant(s.tenant_id, async () => {
     const first = (await db.query("SELECT min(created_at)::date::text AS d FROM ledger WHERE tenant_id = $1 AND site_id = $2", [s.tenant_id, s.id])).rows[0]?.d as string | null;
-    if (!first) continue;
+    if (!first) return;
     const have = new Set((await db.query("SELECT day::text AS d FROM snapshot_runs WHERE tenant_id = $1 AND site_id = $2", [s.tenant_id, s.id])).rows.map((r) => r.d as string));
     const earliest = new Date(Math.max(Date.parse(`${first}T00:00:00Z`), Date.parse(`${today}T00:00:00Z`) - lookback * 86_400_000)).toISOString().slice(0, 10);
     for (let d = earliest; d < today; d = nextDay(d)) {
@@ -86,6 +87,6 @@ export async function catchUpSnapshots(db: Db, now = new Date(), lookback = 45):
       await takeSnapshot(db, s.tenant_id, s.id, d);
       made++;
     }
-  }
+  });
   return made;
 }

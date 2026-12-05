@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createGroqProvider } from "../src/ai/groq.js";
 import { ProviderError } from "../src/ai/types.js";
-import { seedWorld } from "./helpers.js";
+import { seedWorld, runtimeDb } from "./helpers.js";
 import { seedStock, useAiApp } from "./ai-helpers.js";
 
 const t = useAiApp();
@@ -26,7 +26,7 @@ describe("switching it on", () => {
 
   it("reports itself unavailable when no model key is configured", async () => {
     const { buildApp } = await import("../src/app.js");
-    const app = buildApp(ctx.db, { aiProvider: createGroqProvider({ apiKey: "" }) });
+    const app = buildApp(runtimeDb(), { aiProvider: createGroqProvider({ apiKey: "" }) });
     await app.ready();
     const { login } = await import("./helpers.js");
     const { cookie } = await login(app, ctx.world.users.Manager.email);
@@ -117,7 +117,7 @@ describe("cost, limits and failures", () => {
 
   it("limits how fast one person can send messages", async () => {
     const { buildApp } = await import("../src/app.js");
-    const app = buildApp(ctx.db, { aiProvider: ctx.provider, aiMessagesPerMinute: 2 });
+    const app = buildApp(runtimeDb(), { aiProvider: ctx.provider, aiMessagesPerMinute: 2 });
     await app.ready();
     const { login } = await import("./helpers.js");
     const { cookie } = await login(app, ctx.world.users.Manager.email);

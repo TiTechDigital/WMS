@@ -51,18 +51,18 @@ describe("N1: sessions bound to an enrolled handheld", () => {
     const r = await enrolled();
     await call("PATCH", `/devices/${r.deviceId}`, r.admin, { active: false });
     expect(await sessionCount(r.deviceId)).toBe(0);
-    expect((await call("GET", "/sync", r.op, undefined, dev(r.deviceId, r.token))).statusCode).toBe(403);
+    expect((await call("GET", "/sync", r.op, undefined, dev(r.deviceId, r.token))).statusCode).toBe(401);
     expect((await call("GET", "/auth/me", r.op)).statusCode).toBe(401);
 
     const r2 = await enrolled();
     await call("POST", `/devices/${r2.deviceId}/enrollment`, r2.admin);
     expect(await sessionCount(r2.deviceId)).toBe(0);
-    expect((await call("GET", "/sync", r2.op, undefined, dev(r2.deviceId, r2.token))).statusCode).toBe(403);
+    expect((await call("GET", "/sync", r2.op, undefined, dev(r2.deviceId, r2.token))).statusCode).toBe(401);
 
     const r3 = await enrolled();
     await call("DELETE", `/devices/${r3.deviceId}`, r3.admin);
     expect((await ctx.db.query("SELECT 1 FROM sessions WHERE device_id = $1", [r3.deviceId])).rowCount).toBe(0);
-    expect((await call("GET", "/sync", r3.op, undefined, dev(r3.deviceId, r3.token))).statusCode).toBe(403);
+    expect((await call("GET", "/sync", r3.op, undefined, dev(r3.deviceId, r3.token))).statusCode).toBe(401);
   });
 
   it("the Admin's own browser session is not bound and keeps working", async () => {

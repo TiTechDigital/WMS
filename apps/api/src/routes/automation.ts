@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { withTx, type Db } from "../db.js";
+import { runAsTenant, withTx, type Db } from "../db.js";
 import { audit } from "../audit.js";
 import { requirePermission } from "../plugins/auth.js";
 import { conflict, HttpError, notFound } from "../errors.js";
@@ -83,14 +83,16 @@ export function automationRoutes(app: FastifyInstance, db: Db, opts: { post?: Po
    */
   app.post("/automation/inbound", async (req) => {
     const m = /^Bearer ([0-9a-f-]{36})\.([A-Za-z0-9_-]{20,100})$/.exec(String(req.headers.authorization ?? ""));
-    const e = m ? (await db.query("SELECT id, tenant_id, active, inbound_key_hash FROM automation_endpoints WHERE id = $1", [m[1]])).rows[0] : null;
+    const e = m ? (await db.query("SELECT * FROM auth_automation_endpoint($1)", [m[1]])).rows[0] : null;
     const given = Buffer.from(sha(m?.[2] ?? "")), have = Buffer.from(e?.inbound_key_hash ?? "");
     if (!e || given.length !== have.length || !timingSafeEqual(given, have)) throw new HttpError(401, "bad_key", "The endpoint key is not valid.");
     if (!e.active) throw new HttpError(403, "endpoint_off", "This endpoint is switched off.");
+    return runAsTenant(e.tenant_id, async () => {
     const b = z.object({ type: z.literal("pick.confirm"), task: z.string().min(1).max(60), lineId: Id, quantity: z.number().int().min(0).max(10_000_000) }).strict().parse(req.body);
     const t = (await db.query("SELECT id, site_id FROM pick_tasks WHERE number = $1 AND tenant_id = $2", [b.task, e.tenant_id])).rows[0];
     if (!t) throw notFound("Pick task");
     const out = await withTx(db, (tx) => confirmLine(tx, { tenantId: e.tenant_id, userId: null, siteId: t.site_id, taskId: t.id, lineId: b.lineId, quantity: b.quantity }));
     return out;
+    });
   });
 }

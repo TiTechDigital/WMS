@@ -11,7 +11,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { localeOf } from "../i18n.js";
 import { sendMail, passwordResetMail, TEST_MAIL, mailText } from "../services/mail.js";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "../auth/password.js";
-import { withTx } from "../db.js";
+import { runAsTenant, withTx } from "../db.js";
 import { requireAuth } from "../plugins/auth.js";
 
 const Login = z.object({ tenant: z.string().min(1).max(60), email: z.string().email().max(200), password: z.string().min(1).max(200) });
@@ -21,24 +21,21 @@ export function authRoutes(app: FastifyInstance, db: Db) {
   app.post("/auth/login", async (req, reply) => {
     const body = Login.parse(req.body);
     const email = body.email.toLowerCase();
-    const { rows } = await db.query(
-      `SELECT u.id, u.tenant_id, u.password_hash, u.active, u.failed_logins, u.locked_until
-         FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE t.slug = $1 AND u.email = $2`,
-      [body.tenant.toLowerCase(), email]
-    );
+    const { rows } = await db.query("SELECT * FROM auth_login_user($1, $2)", [body.tenant.toLowerCase(), email]);
     const u = rows[0];
     if (u?.locked_until && new Date(u.locked_until) > new Date()) throw new HttpError(429, "account_locked", "Too many failed attempts. Try again later.");
     // Always do the same amount of work, whether or not the account exists.
     const ok = await verifyPassword(body.password, u?.password_hash ?? (await DUMMY_HASH));
     if (!u || !u.active || !ok) {
-      if (u) {
+      if (u) await runAsTenant(u.tenant_id, async () => {
         const fails = u.failed_logins + 1;
         const lock = fails >= config.maxFailedLogins ? new Date(Date.now() + config.lockMinutes * 60_000) : null;
         await db.query("UPDATE users SET failed_logins = $2, locked_until = $3 WHERE id = $1", [u.id, lock ? 0 : fails, lock]);
         await audit(db, { tenantId: u.tenant_id, userId: u.id, action: lock ? "login.locked" : "login.failed", entity: email });
-      }
+      });
       throw INVALID;
     }
+    return runAsTenant(u.tenant_id, async () => {
     await db.query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1", [u.id]);
     // Signing in from an enrolled handheld binds the session to it. Credentials that do not check out are refused, not ignored.
     const devId = req.headers["x-device-id"], devKey = req.headers["x-device-token"];
@@ -52,6 +49,7 @@ export function authRoutes(app: FastifyInstance, db: Db) {
     await audit(db, { tenantId: u.tenant_id, userId: u.id, action: "login.ok", entity: email });
     reply.setCookie(config.cookieName, token, { httpOnly: true, sameSite: "lax", secure: config.secureCookies, path: "/", expires: expiresAt });
     return { ok: true, mfaRequired: mfaOn }; // the session exists but is limited to /auth/* until the code is given
+  });
   });
 
   app.post("/auth/logout", async (req, reply) => {
@@ -67,12 +65,9 @@ export function authRoutes(app: FastifyInstance, db: Db) {
   const Forgot = z.object({ tenant: z.string().min(1).max(60), email: z.string().email().max(200) });
   app.post("/auth/forgot", async (req) => {
     const body = Forgot.parse(req.body);
-    const { rows } = await db.query(
-      `SELECT u.id, u.tenant_id, u.name, u.email FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE t.slug = $1 AND u.email = $2 AND u.active`,
-      [body.tenant.toLowerCase(), body.email.toLowerCase()]
-    );
-    const u = rows[0];
-    if (u) {
+    const { rows } = await db.query("SELECT * FROM auth_login_user($1, $2)", [body.tenant.toLowerCase(), body.email.toLowerCase()]);
+    const u = rows[0]?.active ? rows[0] : undefined;
+    if (u) await runAsTenant(u.tenant_id, async () => {
       // At most one email a minute per account, so the form cannot be used to flood an inbox.
       const recent = await db.query("SELECT 1 FROM password_resets WHERE user_id = $1 AND created_at > now() - interval '1 minute'", [u.id]);
       if (!recent.rowCount) {
@@ -85,7 +80,7 @@ export function authRoutes(app: FastifyInstance, db: Db) {
         const result = await sendMail({ to: u.email, ...passwordResetMail({ name: u.name, link, minutes: config.resetTtlMinutes, locale: localeOf(req) }) }, req.log);
         await audit(db, { tenantId: u.tenant_id, userId: u.id, action: result.sent ? "password.reset_requested" : "password.reset_mail_failed", entity: u.email });
       }
-    }
+    });
     return { ok: true };
   });
 
@@ -94,7 +89,9 @@ export function authRoutes(app: FastifyInstance, db: Db) {
     const body = Reset.parse(req.body);
     const hash = createHash("sha256").update(body.token).digest("hex");
     const newHash = await hashPassword(body.password);
-    await withTx(db, async (tx) => {
+    const owner = (await db.query("SELECT * FROM auth_reset_user($1)", [hash])).rows[0];
+    if (!owner) throw new HttpError(400, "invalid_token", "This link is invalid or has expired. Ask for a new one.");
+    await runAsTenant(owner.tenant_id, () => withTx(db, async (tx) => {
       // Claim the token first: only one request can ever use it.
       const claimed = await tx.query(
         `UPDATE password_resets SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`, [hash]);
@@ -103,7 +100,7 @@ export function authRoutes(app: FastifyInstance, db: Db) {
       const user = (await tx.query("UPDATE users SET password_hash = $2, password_set = true, failed_logins = 0, locked_until = NULL WHERE id = $1 RETURNING tenant_id, email", [uid, newHash])).rows[0];
       await tx.query("DELETE FROM sessions WHERE user_id = $1", [uid]);
       await audit(tx, { tenantId: user.tenant_id, userId: uid, action: "password.reset", entity: user.email });
-    });
+    }));
     return { ok: true };
   });
 

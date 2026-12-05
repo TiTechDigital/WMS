@@ -31,5 +31,8 @@ export async function migrate(db: Db): Promise<string[]> {
       tx.release();
     }
   }
+  // Tables added by this run get row-level security and the runtime role's privileges (both idempotent).
+  await db.query("SELECT apply_rls()");
+  await db.query("SELECT apply_runtime_grants()");
   return applied;
 }

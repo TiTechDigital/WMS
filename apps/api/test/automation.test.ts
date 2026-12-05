@@ -4,7 +4,7 @@ import { buildApp } from "../src/app.js";
 import { createPool, withTx, type Db } from "../src/db.js";
 import { checkEndpointUrl, dispatchDue, isForbiddenAddress, sign, MAX_ATTEMPTS } from "../src/services/automation.js";
 import { postMovement } from "../src/services/ledger.js";
-import { login, resetDb, seedWorld, type World } from "./helpers.js";
+import { login, resetDb, seedWorld, type World, runtimeDb } from "./helpers.js";
 
 const sent: { url: string; headers: Record<string, string>; body: string }[] = [];
 let answer = 200;
@@ -12,7 +12,7 @@ const lookups: Record<string, string[]> = { "robots.example.com": ["203.0.113.10
 let db: Db, app: FastifyInstance, world: World;
 beforeAll(async () => {
   db = createPool();
-  app = buildApp(db, { automationPost: async (url, headers, body) => { sent.push({ url, headers, body }); return answer; }, automationLookup: async (h) => { if (!lookups[h]) throw new Error("nxdomain"); return lookups[h]; } });
+  app = buildApp(runtimeDb(), { automationPost: async (url, headers, body) => { sent.push({ url, headers, body }); return answer; }, automationLookup: async (h) => { if (!lookups[h]) throw new Error("nxdomain"); return lookups[h]; } });
   await app.ready();
 });
 beforeEach(async () => { await resetDb(db); world = await seedWorld(db); sent.length = 0; answer = 200; });

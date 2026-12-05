@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { promises as dns } from "node:dns";
-import type { Db, Tx } from "../db.js";
+import { listTenantIds, runAsTenant, type Db, type Tx } from "../db.js";
 
 export const EVENTS = ["pick_task.created", "pick_line.confirmed", "order.shipped", "test"] as const;
 export type AutomationEvent = (typeof EVENTS)[number];
@@ -46,12 +46,18 @@ const realPost: Post = async (url, headers, body) => (await fetch(url, { method:
 
 /** Sends what is due. A 2xx answer finishes a delivery; anything else is retried later, and given up on after the last attempt. */
 export async function dispatchDue(db: Db, opts: { post?: Post; lookup?: (host: string) => Promise<string[]>; limit?: number } = {}): Promise<number> {
+  let sent = 0;
+  for (const t of await listTenantIds(db)) sent += await runAsTenant(t, () => dispatchForTenant(db, t, opts));
+  return sent;
+}
+
+async function dispatchForTenant(db: Db, tenantId: string, opts: { post?: Post; lookup?: (host: string) => Promise<string[]>; limit?: number }): Promise<number> {
   const post = opts.post ?? realPost;
   const due = (await db.query(
     `UPDATE automation_deliveries d SET attempts = attempts + 1, next_attempt_at = now() + interval '5 minutes'
      FROM automation_endpoints e
-     WHERE d.id IN (SELECT id FROM automation_deliveries WHERE status = 'pending' AND next_attempt_at <= now() ORDER BY next_attempt_at LIMIT $1 FOR UPDATE SKIP LOCKED) AND e.id = d.endpoint_id
-     RETURNING d.id, d.attempts, d.event, d.payload, e.url, e.secret, e.active`, [opts.limit ?? 20])).rows;
+     WHERE d.tenant_id = $2 AND d.id IN (SELECT id FROM automation_deliveries WHERE status = 'pending' AND tenant_id = $2 AND next_attempt_at <= now() ORDER BY next_attempt_at LIMIT $1 FOR UPDATE SKIP LOCKED) AND e.id = d.endpoint_id
+     RETURNING d.id, d.attempts, d.event, d.payload, e.url, e.secret, e.active`, [opts.limit ?? 20, tenantId])).rows;
   for (const d of due) {
     let error: string | null = null;
     try {

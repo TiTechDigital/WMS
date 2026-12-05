@@ -16,15 +16,8 @@ export async function createSession(db: Db, userId: string, userAgent?: string, 
 }
 
 export async function userForToken(db: Db, token: string): Promise<AuthUser | null> {
-  const { rows } = await db.query(
-    `SELECT u.id, u.tenant_id, u.email, u.name, u.role, u.extra_modules, u.hidden_modules, u.portal_customer, s.id AS session_id, s.device_id, s.mfa_verified_at, (m.enabled_at IS NOT NULL) AS mfa_enabled, t.mfa_required_for_admins,
-            COALESCE(array_agg(us.site_id) FILTER (WHERE us.site_id IS NOT NULL), '{}') AS site_ids
-       FROM sessions s JOIN users u ON u.id = s.user_id JOIN tenants t ON t.id = u.tenant_id LEFT JOIN user_mfa m ON m.user_id = u.id
-       LEFT JOIN user_sites us ON us.user_id = u.id
-      WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active
-      GROUP BY u.id, s.id, m.enabled_at, t.mfa_required_for_admins`,
-    [sha(token)]
-  );
+  // Before the request has a company, the runtime role cannot read users or sessions; this one narrow function answers for a token.
+  const { rows } = await db.query("SELECT * FROM auth_session_user($1)", [sha(token)]);
   const r = rows[0];
   return r ? { id: r.id, tenantId: r.tenant_id, email: r.email, name: r.name, role: r.role, siteIds: r.site_ids, extraModules: r.extra_modules, hiddenModules: r.hidden_modules, portalCustomer: r.portal_customer ?? null, sessionId: r.session_id, deviceId: r.device_id ?? null, mfaEnabled: !!r.mfa_enabled, mfaVerifiedAt: r.mfa_verified_at ?? null, mfaRequiredForAdmins: !!r.mfa_required_for_admins } : null;
 }

@@ -5,7 +5,7 @@ import { config } from "../src/config.js";
 import { createPool, type Db } from "../src/db.js";
 import { createSecretBox } from "../src/auth/secret-box.js";
 import { base32Decode, base32Encode, hotp, totp, verifyTotp } from "../src/auth/totp.js";
-import { login, PASSWORD, resetDb, seedWorld, type World } from "./helpers.js";
+import { login, PASSWORD, resetDb, seedWorld, type World, runtimeDb } from "./helpers.js";
 
 describe("TOTP (RFC 4226 / 6238)", () => {
   const key = Buffer.from("12345678901234567890");
@@ -53,7 +53,7 @@ describe("MFA for Admins", () => {
   let db: Db, app: FastifyInstance, world: World;
   let clock = 1_700_000_000_000;
   const box = createSecretBox("c".repeat(64))!;
-  beforeAll(async () => { db = createPool(); config.mfaEnabled = true; app = buildApp(db, { mfa: { secretBox: box, now: () => clock } }); await app.ready(); });
+  beforeAll(async () => { db = createPool(); config.mfaEnabled = true; app = buildApp(runtimeDb(), { mfa: { secretBox: box, now: () => clock } }); await app.ready(); });
   beforeEach(async () => { await resetDb(db); world = await seedWorld(db); clock += 3_600_000; });
   afterAll(async () => { config.mfaEnabled = false; await app.close(); await db.end(); });
 

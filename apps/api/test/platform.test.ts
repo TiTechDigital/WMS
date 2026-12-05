@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { createLimiter } from "../src/rate-limit.js";
-import { login, PASSWORD, useApp } from "./helpers.js";
+import { login, PASSWORD, useApp, runtimeDb } from "./helpers.js";
 
 const ctx = useApp();
 
@@ -19,7 +19,7 @@ describe("rate limiter", () => {
 
 describe("hardening", () => {
   it("throttles sign-in attempts per address with Retry-After", async () => {
-    const app = buildApp(ctx.db, { loginsPerIp: 3 });
+    const app = buildApp(runtimeDb(), { loginsPerIp: 3 });
     await app.ready();
     const go = () => app.inject({ method: "POST", url: "/auth/login", payload: { tenant: "acme", email: "nobody@acme.test", password: PASSWORD } });
     expect([(await go()).statusCode, (await go()).statusCode, (await go()).statusCode]).toEqual([401, 401, 401]);
@@ -34,7 +34,7 @@ describe("hardening", () => {
   });
   it("does not put credentials into logs", async () => {
     const lines: string[] = [];
-    const app = buildApp(ctx.db, { logger: true, logStream: { write: (l: string) => void lines.push(l) } });
+    const app = buildApp(runtimeDb(), { logger: true, logStream: { write: (l: string) => void lines.push(l) } });
     await app.ready();
     const { cookie } = await login(app, ctx.world.users.Viewer.email);
     await app.inject({ method: "GET", url: "/auth/me", headers: { cookie } });
@@ -49,7 +49,7 @@ describe("hardening", () => {
 describe("realtime", () => {
   it("pushes a change event to other sessions of the same company only", async () => {
     const w = ctx.world;
-    const app = buildApp(ctx.db);
+    const app = buildApp(runtimeDb());
     await app.listen({ port: 0, host: "127.0.0.1" });
     const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
     const a = (await login(app, w.users.Viewer.email)).cookie, writer = (await login(app, w.users.Supervisor.email)).cookie;

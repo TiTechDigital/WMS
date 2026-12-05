@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { createPool } from "../src/db.js";
 import { isPrivateHost } from "../src/routes/devices.js";
-import { login, resetDb, seedWorld, useApp } from "./helpers.js";
+import { login, resetDb, seedWorld, useApp, runtimeDb } from "./helpers.js";
 
 const ctx = useApp();
 const as = async (role: "Admin" | "Operator" | "Viewer") => (await login(ctx.app, ctx.world.users[role].email)).cookie;
@@ -76,7 +76,7 @@ describe("network printers", () => {
     const sent: { host: string; port: number; data: string }[] = [];
     let fail = false;
     const db = createPool();
-    const app = buildApp(db, { printerSend: async (host, port, data) => { if (fail) throw new Error("connection refused"); sent.push({ host, port, data }); } });
+    const app = buildApp(runtimeDb(), { printerSend: async (host, port, data) => { if (fail) throw new Error("connection refused"); sent.push({ host, port, data }); } });
     await app.ready();
     await resetDb(db);
     const w = await seedWorld(db);

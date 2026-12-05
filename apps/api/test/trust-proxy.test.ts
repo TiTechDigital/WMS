@@ -1,3 +1,4 @@
+import { runtimeDb } from "./helpers.js";
 import { describe, expect, it } from "vitest";
 import { parseTrustProxy } from "../src/config.js";
 import { buildApp } from "../src/app.js";
@@ -21,7 +22,7 @@ describe("TRUST_PROXY parsing", () => {
 /** The limiter keys on req.ip, so what req.ip becomes under forged headers is what matters. */
 async function ipSeenBy(trust: false | number | string[], headers: Record<string, string>, remoteAddress = "10.1.1.1") {
   const db = createPool();
-  const app = buildApp(db, { trustProxy: trust });
+  const app = buildApp(runtimeDb(), { trustProxy: trust });
   app.get("/__ip", async (req) => ({ ip: req.ip }));
   await app.ready();
   const r = await app.inject({ method: "GET", url: "/__ip", headers, remoteAddress });
@@ -44,7 +45,7 @@ describe("client address under forged X-Forwarded-For", () => {
   });
   it("rotating forged values does not escape the sign-in throttle", async () => {
     const db = createPool();
-    const app = buildApp(db, { trustProxy: 1, loginsPerIp: 3 });
+    const app = buildApp(runtimeDb(), { trustProxy: 1, loginsPerIp: 3 });
     await app.ready();
     const codes: number[] = [];
     for (let i = 0; i < 6; i++) {
@@ -60,7 +61,7 @@ describe("client address under forged X-Forwarded-For", () => {
   });
   it("shows why 'trust everything' was unsafe: the leftmost entry is attacker-chosen", async () => {
     const db = createPool();
-    const app = buildApp(db, { trustProxy: true as unknown as number, loginsPerIp: 3 });
+    const app = buildApp(runtimeDb(), { trustProxy: true as unknown as number, loginsPerIp: 3 });
     await app.ready();
     const codes: number[] = [];
     for (let i = 0; i < 6; i++) codes.push((await app.inject({ method: "POST", url: "/auth/login", remoteAddress: "10.1.1.1", headers: { "x-forwarded-for": `9.9.9.${i}` }, payload: { tenant: "nope", email: "a@b.test", password: "wrong-password-1" } })).statusCode);

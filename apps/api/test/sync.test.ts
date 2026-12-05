@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { createPool } from "../src/db.js";
-import { login, useApp } from "./helpers.js";
+import { login, useApp, runtimeDb } from "./helpers.js";
 
 const ctx = useApp();
 const as = async (r: "Viewer" | "Manager") => (await login(ctx.app, ctx.world.users[r].email)).cookie;
@@ -26,7 +26,7 @@ describe("sync", () => {
   });
   it("does not use up the rate limit, and the internal header cannot be forged to skip it", async () => {
     const db = createPool();
-    const app = buildApp(db, { requestsPerMinute: 8 });
+    const app = buildApp(runtimeDb(), { requestsPerMinute: 8 });
     await app.ready();
     const { cookie } = await login(app, ctx.world.users.Manager.email);
     for (let i = 0; i < 5; i++) expect((await app.inject({ method: "GET", url: "/sync", headers: { cookie } })).statusCode).toBe(200);
