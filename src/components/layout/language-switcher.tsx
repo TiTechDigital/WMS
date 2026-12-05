@@ -4,7 +4,8 @@ import * as React from "react";
 import { Check, Languages } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { LOCALES, t, useLocale, tx } from "@/lib/i18n";
+import { LOCALES, t, tx } from "@/lib/i18n";
+import { useLocale } from "@/lib/i18n/provider";
 
 /** Picks the language of the screens (English, Italian, Albanian). The choice is kept in this browser. */
 export function LanguageSwitcher({ className }: { className?: string }) {

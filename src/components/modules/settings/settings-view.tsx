@@ -16,6 +16,7 @@ import { TIME_ZONES, TZ_STORAGE_KEY, getDisplayTimeZone } from "@/lib/format";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Field } from "@/components/shared/form-field";
+import { DevicesPanel } from "./devices-panel";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useInitialParam, useQueryFlag } from "@/hooks/use-query-flag";
 import { WAREHOUSES } from "@/lib/constants";
@@ -99,6 +100,7 @@ export function SettingsView() {
           <TabsTrigger value="users">{tr("Users & roles")}</TabsTrigger>
           <TabsTrigger value="notifications">{tr("Notifications")}</TabsTrigger>
           <TabsTrigger value="integrations">{tr("Integrations")}</TabsTrigger>
+          <TabsTrigger value="devices">{tr("Devices & printing")}</TabsTrigger>
           <TabsTrigger value="profile">{tr("My profile")}</TabsTrigger>
         </TabsList>
 
@@ -234,6 +236,8 @@ export function SettingsView() {
           </Card>
 </fieldset>
         </TabsContent>
+
+        <TabsContent value="devices"><DevicesPanel /></TabsContent>
 
         <TabsContent value="integrations" className="mt-4">
 <fieldset disabled={!canEdit} className="contents">

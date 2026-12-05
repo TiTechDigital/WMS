@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { useWms } from "@/store/wms-store";
 import { useAuth } from "@/store/auth";
@@ -24,6 +24,8 @@ import { daysToExpiry, isExpired } from "@/lib/domain/expiry";
 import { API_MODE } from "@/lib/api-mode";
 import { looseUnits } from "@/lib/domain/lpn";
 import type { HoldStatus, Lpn } from "@/types";
+import { lpnLabelZpl } from "@/lib/domain/labels";
+import { usePrint } from "@/hooks/use-print";
 import { t, tx } from "@/lib/i18n";
 
 export function LpnsView() {
@@ -60,6 +62,7 @@ export function LpnsView() {
 }
 
 function LpnTable() {
+  const print = usePrint();
   const { lpns, warehouse, actions } = useWms();
   const { can } = useAuth();
   const allowed = can("lpn.manage");
@@ -102,6 +105,10 @@ function LpnTable() {
         exportName={`lpns-${warehouse.id}`}
         exportRow={(r) => ({ lpn: r.id, sku: r.sku, location: r.locationCode, lot: r.lot, units: r.quantity, type: r.type })}
         bulkActions={(sel, clear) => (
+          <>
+          <Button size="sm" variant="secondary" onClick={() => void print(sel.map((l) => lpnLabelZpl(l)).join("\n"), `lpn-labels-${sel.length}.zpl`)}>
+            <Printer /> {t("Print labels")}
+          </Button>
           <Button
             size="sm"
             variant="secondary"
@@ -117,6 +124,7 @@ function LpnTable() {
           >
             {t("Merge")} {sel.length}
           </Button>
+          </>
         )}
       />
       <MoveDialog lpn={move} onClose={() => setMove(null)} />

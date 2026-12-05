@@ -1,0 +1,152 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import net from "node:net";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import type { Db } from "../db.js";
+import { audit } from "../audit.js";
+import { requireAuth, requirePermission } from "../plugins/auth.js";
+import { conflict, HttpError, notFound } from "../errors.js";
+
+const Id = z.string().uuid();
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const newCode = () => Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
+const ENROLL_MINUTES = 60;
+
+/** Printers may only be on a private network: the server must never be pointed at the open internet or at itself. */
+export function isPrivateHost(host: string): boolean {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return false;
+  const [a, b, c, d] = m.slice(1).map(Number);
+  if ([a, b, c, d].some((n) => n > 255)) return false;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+const Create = z.object({
+  kind: z.enum(["handheld", "printer"]),
+  name: z.string().trim().min(1).max(80),
+  siteId: Id.nullable().optional(),
+  host: z.string().trim().max(15).optional(),
+  port: z.number().int().min(1).max(65535).optional(),
+}).strict().refine((b) => b.kind !== "printer" || (b.host && isPrivateHost(b.host)), { message: "A printer needs a local network address such as 192.168.1.50.", path: ["host"] });
+const Patch = z.object({
+  name: z.string().trim().min(1).max(80),
+  siteId: Id.nullable(),
+  active: z.boolean(),
+  host: z.string().trim().max(15),
+  port: z.number().int().min(1).max(65535),
+}).partial().strict().refine((b) => b.host === undefined || isPrivateHost(b.host), { message: "A printer needs a local network address such as 192.168.1.50.", path: ["host"] });
+
+const COLS = `d.id, d.kind, d.name, d.active, d.host, d.port, d.site_id AS "siteId", s.code AS "siteCode", d.enrolled_at AS "enrolledAt", d.last_seen_at AS "lastSeenAt", d.created_at AS "createdAt",
+  (d.enrollment_code_hash IS NOT NULL AND d.enrollment_expires_at > now()) AS "awaitingEnrollment"`;
+
+/** Sends raw ZPL to a printer's port 9100. */
+export function sendToPrinter(host: string, port: number, data: string, timeoutMs = 5000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect({ host, port });
+    const done = (err?: Error) => { sock.destroy(); err ? reject(err) : resolve(); };
+    sock.setTimeout(timeoutMs, () => done(new Error("The printer did not answer.")));
+    sock.once("error", (e) => done(e));
+    sock.once("connect", () => sock.end(Buffer.from(data, "utf8"), () => done()));
+  });
+}
+
+export function deviceRoutes(app: FastifyInstance, db: Db, opts: { send?: typeof sendToPrinter } = {}) {
+  const send = opts.send ?? sendToPrinter;
+
+  /** Admins see everything; anyone signed in may list printers to choose one. */
+  app.get("/devices", async (req) => {
+    const u = requireAuth(req);
+    const admin = u.role === "Admin";
+    const rows = (await db.query(`SELECT ${COLS} FROM devices d LEFT JOIN sites s ON s.id = d.site_id WHERE d.tenant_id = $1 ${admin ? "" : "AND d.kind = 'printer' AND d.active"} ORDER BY d.kind, d.name`, [u.tenantId])).rows;
+    return { devices: admin ? rows : rows.map(({ host: _h, port: _p, ...r }) => r) };
+  });
+
+  app.post("/devices", async (req, reply) => {
+    const u = requirePermission(req, "settings.edit");
+    const b = Create.parse(req.body);
+    const code = b.kind === "handheld" ? newCode() : null;
+    try {
+      const id = (await db.query(
+        `INSERT INTO devices(tenant_id, site_id, kind, name, host, port, created_by, enrollment_code_hash, enrollment_expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $8::text IS NULL THEN NULL ELSE now() + make_interval(mins => $9) END) RETURNING id`,
+        [u.tenantId, b.siteId ?? null, b.kind, b.name, b.host ?? null, b.kind === "printer" ? (b.port ?? 9100) : null, u.id, code ? sha(code) : null, ENROLL_MINUTES])).rows[0].id as string;
+      await audit(db, { tenantId: u.tenantId, userId: u.id, action: "device.created", entity: b.name, details: { kind: b.kind } });
+      return reply.code(201).send({ id, ...(code ? { enrollmentCode: code, expiresInMinutes: ENROLL_MINUTES } : {}) });
+    } catch (e) {
+      if ((e as { code?: string }).code === "23505") throw conflict("name_taken", "A device with that name already exists.");
+      throw e;
+    }
+  });
+
+  app.patch("/devices/:id", async (req) => {
+    const u = requirePermission(req, "settings.edit");
+    const { id } = z.object({ id: Id }).parse(req.params);
+    const b = Patch.parse(req.body);
+    const cur = (await db.query("SELECT id, kind FROM devices WHERE id = $1 AND tenant_id = $2", [id, u.tenantId])).rows[0];
+    if (!cur) throw notFound("Device");
+    await db.query(
+      `UPDATE devices SET name = COALESCE($3, name), site_id = CASE WHEN $4::boolean THEN $5 ELSE site_id END, active = COALESCE($6, active), host = COALESCE($7, host), port = COALESCE($8, port) WHERE id = $1 AND tenant_id = $2`,
+      [id, u.tenantId, b.name ?? null, "siteId" in b, b.siteId ?? null, b.active ?? null, b.host ?? null, b.port ?? null]);
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: b.active === false ? "device.disabled" : "device.updated", entity: id, details: {} });
+    return { ok: true };
+  });
+
+  /** A new code replaces the old one and cuts the device off until it enrols again. */
+  app.post("/devices/:id/enrollment", async (req) => {
+    const u = requirePermission(req, "settings.edit");
+    const { id } = z.object({ id: Id }).parse(req.params);
+    const code = newCode();
+    const r = await db.query("UPDATE devices SET enrollment_code_hash = $3, enrollment_expires_at = now() + make_interval(mins => $4), token_hash = NULL, enrolled_at = NULL WHERE id = $1 AND tenant_id = $2 AND kind = 'handheld'", [id, u.tenantId, sha(code), ENROLL_MINUTES]);
+    if (!r.rowCount) throw notFound("Device");
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "device.reenroll", entity: id, details: {} });
+    return { enrollmentCode: code, expiresInMinutes: ENROLL_MINUTES };
+  });
+
+  app.delete("/devices/:id", async (req) => {
+    const u = requirePermission(req, "settings.edit");
+    const { id } = z.object({ id: Id }).parse(req.params);
+    const r = await db.query("DELETE FROM devices WHERE id = $1 AND tenant_id = $2", [id, u.tenantId]);
+    if (!r.rowCount) throw notFound("Device");
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "device.deleted", entity: id, details: {} });
+    return { ok: true };
+  });
+
+  /** The handheld swaps its one-time code for a token that only it keeps. The code works once and expires. */
+  app.post("/devices/enroll", async (req) => {
+    const u = requireAuth(req);
+    const { code } = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{8}$/, "Enter the 8-character code.") }).parse(req.body);
+    const token = randomBytes(32).toString("base64url");
+    const r = await db.query(
+      `UPDATE devices SET token_hash = $3, enrolled_at = now(), last_seen_at = now(), enrollment_code_hash = NULL, enrollment_expires_at = NULL
+       WHERE tenant_id = $1 AND enrollment_code_hash = $2 AND enrollment_expires_at > now() AND active RETURNING id, name`, [u.tenantId, sha(code), sha(token)]);
+    if (!r.rowCount) throw new HttpError(422, "bad_code", "This code is not valid or has expired. Ask an Admin for a new one.");
+    return { deviceId: r.rows[0].id as string, name: r.rows[0].name as string, token };
+  });
+
+  /** A handheld checks in. Anything but "active: true" means it must lock itself. */
+  app.post("/devices/heartbeat", async (req) => {
+    const u = requireAuth(req);
+    const b = z.object({ deviceId: Id, token: z.string().min(20).max(100) }).parse(req.body);
+    const d = (await db.query("SELECT id, name, active, token_hash FROM devices WHERE id = $1 AND tenant_id = $2 AND kind = 'handheld'", [b.deviceId, u.tenantId])).rows[0];
+    const given = Buffer.from(sha(b.token)), have = Buffer.from(d?.token_hash ?? "");
+    if (!d || !d.token_hash || given.length !== have.length || !timingSafeEqual(given, have)) return { active: false, reason: "not_enrolled" };
+    if (!d.active) return { active: false, reason: "disabled" };
+    await db.query("UPDATE devices SET last_seen_at = now() WHERE id = $1", [d.id]);
+    return { active: true, name: d.name as string };
+  });
+
+  /** Prints ZPL on a registered network printer. Only works when this server can reach the printer's network. */
+  app.post("/devices/:id/print", async (req) => {
+    const u = requirePermission(req, "ship.label");
+    const { id } = z.object({ id: Id }).parse(req.params);
+    const { zpl } = z.object({ zpl: z.string().min(3).max(200_000) }).parse(req.body);
+    const p = (await db.query("SELECT name, host, port, active FROM devices WHERE id = $1 AND tenant_id = $2 AND kind = 'printer'", [id, u.tenantId])).rows[0];
+    if (!p) throw notFound("Printer");
+    if (!p.active) throw conflict("printer_disabled", "This printer is switched off.");
+    if (!isPrivateHost(p.host)) throw new HttpError(422, "bad_host", "A printer needs a local network address such as 192.168.1.50.");
+    try { await send(p.host, p.port ?? 9100, zpl); } catch (e) { throw new HttpError(502, "printer_unreachable", `The server could not reach printer ${p.name}: ${(e as Error).message}`); }
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "label.printed", entity: p.name, details: { bytes: zpl.length } });
+    return { ok: true };
+  });
+}

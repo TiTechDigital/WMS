@@ -2,8 +2,8 @@
  * A handheld scanner is a keyboard to the browser: it types the code very fast and ends with Enter. This tells that burst apart
  * from a person typing (keys arrive within a few milliseconds of each other, and there are several of them).
  */
-export function createWedgeDetector(opts: { onScan: (code: string) => void; maxGapMs?: number; minLength?: number; now?: () => number }) {
-  const { onScan, maxGapMs = 60, minLength = 4, now = Date.now } = opts;
+export function createWedgeDetector(opts: { onScan: (code: string) => void; maxGapMs?: number; minLength?: number; suffix?: "Enter" | "Tab"; prefix?: string; now?: () => number }) {
+  const { onScan, maxGapMs = 60, minLength = 4, suffix = "Enter", prefix = "", now = Date.now } = opts;
   let buf = "";
   let last = 0;
   return {
@@ -12,12 +12,14 @@ export function createWedgeDetector(opts: { onScan: (code: string) => void; maxG
       const t = now();
       if (t - last > maxGapMs) buf = "";
       last = t;
-      if (key === "Enter") {
-        const code = buf;
+      if (key === suffix) {
+        let code = buf;
         buf = "";
+        if (prefix && code.startsWith(prefix)) code = code.slice(prefix.length);
         if (code.length >= minLength) { onScan(code); return true; }
         return false;
       }
+      if (key === "Enter" || key === "Tab") { buf = ""; return false; }
       if (key.length === 1) { buf += key; return buf.length > 1; }
       return false;
     },

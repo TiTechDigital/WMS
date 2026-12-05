@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { toast } from "sonner";
+import { usePrint } from "@/hooks/use-print";
 import { useWms } from "@/store/wms-store";
 import { useAuth } from "@/store/auth";
 import { PageHeader } from "@/components/shared/page-header";
@@ -36,6 +37,7 @@ function Barcode({ text }: { text: string }) {
 }
 
 export function ShippingView() {
+  const print = usePrint();
   const { warehouse, orders, products, shipments, actions } = useWms();
   const { can } = useAuth();
   const allowed = can("ship.label");
@@ -64,6 +66,12 @@ export function ShippingView() {
     if (!o) return;
     const text = sh.cartons.map((c) => labelZpl({ from: { name: warehouse.name, city: warehouse.city.split(",")[0], state: ORIGIN_STATE[warehouse.id] ?? "" }, to: { ...o.shippingAddress, name: o.customerName }, carrier: sh.carrier, service: sh.service, tracking: c.tracking, seq: c.seq, of: sh.cartons.length, orderId: o.id, weightKg: c.weightKg })).join("\n");
     download(`${sh.id}.zpl`, text, "text/plain");
+  };
+  const printLabels = (sh: Shipment) => {
+    const o = orders.find((x) => x.id === sh.orderId);
+    if (!o) return;
+    const text = sh.cartons.map((c) => labelZpl({ from: { name: warehouse.name, city: warehouse.city.split(",")[0], state: ORIGIN_STATE[warehouse.id] ?? "" }, to: { ...o.shippingAddress, name: o.customerName }, carrier: sh.carrier, service: sh.service, tracking: c.tracking, seq: c.seq, of: sh.cartons.length, orderId: o.id, weightKg: c.weightKg })).join("\n");
+    void print(text, `${sh.id}.zpl`);
   };
   const slip = (sh: Shipment) => { const o = orders.find((x) => x.id === sh.orderId); if (o) download(`${sh.id}-packing-slip.html`, packingSlipHtml(o, sh), "text/html"); };
   const manifest = (carrier: string) => download(`${carrier}-manifest.html`, manifestHtml(carrier, warehouse.name, live.filter((s) => s.carrier === carrier), new Date().toISOString().slice(0, 10)), "text/html");
@@ -146,6 +154,7 @@ export function ShippingView() {
               ))}
               {sh.status === "labelled" && (
                 <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => printLabels(sh)} aria-label={tr("Print labels for {id}", { id: sh.id })}>{tr("Print labels")}</Button>
                   <Button size="sm" variant="outline" onClick={() => zpl(sh)} aria-label={tr("Download ZPL labels for {id}", { id: sh.id })}>{tr("ZPL labels")}</Button>
                   <Button size="sm" variant="outline" onClick={() => slip(sh)} aria-label={tr("Download packing slip for {id}", { id: sh.id })}>{tr("Packing slip")}</Button>
                   <Button size="sm" variant="outline" onClick={() => bol(sh)} aria-label={tr("Download BOL for {id}", { id: sh.id })}>{tr("BOL")}</Button>

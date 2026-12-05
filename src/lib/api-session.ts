@@ -37,13 +37,14 @@ export const apiSession = {
 export { API_MODE };
 
 /** Actions already wired to the server. In API mode every other mutating action is refused rather than silently changing local-only data. */
-export const CONNECTED_ACTIONS = new Set<string>(["setInventoryHold", "advanceOrder", "setOrderStatus", "createOrder", "createInbound", "advanceInbound", "updateInboundLine", "createTransfer", "setTransferStatus", "createAdjustment", "reviewAdjustment", "createReturn", "reviewReturn", "receiveReturn", "createCycleCount", "startCycleCount", "recordCount", "submitCycleCount", "approveCycleCount", "requestRecount", "cancelCycleCount", "createShipment", "voidShipment", "scheduleAppointment", "setAppointmentStatus", "createInspection", "recordInspection", "registerSerials", "setSerialStatus", "buildKit", "generateInvoice", "setInvoiceStatus", "setRateCard", "addDocument", "deleteDocument", "upsertProduct", "importProducts", "setLocationStatus", "recallLot", "quarantineExpired", "setRules", "upsertSupplier", "upsertCustomer", "upsertEmployee", "setEmployeeStatus", "moveLpn", "splitLpn", "mergeLpns", "generateLpns", "assignTask", "setTaskStatus", "confirmPick", "setOrderPriority", "modifyOrderLines"]);
+export const CONNECTED_ACTIONS = new Set<string>(["setInventoryHold", "advanceOrder", "setOrderStatus", "createOrder", "createInbound", "advanceInbound", "updateInboundLine", "createTransfer", "moveStock", "setTransferStatus", "createAdjustment", "reviewAdjustment", "createReturn", "reviewReturn", "receiveReturn", "createCycleCount", "startCycleCount", "recordCount", "submitCycleCount", "approveCycleCount", "requestRecount", "cancelCycleCount", "createShipment", "voidShipment", "scheduleAppointment", "setAppointmentStatus", "createInspection", "recordInspection", "registerSerials", "setSerialStatus", "buildKit", "generateInvoice", "setInvoiceStatus", "setRateCard", "addDocument", "deleteDocument", "upsertProduct", "importProducts", "setLocationStatus", "recallLot", "quarantineExpired", "setRules", "upsertSupplier", "upsertCustomer", "upsertEmployee", "setEmployeeStatus", "moveLpn", "splitLpn", "mergeLpns", "generateLpns", "assignTask", "setTaskStatus", "confirmPick", "setOrderPriority", "modifyOrderLines"]);
 
 /** Run a server call from a store action: refresh on success, toast the server's reason on failure. */
 export async function runServer(label: string, call: () => Promise<unknown>): Promise<boolean> {
   const { toast } = await import("sonner");
   try {
-    await call();
+    const r = await call();
+    if ((r as { queued?: boolean } | undefined)?.queued) { toast.warning(tr("Saved on this device"), { description: tr("There is no connection. It will be sent when the network is back.") }); return true; }
     await apiSession.refresh();
     toast.success(label);
     return true;

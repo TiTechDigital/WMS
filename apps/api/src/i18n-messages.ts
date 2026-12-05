@@ -189,6 +189,14 @@ export const MESSAGES: [en: string, it: string, sq: string][] = [
   ["You do not have permission to do that.", "Non hai il permesso di farlo.", "Nuk ke leje ta bësh këtë."],
   ["Resource", "Risorsa", "Burim"],
   ["Stokka AI could not answer right now.", "Stokka AI non è riuscito a rispondere in questo momento.", "Stokka AI nuk mundi të përgjigjej tani."],
+  ["A device with that name already exists.", "Esiste già un dispositivo con quel nome.", "Ekziston tashmë një pajisje me atë emër."],
+  ["This code is not valid or has expired. Ask an Admin for a new one.", "Questo codice non è valido o è scaduto. Chiedine uno nuovo a un Admin.", "Ky kod nuk është i vlefshëm ose ka skaduar. Kërkoji një kod të ri një Admini."],
+  ["This printer is switched off.", "Questa stampante è disattivata.", "Ky printer është çaktivizuar."],
+  ["The server could not reach printer {0}: {1}", "Il server non ha raggiunto la stampante {0}: {1}", "Serveri nuk e arriti printerin {0}: {1}"],
+  ["A printer needs a local network address such as 192.168.1.50.", "Una stampante richiede un indirizzo di rete locale, ad esempio 192.168.1.50.", "Një printer kërkon një adresë të rrjetit lokal, p.sh. 192.168.1.50."],
+  ["Enter the 8-character code.", "Inserisci il codice di 8 caratteri.", "Fut kodin me 8 karaktere."],
+  ["Device", "Dispositivo", "Pajisje"],
+  ["Printer", "Stampante", "Printer"],
 ];
 
 /** Single words that may appear as values inside a sentence (a status, a role). */

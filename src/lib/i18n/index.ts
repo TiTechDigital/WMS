@@ -13,7 +13,7 @@ const DICT: Record<Locale, Record<string, string>> = { en: {}, it, sq };
 let current: Locale = "en";
 /** Keys asked for but not found while a non-English language is active (the browser tests and the coverage check read this). */
 export const missing = new Set<string>();
-if (typeof window !== "undefined") (window as unknown as { __i18nMissing?: Set<string> }).__i18nMissing = missing;
+if (typeof (globalThis as { document?: unknown }).document !== "undefined") (globalThis as unknown as { __i18nMissing?: Set<string> }).__i18nMissing = missing;
 
 export const getLocale = () => current;
 /** Used by the provider only. */
@@ -78,4 +78,3 @@ export function tx<T>(text: T): T {
   return (typeof text === "string" && current !== "en" && DICT[current][text] !== undefined ? DICT[current][text] : text) as T;
 }
 
-export { I18nProvider, useLocale } from "./provider";

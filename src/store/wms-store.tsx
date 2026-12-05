@@ -95,6 +95,7 @@ const ACTION_PERMISSION: Record<string, Permission> = {
   setTaskStatus: "pick.execute",
   confirmPick: "pick.execute",
   createTransfer: "transfer.create",
+  moveStock: "transfer.create",
   setTransferStatus: "transfer.create",
   createAdjustment: "inventory.adjust",
   reviewAdjustment: "adjustment.approve",
@@ -596,6 +597,32 @@ function useStoreValue() {
   );
 
   /* ───────── Transfers ───────── */
+  /** Moves units of one stock record to another location at once (handheld move and putaway). Returns an error text, or undefined when done. */
+  const moveStock = React.useCallback(
+    (inventoryId: string, toLocationCode: string, quantity: number): string | undefined => {
+      const rec = inventory.find((r) => r.id === inventoryId);
+      if (!rec) return tr("That stock record no longer exists.");
+      const to = locations.find((l) => l.warehouseId === rec.warehouseId && l.code === toLocationCode);
+      if (!to) return tr("Unknown location");
+      if (to.status !== "active") return tr("That location is not active.");
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > rec.available) return tr("Only {n} available to move.", { n: rec.available });
+      if (rec.locationCode === to.code) return tr("The destination is the source location.");
+      if (to.capacity - to.occupied < quantity) return tr("Only {n} units of room at {code}.", { n: Math.max(0, to.capacity - to.occupied), code: to.code });
+      if (API_MODE) {
+        const sid = apiSession.siteIds.get(rec.warehouseId), dest = (apiSession.locationIds.get(rec.warehouseId) ?? []).find((x) => x.code === to.code);
+        if (!sid || !dest) return tr("Unknown location");
+        void runServer(tr("{quantity} units → {v0}", { quantity, v0: to.code }), () => api.transfer(sid, { inventoryId: rec.id, toLocationId: dest.id, quantity }));
+        return undefined;
+      }
+      applyStockDelta(rec.warehouseId, rec.productId, -quantity, rec.locationCode, rec.lot);
+      applyStockDelta(rec.warehouseId, rec.productId, quantity, to.code, rec.lot);
+      log({ module: "Transfers", action: "Stock moved", entity: rec.sku, details: `${quantity} × ${rec.sku} · ${rec.locationCode} → ${to.code}`, severity: "success", source: "RF Scanner" });
+      return undefined;
+    },
+    [inventory, locations, applyStockDelta, log]
+  );
+
+
   const createTransfer = React.useCallback(
     (t: StockTransfer) => {
       if (API_MODE) {
@@ -1482,6 +1509,7 @@ function useStoreValue() {
       setTaskStatus,
       confirmPick,
       createTransfer,
+      moveStock,
       setTransferStatus,
       createAdjustment,
       reviewAdjustment,

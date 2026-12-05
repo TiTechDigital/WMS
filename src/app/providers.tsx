@@ -6,8 +6,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { WmsStoreProvider } from "@/store/wms-store";
 import { AuthProvider } from "@/store/auth";
 import { ApiSync } from "@/store/api-sync";
+import { OfflineSync } from "@/store/offline-sync";
 import { TZ_STORAGE_KEY, setDisplayTimeZone } from "@/lib/format";
-import { I18nProvider } from "@/lib/i18n";
+import { I18nProvider } from "@/lib/i18n/provider";
 
 // Applied before any page renders: pages only mount after sign-in, so this cannot cause a hydration mismatch.
 if (typeof window !== "undefined") {
@@ -21,6 +22,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <WmsStoreProvider>
       <TooltipProvider delayDuration={250}>
         <ApiSync />
+        <OfflineSync />
         {children}
         <Toaster
           position="bottom-right"

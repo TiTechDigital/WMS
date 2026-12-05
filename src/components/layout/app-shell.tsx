@@ -4,6 +4,7 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar, SidebarNav, WarehouseSwitcher } from "./sidebar";
 import { Topbar } from "./topbar";
+import { scannerConfig } from "@/lib/scanner-config";
 import { createWedgeDetector, isEditable } from "@/lib/wedge";
 import { CommandPalette } from "./command-palette";
 import { LogoMark, PRODUCT_NAME } from "./logo";
@@ -38,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [scanned, setScanned] = React.useState("");
   // A scanner used while no field has focus: open the lookup with what it read.
   React.useEffect(() => {
-    const det = createWedgeDetector({ onScan: (code) => { setScanned(code); setSearchOpen(true); } });
+    const det = createWedgeDetector({ ...scannerConfig(), onScan: (code) => { setScanned(code); setSearchOpen(true); } });
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isEditable(document.activeElement)) { det.reset(); return; }
       if (det.key(e.key)) e.preventDefault();

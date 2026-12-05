@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { AlertTriangle, ArrowRight, Printer } from "lucide-react";
+import { usePrint } from "@/hooks/use-print";
+import { receiptPalletZpl } from "@/lib/domain/labels";
 import { toast } from "sonner";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -22,6 +24,7 @@ import { t as tr, tx } from "@/lib/i18n";
 
 export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenChange: (v: boolean) => void }) {
   const { inbound, suppliers, actions } = useWms();
+  const print = usePrint();
   const s = inbound.find((x) => x.id === id);
   const supplier = suppliers.find((x) => x.id === s?.supplierId);
   const { can } = useAuth();
@@ -152,9 +155,10 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                 <div className="flex gap-2">
                   <Button
                     variant="ghost"
-                    onClick={() => {
-                      actions.log({ module: "Inbound", action: "Labels printed", entity: s.id, details: `${s.pallets} LPN labels → ZB-RECV-01`, severity: "info" });
-                      toast.success(tr("{pallets} pallet labels sent to ZB-RECV-01", { pallets: s.pallets }));
+                    onClick={async () => {
+                      const zpl = Array.from({ length: s.pallets }, (_, i) => receiptPalletZpl({ ref: s.id, seq: i + 1, of: s.pallets, supplier: s.supplierName })).join("\n");
+                      const r = await print(zpl, `${s.id}-pallets.zpl`);
+                      actions.log({ module: "Inbound", action: "Labels printed", entity: s.id, details: `${s.pallets} pallet labels (${r.via})`, severity: r.ok ? "info" : "warning" });
                     }}
                   >
                     <Printer /> {tr("Print LPNs")}

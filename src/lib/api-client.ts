@@ -3,6 +3,7 @@
  * so the session cookie is first-party and never readable by scripts.
  */
 import { getLocale } from "@/lib/i18n";
+import { enqueue, isQueueable, looksOffline, type QueuedCall } from "@/lib/offline-queue";
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
@@ -27,25 +28,42 @@ export type AiEvent =
   | { event: "done"; data: { usage: { input: number; output: number }; complete: boolean } };
 export interface AiChatBody { conversationId?: string; message: string; siteId?: string; path?: string; context?: { kind: string; ref: string } }
 
+export interface DeviceRow { id: string; kind: "handheld" | "printer"; name: string; active: boolean; host?: string | null; port?: number | null; siteId: string | null; siteCode: string | null; enrolledAt: string | null; lastSeenAt: string | null; createdAt: string; awaitingEnrollment: boolean }
 export interface UserInput { name: string; role: string; siteIds: string[]; extraModules: string[]; hiddenModules: string[] }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
-  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const res = await f(`${baseUrl}${path}`, {
+  async function send(method: string, path: string, body: unknown, locale: string): Promise<Response> {
+    return f(`${baseUrl}${path}`, {
       method, credentials: "include",
-      headers: body === undefined ? { "x-locale": getLocale() } : { "content-type": "application/json", "x-locale": getLocale() },
+      headers: body === undefined ? { "x-locale": locale } : { "content-type": "application/json", "x-locale": locale },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+  }
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    let res: Response;
+    try {
+      res = await send(method, path, body, getLocale());
+    } catch (e) {
+      // No network: keep a write that is safe to repeat and send it when the connection returns.
+      if (looksOffline(e) && isQueueable(method, path, body)) { enqueue({ method, path, body, locale: getLocale() }); return { queued: true } as T; }
+      throw e;
+    }
     const text = await res.text();
     const data = text ? JSON.parse(text) : {};
     if (!res.ok) throw new ApiError(res.status, data.error ?? "error", data.message ?? res.statusText);
     return data as T;
   }
+  /** Replays queued calls. */
+  const replay = (c: QueuedCall) => send(c.method, c.path, c.body, c.locale).then(async (r) => {
+    const d = (await r.json().catch(() => ({}))) as { message?: string };
+    return { ok: r.ok, status: r.status, message: d.message };
+  });
   const site = (id: string) => `/sites/${id}`;
   /** A fresh key per user action; a network retry of the same action must reuse it. */
   const newKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   return {
     newKey,
+    replay,
     login: async (tenant: string, email: string, password: string): Promise<ApiUser> => {
       await call("POST", "/auth/login", { tenant, email, password });
       return call<ApiUser>("GET", "/auth/me");
@@ -96,6 +114,14 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
         }
       }
     },
+    devices: () => call<{ devices: DeviceRow[] }>("GET", "/devices"),
+    createDevice: (b: { kind: "handheld" | "printer"; name: string; siteId?: string | null; host?: string; port?: number }) => call<{ id: string; enrollmentCode?: string; expiresInMinutes?: number }>("POST", "/devices", b),
+    updateDevice: (id: string, b: { name?: string; active?: boolean; siteId?: string | null; host?: string; port?: number }) => call<{ ok: boolean }>("PATCH", `/devices/${id}`, b),
+    deleteDevice: (id: string) => call<{ ok: boolean }>("DELETE", `/devices/${id}`),
+    reenrollDevice: (id: string) => call<{ enrollmentCode: string; expiresInMinutes: number }>("POST", `/devices/${id}/enrollment`),
+    enrollDevice: (code: string) => call<{ deviceId: string; name: string; token: string }>("POST", "/devices/enroll", { code }),
+    deviceHeartbeat: (deviceId: string, token: string) => call<{ active: boolean; name?: string; reason?: string }>("POST", "/devices/heartbeat", { deviceId, token }),
+    printOnDevice: (id: string, zpl: string) => call<{ ok: boolean }>("POST", `/devices/${id}/print`, { zpl }),
     logout: () => call<{ ok: boolean }>("POST", "/auth/logout"),
     users: () => call<{ users: ManagedUser[] }>("GET", "/users"),
     inviteUser: (b: UserInput & { email: string }) => call<{ id: string; mailSent: boolean; mailProblem?: string }>("POST", "/users", b),

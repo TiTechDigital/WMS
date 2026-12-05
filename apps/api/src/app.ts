@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { createHub } from "./realtime.js";
 import { createLimiter } from "./rate-limit.js";
 import { localeOf, translate } from "./i18n.js";
+import { deviceRoutes } from "./routes/devices.js";
 import { HttpError } from "./errors.js";
 import { authPlugin } from "./plugins/auth.js";
 import { authRoutes } from "./routes/auth.js";
@@ -37,7 +38,7 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void> }
+export interface AppOptions { logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void> }
 
 export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   const app = Fastify({
@@ -124,6 +125,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     lpnRoutes(scope, db);
     layoutRoutes(scope, db);
     userRoutes(scope, db);
+    deviceRoutes(scope, db, { send: opts.printerSend });
     pickTaskRoutes(scope, db);
     aiRoutes(scope, db, { provider: opts.aiProvider ?? (config.aiProvider === "mock" && process.env.NODE_ENV !== "production" ? createMockProvider() : createGroqProvider()), messagesPerMinute: opts.aiMessagesPerMinute, sleep: opts.aiSleep });
 

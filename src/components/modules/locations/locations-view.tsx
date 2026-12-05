@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Ban, ClipboardCheck, Map as MapIcon, Rows3, Search, X } from "lucide-react";
+import { Ban, ClipboardCheck, Map as MapIcon, Printer, Rows3, Search, X } from "lucide-react";
+import { locationLabelZpl } from "@/lib/domain/labels";
+import { usePrint } from "@/hooks/use-print";
 import { toast } from "sonner";
 import { useWms } from "@/store/wms-store";
 import { PageHeader } from "@/components/shared/page-header";
@@ -29,6 +31,7 @@ type Row = Location & { pct: number; products: string };
 
 export function LocationsView() {
   const { locations, zones, inventory, warehouse, actions } = useWms();
+  const print = usePrint();
   const q = useInitialParam("q");
   const [tab, setTab] = React.useState(q ? "list" : "map");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
@@ -213,6 +216,9 @@ export function LocationsView() {
                   }}
                 >
                   <ClipboardCheck /> {tr("Count")}
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => void print(sel.map((l) => locationLabelZpl(l.code)).join("\n"), `location-labels-${sel.length}.zpl`)}>
+                  <Printer /> {tr("Print labels")}
                 </Button>
                 <Button
                   size="sm"
