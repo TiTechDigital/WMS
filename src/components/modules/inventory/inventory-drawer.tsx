@@ -15,11 +15,13 @@ import { ActivityFeed } from "@/components/shared/activity-feed";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useWms } from "@/store/wms-store";
 import { STOCK_STATUS, PRODUCT_STATUS } from "@/lib/status";
+import { useAuth } from "@/store/auth";
 import { formatCurrency, formatDate, formatNumber, formatRelative } from "@/lib/format";
 import { WAREHOUSES } from "@/lib/constants";
 import { t as tr, tx } from "@/lib/i18n";
 
 export function InventoryDrawer({ productId, onOpenChange }: { productId: string | null; onOpenChange: (open: boolean) => void }) {
+  const canMoney = useAuth().can("money.view");
   const { products, suppliers, inventory, all, activity, warehouse, orders, inbound } = useWms();
   const product = products.find((p) => p.id === productId);
   const rows = inventory.filter((r) => r.productId === productId);
@@ -175,8 +177,7 @@ export function InventoryDrawer({ productId, onOpenChange }: { productId: string
                       ["Unit of measure", `${product.uom}${product.unitsPerCase > 1 ? ` · ${product.unitsPerCase}/case` : ""}`],
                       ["Weight", `${product.weightKg} kg`],
                       ["Dimensions", `${product.dimensions.length} × ${product.dimensions.width} × ${product.dimensions.height} cm`],
-                      ["Unit cost", formatCurrency(product.unitCost, true)],
-                      ["Stock value", formatCurrency(total * product.unitCost)],
+                      ...(canMoney ? ([["Unit cost", formatCurrency(product.unitCost, true)], ["Stock value", formatCurrency(total * product.unitCost)]] as [React.ReactNode, React.ReactNode][]) : []),
                       ["Supplier", supplier ? <Link href="/suppliers" className="text-primary hover:underline">{supplier.name}</Link> : "—"],
                       ["Lead time", supplier ? `${supplier.leadTimeDays} days` : "—"],
                       ["Reorder qty", formatNumber(product.reorderQty)],

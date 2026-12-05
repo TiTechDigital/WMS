@@ -33,6 +33,7 @@ type Row = StockAdjustment & { delta: number };
 export function AdjustmentsView() {
   const { adjustments, warehouse, actions } = useWms();
   const canApprove = useAuth().can("adjustment.approve");
+  const canMoney = useAuth().can("money.view");
   const [tab, setTab] = React.useState<"pending" | "all">("all");
   const [open, setOpen] = React.useState(false);
   const [presetSku, setPresetSku] = React.useState<string | undefined>();
@@ -50,7 +51,7 @@ export function AdjustmentsView() {
     if (done > 0) toast.success(t("{done} adjustment{v1:|s} {v2}", { done: done, v1: done, v2: d === "approved" ? "approved & posted" : "rejected" }));
   };
 
-  const columns: ColumnDef<Row, unknown>[] = [
+  const allColumns: ColumnDef<Row, unknown>[] = [
     { accessorKey: "id", header: "Adjustment", meta: { label: "Adjustment" }, cell: ({ getValue }) => <span className="font-mono text-xs font-medium">{getValue() as string}</span> },
     {
       accessorKey: "sku",
@@ -89,6 +90,7 @@ export function AdjustmentsView() {
         ) : null,
     },
   ];
+  const columns = allColumns.filter((c) => canMoney || (c as { accessorKey?: string }).accessorKey !== "valueImpact");
 
   const netUnits = posted.reduce((s, r) => s + r.delta, 0);
   const netValue = posted.reduce((s, r) => s + r.valueImpact, 0);
@@ -111,10 +113,10 @@ export function AdjustmentsView() {
       />
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border shadow-card md:grid-cols-4">
         {[
-          ["Pending approval", String(pending.length), pending.length ? `${formatCurrency(pending.reduce((s, r) => s + r.valueImpact, 0), true)} at stake` : "Queue clear"],
+          ["Pending approval", String(pending.length), pending.length ? (canMoney ? `${formatCurrency(pending.reduce((s, r) => s + r.valueImpact, 0), true)} at stake` : "waiting for a manager") : "Queue clear"],
           ["Posted adjustments", String(posted.length), "last 21 days"],
           ["Net units", `${netUnits > 0 ? "+" : ""}${formatNumber(netUnits)}`, "posted"],
-          ["Net value impact", formatCurrency(netValue, true), `inventory accuracy ${(100 - (Math.abs(netUnits) / 89000) * 100).toFixed(2)}%`],
+          ...(canMoney ? [["Net value impact", formatCurrency(netValue, true), `inventory accuracy ${(100 - (Math.abs(netUnits) / 89000) * 100).toFixed(2)}%`]] : []),
         ].map(([k, v, h]) => (
           <div key={k} className="bg-surface px-4 py-3">
             <div className="text-2xs text-muted-foreground">{k}</div>
@@ -203,6 +205,7 @@ export function AdjustmentsView() {
 function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean; onOpenChange: (v: boolean) => void; presetSku?: string }) {
   const { products, inventory, warehouse, adjustments, actions } = useWms();
   const canPost = useAuth().can("adjustment.approve");
+  const canMoney = useAuth().can("money.view");
   const [product, setProduct] = React.useState<Product | undefined>();
   const [loc, setLoc] = React.useState("");
   const [counted, setCounted] = React.useState("");
@@ -299,7 +302,7 @@ function NewAdjustmentDialog({ open, onOpenChange, presetSku }: { open: boolean;
                 <span>{t("Variance")}</span>
                 <span className="font-semibold tabular">
                   {delta > 0 ? "+" : ""}
-                  {delta} {t("units ·")} {formatCurrency(delta * (product?.unitCost ?? 0), true)}
+                  {delta} {t("units")}{canMoney && <> · {formatCurrency(delta * (product?.unitCost ?? 0), true)}</>}
                 </span>
               </div>
             )}

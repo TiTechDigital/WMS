@@ -5,6 +5,7 @@ import { audit } from "../audit.js";
 import { postMovement } from "../services/ledger.js";
 import { requireAuth, requirePermission, requireSite } from "../plugins/auth.js";
 import { HttpError } from "../errors.js";
+import { can } from "@/lib/domain/permissions";
 
 const Id = z.string().uuid();
 const Site = z.object({ siteId: Id });
@@ -41,6 +42,8 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
   app.get("/products", async (req) => {
     const u = requireAuth(req);
     const { rows } = await db.query("SELECT id, sku, name, barcode, uom, units_per_case AS \"unitsPerCase\", weight_kg AS \"weightKg\", unit_cost AS \"unitCost\", unit_price AS \"unitPrice\", min_stock AS \"minStock\", max_stock AS \"maxStock\", status, owner FROM products WHERE tenant_id = $1 ORDER BY sku", [u.tenantId]);
+    // Costs and prices are only for Supervisor and above; they never leave the server for anyone else.
+    if (!can(u.role, "money.view")) for (const r of rows) { r.unitCost = 0; r.unitPrice = 0; }
     return { products: rows };
   });
 

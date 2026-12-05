@@ -5,6 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Copy, LayoutGrid, MoreHorizontal, Pencil, Plus, Rows3, Archive, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { useWms, nowIso } from "@/store/wms-store";
+import { useAuth } from "@/store/auth";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable, inArrayFilter } from "@/components/data-table/data-table";
 import { Button } from "@/components/ui/button";
@@ -99,7 +100,8 @@ export function ProductsView() {
     </DropdownMenu>
   );
 
-  const columns: ColumnDef<Row, unknown>[] = [
+  const canMoney = useAuth().can("money.view");
+  const allColumns: ColumnDef<Row, unknown>[] = [
     {
       accessorKey: "name",
       header: "Product",
@@ -138,6 +140,7 @@ export function ProductsView() {
     { accessorKey: "status", header: "Status", meta: { label: "Status" }, filterFn: inArrayFilter, cell: ({ row }) => <StatusBadge map={PRODUCT_STATUS} value={row.original.status} /> },
     { id: "actions", header: "", enableSorting: false, enableHiding: false, size: 40, cell: ({ row }) => <RowMenu p={row.original} /> },
   ];
+  const columns = allColumns.filter((c) => canMoney || (c as { accessorKey?: string }).accessorKey !== "unitCost");
 
   const gridRows = rows.filter((r) => !gridQuery || `${r.name} ${r.sku} ${r.barcode} ${r.brand}`.toLowerCase().includes(gridQuery.toLowerCase()));
 

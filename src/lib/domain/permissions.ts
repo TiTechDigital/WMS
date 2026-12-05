@@ -26,7 +26,8 @@ export type Permission =
   | "doc.upload"
   | "doc.delete"
   | "layout.edit"
-  | "users.manage";
+  | "users.manage"
+  | "money.view";
 
 /** Minimum role required for each permission. Ranks follow the order of `ROLES`. */
 const MIN_ROLE: Record<Permission, AppRole> = {
@@ -55,6 +56,8 @@ const MIN_ROLE: Record<Permission, AppRole> = {
   "billing.manage": "Manager",
   "doc.upload": "Operator",
   "doc.delete": "Supervisor",
+  /** Costs, prices and stock value. The floor (Operator) and Viewer-below-Supervisor do not see them. */
+  "money.view": "Supervisor",
 };
 
 export const roleRank = (r: AppRole) => ROLES.indexOf(r);

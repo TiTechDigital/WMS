@@ -3,6 +3,7 @@ import { z } from "zod";
 import { withTx, type Db } from "../db.js";
 import { audit } from "../audit.js";
 import { postMovement } from "../services/ledger.js";
+import { can } from "@/lib/domain/permissions";
 import { requireAuth, requirePermission, requireSite } from "../plugins/auth.js";
 import { conflict, forbidden, HttpError, notFound } from "../errors.js";
 import { enforceWorkflows } from "../services/workflow.js";
@@ -25,6 +26,7 @@ export function adjustmentRoutes(app: FastifyInstance, db: Db) {
          FROM adjustments a JOIN inventory i ON i.id = a.inventory_id JOIN products p ON p.id = i.product_id JOIN locations l ON l.id = i.location_id
          JOIN users ru ON ru.id = a.requested_by LEFT JOIN users du ON du.id = a.decided_by
         WHERE a.tenant_id = $1 AND a.site_id = $2 ORDER BY a.created_at DESC LIMIT 200`, [u.tenantId, siteId]);
+    if (!can(u.role, "money.view")) for (const r of rows) r.unitCost = 0;
     return { adjustments: rows };
   });
 

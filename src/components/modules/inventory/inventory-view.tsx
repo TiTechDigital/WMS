@@ -14,6 +14,7 @@ import { ProductThumb } from "@/components/shared/product-thumb";
 import { InventoryDrawer } from "./inventory-drawer";
 import { useInitialParam } from "@/hooks/use-query-flag";
 import { STOCK_STATUS } from "@/lib/status";
+import { useAuth } from "@/store/auth";
 import { formatCurrency, formatNumber, formatRelative } from "@/lib/format";
 import { CATEGORIES, type InventoryRecord, type StockStatus } from "@/types";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ import { t, tx } from "@/lib/i18n";
 type Row = InventoryRecord & { zone: string };
 
 export function InventoryView() {
+  const canMoney = useAuth().can("money.view");
   const { inventory, products, warehouse, actions } = useWms();
   const q = useInitialParam("q");
   const status = useInitialParam("status");
@@ -123,7 +125,7 @@ export function InventoryView() {
           ["Units on hand", formatNumber(summary.total)],
           ["Available", formatNumber(summary.available)],
           ["Reserved", formatNumber(summary.reserved)],
-          ["Inventory value", formatCurrency(summary.value)],
+          ...(canMoney ? [["Inventory value", formatCurrency(summary.value)] as [string, string]] : []),
         ].map(([k, v]) => (
           <div key={k} className="bg-surface px-4 py-3">
             <div className="text-2xs text-muted-foreground">{k}</div>
