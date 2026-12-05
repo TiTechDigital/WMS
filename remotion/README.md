@@ -29,3 +29,13 @@ Put `voiceover.mp3` / `music.mp3` in `public/audio/` and set `VOICEOVER` / `MUSI
 - The AI assistant needs the backend server, so it is shown as a feature card, not a live chat.
 - The floor-plan layout editor also needs the backend; the video shows the live map, hover details, SKU locate and the list.
 - Camera scanning is shown through the app's own camera dialog; voice picking is shown as the button, not a spoken demo.
+
+## Sound design
+```bash
+npm run export                      # (script, SRT, checklist)
+npx esbuild tools/sfx_events.ts --bundle --platform=node --format=cjs --outfile=out/sfx_events.cjs && node out/sfx_events.cjs
+python3 sfx/mix.py                  # synthesizes all sounds → out/sfx_mix.wav (music level: `bed = ... * 0.0035`)
+ffmpeg -i out/stokka-10min.mp4 -i out/sfx_mix.wav -map 0:v -map 1:a -c:v copy \
+  -af "acompressor=threshold=0.1:ratio=3:attack=4:release=150,volume=3.6dB,alimiter=limit=0.85:level=false" \
+  -ar 48000 -c:a aac -b:a 192k -shortest out/stokka-10min-sfx.mp4
+```

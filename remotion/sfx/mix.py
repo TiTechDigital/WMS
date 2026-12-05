@@ -114,7 +114,7 @@ for ci in range(nchunk):
         if o < N: seg = b[: N - o]; M[o:o + len(seg)] += seg * 0.35
 M /= (np.max(np.abs(M)) + 1e-9)
 fade = np.minimum(1, np.arange(N) / (SR * 2.0)); tail = np.clip((total + 3 - np.arange(N) / SR) / 3.0, 0, 1)
-bed = M * fade * tail * 0.0135
+bed = M * fade * tail * 0.0035
 # duck the bed lightly under chapter hits and the closing chime
 duck = np.ones(N)
 for e in ev['events']:
