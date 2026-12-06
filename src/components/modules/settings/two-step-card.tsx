@@ -23,6 +23,7 @@ export function TwoStepCard() {
   const start = async () => { try { setSetup(await api.mfaEnroll()); setCode(""); } catch (e) { fail(e); } };
   const confirm = async () => { try { const r = await api.mfaConfirm(code.trim()); setCodes(r.recoveryCodes); setSetup(null); setCode(""); load(); } catch (e) { fail(e); } };
   const remove = async () => { try { await api.mfaDisable(code.trim()); toast.success(t("Two-step sign-in removed")); setCode(""); load(); } catch (e) { fail(e); } };
+  const newCodes = async () => { try { const r = await api.mfaRecoveryCodes(code.trim()); setCodes(r.recoveryCodes); setCode(""); load(); } catch (e) { fail(e); } };
   const verify = async () => { try { await api.mfaVerify(code.trim()); toast.success(t("Confirmed")); setCode(""); load(); } catch (e) { fail(e); } };
 
   return (
@@ -49,9 +50,11 @@ export function TwoStepCard() {
       {st.enabled && (
         <div className="space-y-2">
           <p className="text-xs">{t("On. Recovery codes left: {n}", { n: st.recoveryCodesLeft })}</p>
-          <div className="flex gap-2">
+          <p className="text-xs text-muted-foreground">{t("To get new recovery codes, type the 6-digit code from your app and press New recovery codes. The old ones stop working.")}</p>
+          <div className="flex flex-wrap gap-2">
             <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" aria-label={t("Code")} className="w-40" />
             <Button size="sm" variant="outline" onClick={verify}>{t("Confirm code")}</Button>
+            <Button size="sm" variant="outline" onClick={newCodes}>{t("New recovery codes")}</Button>
             <Button size="sm" variant="outline" onClick={remove}>{t("Remove")}</Button>
           </div>
         </div>
