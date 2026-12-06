@@ -3,7 +3,7 @@
 Prepared for an independent security assessment. Written by the engineering team (with AI assistance); it states what exists, how to check it, and where the known limits are. **Nothing in here is an independent verification: that is what we are asking you for.** Fields marked **[OWNER TO CONFIRM]** are facts only the product owner can state.
 
 ## 1. What we are asking for
-A grey-box assessment (you get this pack and read access to the source repository) of the web app, the API and tenant isolation, in a **staging copy**, not production. Suggested priorities:
+A grey-box assessment (you get this pack and read access to the source repository) of the web app, the API and tenant isolation, against the **production deployment**, using two dedicated test companies (`audit-a`, `audit-b`). At the time of writing there are no paying customers and no customer data in the system; the only other company is demo data. Rules in section 5 apply. Suggested priorities:
 1. **Tenant isolation:** can a signed-in user of company A read or change company B's data, by any route, parameter, header, WebSocket/SSE stream or file download?
 2. **Authorization:** can a lower role (Viewer, Operator, Supervisor, Manager) do or see what a higher role may (users, settings, costs and prices, approvals, device policy)? Roles: Viewer < Operator < Supervisor < Manager < Admin; screens and permissions are in `src/lib/domain/permissions.ts` and `modules.ts`, enforced on the server.
 3. **Authentication and sessions:** password sign-in, TOTP two-step for Admins, recovery codes, device-bound handheld sessions, idle timeout, password reset, rate limiting and lockout.
@@ -44,13 +44,16 @@ Multi-tenant: every business table carries `tenant_id`. Companies share one data
 - [x] Backups: the daily run and the restore verification have each completed successfully in GitHub Actions (reported green by the owner; link the runs when sending).
 - [x] The audit-anchor and security workflows have been run in GitHub Actions and finished green (reported by the owner; link the runs when sending).
 - [ ] Two-factor login on GitHub, Vercel, Render, Neon and Cloudflare for everyone with access.
-- [ ] Staging environment and test accounts below are ready.
+- [x] The two test companies and their accounts were created in production (reported by the owner).
 
-## 5. Test environment and accounts **[OWNER TO FILL]**
-- Staging URL: …
-- Two companies (to test isolation), each with one user per role (Viewer, Operator, Supervisor, Manager, Admin). Share credentials over a secure channel, not by email.
-- Admin accounts in staging have two-step sign-in so testers can exercise it; share the test authenticator secret only for staging.
-- Rules of engagement: no tests against production, no data exfiltration beyond proof, report critical findings immediately to: info@titechdigital.it.
+## 5. Test environment, accounts and rules of engagement
+- Target: the production web app **[OWNER TO ADD URL]**. The API host answers only to the web app (`edge_required` on direct calls), so test through the web app's `/api` path.
+- Two test companies, `audit-a` and `audit-b`, each with one user per role (Viewer, Operator, Supervisor, Manager, Admin), a warehouse, a product and two locations. Sign-in needs the company slug, email and password. Credentials are delivered over a secure channel, not by email and not in this document.
+- Admin accounts of the test companies do not have two-step sign-in enabled by default; the testers may enrol them to exercise that flow. Company-wide policy requiring it is off.
+- Rules: no denial-of-service, load or stress testing; no social engineering; do not attempt to use any account other than the issued ones, and do not read, copy or change data of companies other than `audit-a` and `audit-b`. Proving that access to another company is possible (for example a single request and response) is a finding and is welcome; bulk extraction is not.
+- Sign-in protections (rate limit, account pause) will trigger during testing. Tell us the source IP addresses you test from and the time window, so we can recognise your traffic.
+- Stop and report immediately if you can reach data outside the test companies. Contact: info@titechdigital.it.
+- After the audit the test accounts are deactivated.
 
 ## 6. Known limits (we list these so you do not have to find them)
 1. **Row-level security is not FORCEd.** The table owner bypasses it. Production keeps the owner URL out of the runtime environment (only used for migrations).
