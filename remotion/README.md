@@ -43,4 +43,4 @@ ffmpeg -i out/stokka-10min.mp4 -i out/sfx_mix.wav -map 0:v -map 1:a -c:v copy \
 ## Voiceover (ElevenLabs)
 1. `npm run export` writes `voice/lines.json` / `voice/lines.csv` (80 lines, each with its start time).
 2. Generate one clip per line into `voice/audio/001.mp3 …` — either `python3 voice/generate.py` (needs `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`), or paste each line into elevenlabs.io and save it under its id.
-3. `python3 voice/assemble.py` places each clip at its time, speeds up lines that run late (max 1.15x), ducks the effects under the voice, and writes `out/stokka-10min-final.mp4`.
+3. `python3 voice/assemble.py --video <the sfx mp4>` places each clip at its time, speeds up lines that run late (max 1.15x), ducks the effects under the voice, and writes `<video>-final.mp4`.

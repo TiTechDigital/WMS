@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Places every voice clip (voice/audio/NNN.mp3) on the 10:00 timeline, mixes it with the sound effects,
-lowers the effects slightly while someone is speaking, and writes out/stokka-10min-final.mp4.
-    python3 voice/assemble.py [--sfx-gain -3]      # dB for effects under the voice (default -3)
-Needs: ffmpeg, numpy. Run from the remotion/ folder after out/stokka-10min.mp4 and out/sfx_mix.wav exist."""
+"""Places every voice clip (voice/audio/NNN.mp3) on the 10:00 timeline, mixes it with the sound effects already in the video,
+lowers the effects slightly while someone is speaking, and writes <video>-final.mp4 next to it.
+    python3 voice/assemble.py --video ~/Downloads/stokka-10min-sfx.mp4 [--sfx-gain -3]
+Needs: ffmpeg, python3, numpy (pip install numpy). Run from the remotion/ folder (so voice/lines.json is found)."""
 import json, os, subprocess, sys, numpy as np, wave
 SR = 44100
 lines = json.load(open("voice/lines.json")); total = 600.0
+video = sys.argv[sys.argv.index("--video") + 1] if "--video" in sys.argv else "out/stokka-10min-sfx.mp4"
+final = video.rsplit(".", 1)[0] + "-final.mp4"
+os.makedirs("out", exist_ok=True)
 sfx_gain = float(sys.argv[sys.argv.index("--sfx-gain") + 1]) if "--sfx-gain" in sys.argv else -3.0
 def load(path, atempo=1.0):
     f = "silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=1:stop_threshold=-45dB:stop_duration=0.25"
@@ -30,6 +33,6 @@ with wave.open("out/voice_track.wav", "wb") as w:
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(V[: int(SR * total)], -1, 1) * 32767).astype("<i2").tobytes())
 flt = (f"[0:a]volume={sfx_gain}dB[s];[1:a]asplit=2[v][vk];[s][vk]sidechaincompress=threshold=0.03:ratio=3:attack=10:release=300[sd];"
        "[v]alimiter=limit=0.9[vv];[sd][vv]amix=inputs=2:normalize=0,acompressor=threshold=0.15:ratio=2.5:attack=5:release=200,alimiter=limit=0.9[a]")
-subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", "out/sfx_mix.wav", "-i", "out/voice_track.wav", "-i", "out/stokka-10min.mp4", "-filter_complex", flt,
-    "-map", "2:v", "-map", "[a]", "-c:v", "copy", "-ar", "48000", "-c:a", "aac", "-b:a", "192k", "-shortest", "out/stokka-10min-final.mp4"], check=True)
-print("wrote out/stokka-10min-final.mp4")
+subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", video, "-i", "out/voice_track.wav", "-filter_complex", flt,
+    "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-ar", "48000", "-c:a", "aac", "-b:a", "192k", "-shortest", final], check=True)
+print("wrote", final)
