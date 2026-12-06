@@ -1,0 +1,36 @@
+name: audit-anchor
+# Daily: record the head hash of every company's audit trail OUTSIDE the database (in the backup bucket), and prove that everything
+# anchored yesterday is still there unchanged. Without this, someone with full database access could remove the newest seals unseen.
+# Does nothing until BACKUPS_ENABLED is 'true'. Uses the same read-only credential and R2 bucket as the backups.
+on:
+  schedule: [{ cron: "47 5 * * *" }]
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  anchor:
+    if: vars.BACKUPS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client jq
+      - name: Check yesterday's anchor, record today's
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          D="$RUNNER_TEMP/anchor"; mkdir -p "$D"
+          aws s3 cp "s3://$R2_BUCKET/anchors/latest.json" "$D/previous.json" --endpoint-url "$R2_ENDPOINT" --only-show-errors 2>/dev/null || echo "no earlier anchor: this is the first"
+          apps/api/scripts/audit-anchor.sh "$D"
+          # Only a verified anchor becomes the new baseline; a dated copy is kept for the record.
+          aws s3 cp "$D/current.json" "s3://$R2_BUCKET/anchors/audit-heads-$(date -u +%F).json" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          aws s3 cp "$D/current.json" "s3://$R2_BUCKET/anchors/latest.json" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+      - name: Alert on failure
+        if: failure()
+        env: { HOOK: "${{ secrets.BACKUP_ALERT_WEBHOOK }}" }
+        run: |
+          echo "::error::Audit anchor check failed: sealed audit history may have been removed or altered. Treat as a security incident."
+          if [ -n "$HOOK" ]; then curl -fsS -m 20 -X POST -H 'content-type: application/json' -d '{"text":"Stokka AUDIT ANCHOR check FAILED (workflow run '"$GITHUB_RUN_ID"')"}' "$HOOK" || true; fi

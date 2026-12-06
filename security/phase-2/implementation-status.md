@@ -1,6 +1,6 @@
 # Implementation status
 
-Branches (stacked, each built on the previous; none merged, nothing deployed): `claude/security-remediation` → `claude/security-edge-secret` → `claude/security-device-sessions` → `claude/security-mfa` → `claude/security-rls` → `claude/security-audit-integrity` → `claude/security-backups` → `claude/security-hardening`. Statuses use: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED / VERIFIED IN STAGING / VERIFIED IN PRODUCTION. Nothing is verified in staging or production: no staging or production environment was touched.
+All stages are merged to `main` and deployed (Vercel web app, Render API). The stacked stage branches are history only. → `claude/security-hardening`. Statuses use: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED / VERIFIED IN STAGING / VERIFIED IN PRODUCTION. Nothing is verified in staging or production: no staging or production environment was touched.
 
 TESTED means: automated tests written for the specific risk pass locally against a real PostgreSQL and (where relevant) a real browser. It is not an independent assessment.
 
@@ -19,12 +19,19 @@ TESTED means: automated tests written for the specific risk pass locally against
 | 11 | Backups and DR | M8 | TESTED | Scripts tested locally; workflows not executed; no provider selected |
 | 12 | Remaining hardening | - | TESTED | Idle timeout, uniform sign-in failure, progressive delay, offline-queue cleanup, document download sandbox, regression tests. CSP/headers earlier. Secret scanning is in CI (never run on GitHub). |
 
+## Production state (as reported by the product owner; not independently verified)
+- **RLS (H2): on in production.** `wms_app` created, Render runs with `DATABASE_URL` = `wms_app` and `MIGRATION_DATABASE_URL` = owner; the owner-side privilege checks passed and the app works. FORCE RLS is still not enabled.
+- **MFA (H4): enabled** for Admins by the owner (`MFA_ENCRYPTION_KEY` set, `MFA_ENABLED=1`). A "New recovery codes" button was added afterwards.
+- **Backups (M8): working.** Encrypted daily backup to a Cloudflare R2 bucket ran green, and the restore verification (Postgres 17 scratch database) ran green. Retention and an alert webhook are owner tasks.
+- **Audit anchor (H3 follow-up): implemented and tested locally** (`audit-anchor.sh`, `audit-anchor.yml`, `audit-anchor.test.ts`); not yet run on GitHub.
+- **Costs and prices** are hidden from roles below Supervisor in the server responses and the screens (`money.view`, tested).
+- **CI security scanning** runs on every push to `main` and weekly; results are in the workflow artifacts and were not reviewed in this session. `npm audit --omit=dev` reports 0 vulnerabilities in both lockfiles (run locally).
+- **Edge secret (H1):** implemented and tested; whether it is enabled on Vercel/Render is not confirmed here.
+
 ## Honest limits
-- No finding is closed in the sense of "verified": that needs staging and production evidence that does not exist. Every status above is local-test evidence only.
-- **H2 (RLS) only takes effect when an operator creates the `wms_app` role and points `DATABASE_URL` at it**; until then the app still runs as the owner and nothing is enforced by the database. FORCE RLS is not enabled.
-- H3's seal chain detects after-the-fact change; the newest seals can only be protected by anchoring the head hash outside the database.
-- H4 MFA is behind `MFA_ENABLED`; the flag off disables the second factor for enrolled people (rollback path).
-- M8: no storage provider selected; the workflows have never run; RTO unmeasured.
-- GitHub workflows (`security`, `backup`, `backup-verify`), Semgrep, Gitleaks, Trivy and Dependabot have never executed.
-- Two intermittent failures were seen in the full API suite (once in `device-sessions`, once in `ai-tools`); each passed when re-run alone. Cause not diagnosed.
+- Every status above except the production-state list is local-test evidence. Nothing has had an independent assessment yet.
+- RLS: FORCE is not enabled, so anyone holding the owner credentials bypasses it. Keep the owner URL out of the runtime environment.
+- Audit trail: the daily external anchor covers everything sealed before the previous anchor; the ledger and serial events are append-only but not hash-sealed.
+- MFA covers Admins only; `MFA_ENABLED` is a switch someone with environment access can turn off (the rollback path).
+- Restore time (RTO) is unmeasured.
 - No browser e2e for the MFA code step or the Settings Security card.
