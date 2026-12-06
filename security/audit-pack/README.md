@@ -38,11 +38,11 @@ Multi-tenant: every business table carries `tenant_id`. Companies share one data
 | Web hardening | CSP and security headers (zero violations in browser tests), CSV-injection-safe exports, download sandbox headers, print and upload restrictions | `next.config.ts`, `security/phase-2/csv-security.md`, `printing-security.md` |
 
 ## 4. Deployment state **[OWNER TO CONFIRM before sending]**
-- [ ] Production API runs as `wms_app` with `MIGRATION_DATABASE_URL` set to the owner URL (done during RLS rollout; confirmed working).
+- [x] Production API runs as `wms_app` with `MIGRATION_DATABASE_URL` set to the owner URL (done during RLS rollout; confirmed working).
 - [ ] Two-step sign-in is enabled (`MFA_ENABLED=1`) and every Admin has enrolled.
 - [ ] The edge secret and `EDGE_ENFORCE` are set on Vercel and Render. If not, state "not enabled" here.
-- [ ] Backups: the daily run and the restore verification have each completed successfully in GitHub Actions (done once; link the run).
-- [ ] The audit-anchor workflow has run at least once (needs `BACKUPS_ENABLED=true` and the R2 and backup secrets).
+- [x] Backups: the daily run and the restore verification have each completed successfully in GitHub Actions (reported green by the owner; link the runs when sending).
+- [x] The audit-anchor and security workflows have been run in GitHub Actions and finished green (reported by the owner; link the runs when sending).
 - [ ] Two-factor login on GitHub, Vercel, Render, Neon and Cloudflare for everyone with access.
 - [ ] Staging environment and test accounts below are ready.
 
