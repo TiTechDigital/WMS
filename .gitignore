@@ -12,3 +12,5 @@ next-env.d.ts
 /coverage/
 .next-api
 remotion/raw/
+
+remotion/voice/audio/

@@ -1,6 +1,6 @@
 1
 00:00:00,000 --> 00:00:06,000
-Running a warehouse means keeping stock, people and orders in step. Stokka puts all of it in one simple system.
+Stokka puts everything in your warehouse into one simple system.
 
 2
 00:00:06,000 --> 00:00:11,733
@@ -16,7 +16,7 @@ And your day starts on one live screen.
 
 5
 00:00:26,333 --> 00:00:30,000
-Running several sites? Switch between them in one click.
+Several sites? Switch in one click.
 
 6
 00:00:30,000 --> 00:00:38,000
@@ -40,7 +40,7 @@ Insights warns you early about low stock and items nearing expiry.
 
 11
 00:01:18,667 --> 00:01:20,000
-And reports produce real files you can send to your team or your customers.
+Reports export as real files.
 
 12
 00:01:20,200 --> 00:01:28,200
@@ -48,7 +48,7 @@ Inventory shows every product, where it is, and whether it is available or reser
 
 13
 00:01:28,533 --> 00:01:31,867
-Click any item to see its locations and history.
+Click an item for its history.
 
 14
 00:01:31,867 --> 00:01:38,900
@@ -76,7 +76,7 @@ This is your warehouse as a live map. Every square is a storage position, shaded
 
 20
 00:02:11,267 --> 00:02:14,533
-Hover over any position to see what is stored there.
+Hover to see what is stored there.
 
 21
 00:02:14,533 --> 00:02:22,533
@@ -84,7 +84,7 @@ Open it to see the stock inside.
 
 22
 00:02:35,000 --> 00:02:36,933
-Type a product code and Stokka shows you exactly where it is on the map.
+Find any product, instantly.
 
 23
 00:02:36,933 --> 00:02:44,933
@@ -96,7 +96,7 @@ Cold storage is clearly marked with its temperature range.
 
 25
 00:02:58,500 --> 00:03:00,000
-Prefer a list? Switch views any time.
+Or switch to a list.
 
 26
 00:03:00,000 --> 00:03:08,000
@@ -148,7 +148,7 @@ You decide the rules: how stock is allocated, how big a wave is, when to refill.
 
 38
 00:04:53,500 --> 00:04:55,000
-Outbound shows every order's progress, from new to shipped.
+Outbound tracks every order, from new to shipped.
 
 39
 00:04:56,233 --> 00:05:01,333
@@ -164,7 +164,7 @@ They scan the shelf, then the item, so mistakes are caught on the spot.
 
 42
 00:05:19,967 --> 00:05:22,467
-No scanner gun? The phone camera can read barcodes.
+No scanner? Use the phone camera.
 
 43
 00:05:22,467 --> 00:05:24,800
@@ -192,7 +192,7 @@ You get the shipping label, the packing slip and the bill of lading.
 
 49
 00:06:19,100 --> 00:06:20,000
-At the end of the day, close each carrier with a manifest.
+Then one manifest per carrier.
 
 50
 00:06:20,000 --> 00:06:28,000
@@ -208,7 +208,7 @@ It is a blind count: the person counting cannot see what the system expects, so 
 
 53
 00:06:43,167 --> 00:06:47,500
-Any difference goes to a manager to review, and a second person must approve.
+Differences go to a manager, and a second person approves.
 
 54
 00:06:47,500 --> 00:06:55,500
@@ -236,7 +236,7 @@ For each item you decide: restock it, quarantine it, or scrap it.
 
 60
 00:07:41,533 --> 00:07:43,933
-Only restocked items go back into your stock.
+Only restocked items return to stock.
 
 61
 00:07:43,933 --> 00:07:49,133
@@ -244,7 +244,7 @@ Transfers move stock between locations or sites.
 
 62
 00:07:49,133 --> 00:07:50,000
-Kitting builds bundles from components, and updates stock for you.
+Kitting builds bundles from components.
 
 63
 00:07:50,633 --> 00:07:58,633
@@ -252,7 +252,7 @@ The simulation lets you try new rules on a safe copy, before changing anything r
 
 64
 00:07:59,200 --> 00:08:04,267
-Change a rule, and see right away how fill rate, waves and refills would change.
+Change a rule and see the effect instantly.
 
 65
 00:08:04,267 --> 00:08:12,267
@@ -268,7 +268,7 @@ Rules you save apply across the whole warehouse.
 
 68
 00:08:33,533 --> 00:08:40,000
-Slotting spots fast sellers stuck in reserve, and slow sellers taking up a prime picking shelf, and suggests the swap.
+Slotting spots fast sellers stuck in reserve, and suggests the swap.
 
 69
 00:08:40,000 --> 00:08:46,933
@@ -300,7 +300,7 @@ Power users get keyboard shortcuts.
 
 76
 00:09:18,967 --> 00:09:20,000
-Settings cover your company, sites, people and integrations.
+Settings cover company, sites and people.
 
 77
 00:09:20,000 --> 00:09:28,000
@@ -308,11 +308,11 @@ It works on phones and tablets, and can be installed like an app.
 
 78
 00:09:36,433 --> 00:09:37,000
-Lose your signal, and it tells you, and keeps working.
+Lose signal? It keeps working.
 
 79
 00:09:37,000 --> 00:09:45,000
-And an assistant you can simply ask: where is this product, what is late today, what should we refill. It prepares changes, but nothing happens until you confirm.
+And an assistant you can simply ask. It prepares changes, but nothing happens until you confirm.
 
 80
 00:09:45,000 --> 00:09:53,000

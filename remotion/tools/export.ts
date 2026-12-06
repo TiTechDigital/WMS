@@ -27,6 +27,11 @@ let chk = `# Completeness checklist\n\nEvery feature in the product → where it
 let i = 1, missing = 0;
 for (const f of T.features) { const x = first.get(f); if (!x) missing++; chk += `| ${i++} | ${f} | ${x?.ch ?? "—"} | ${x ? mmss(x.at) : "—"} | ${x ? "yes" : "NO"} |\n`; }
 chk += `\n**${T.features.length - missing}/${T.features.length} features shown.**\n`;
+// One entry per voiceover line: id, start, available seconds (until the next line starts), text.
+const vl = lines.map((l, i) => ({ id: String(i + 1).padStart(3, "0"), start: +(l.at / FPS).toFixed(2), slot: +(((i < lines.length - 1 ? lines[i + 1].at : T.total) - l.at) / FPS).toFixed(2), chapter: l.chapter, text: l.say }));
+fs.mkdirSync("voice", { recursive: true });
+fs.writeFileSync("voice/lines.json", JSON.stringify(vl, null, 1));
+fs.writeFileSync("voice/lines.csv", "id,start_sec,slot_sec,text\n" + vl.map((l) => `${l.id},${l.start},${l.slot},"${l.text.replace(/"/g, '""')}"`).join("\n") + "\n");
 fs.writeFileSync("script.md", md);
 fs.writeFileSync("stokka-10min.srt", srt);
 fs.writeFileSync("CHECKLIST.md", chk);

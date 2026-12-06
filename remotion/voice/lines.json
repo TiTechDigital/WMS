@@ -1,0 +1,562 @@
+[
+ {
+  "id": "001",
+  "start": 0,
+  "slot": 6,
+  "chapter": "Welcome to Stokka",
+  "text": "Stokka puts everything in your warehouse into one simple system."
+ },
+ {
+  "id": "002",
+  "start": 6,
+  "slot": 5.73,
+  "chapter": "Welcome to Stokka",
+  "text": "Everyone signs in with their own account."
+ },
+ {
+  "id": "003",
+  "start": 11.73,
+  "slot": 9.17,
+  "chapter": "Welcome to Stokka",
+  "text": "Each person gets a role, from view-only to full admin, so they only see and do what they should."
+ },
+ {
+  "id": "004",
+  "start": 20.9,
+  "slot": 5.43,
+  "chapter": "Welcome to Stokka",
+  "text": "And your day starts on one live screen."
+ },
+ {
+  "id": "005",
+  "start": 26.33,
+  "slot": 3.67,
+  "chapter": "Welcome to Stokka",
+  "text": "Several sites? Switch in one click."
+ },
+ {
+  "id": "006",
+  "start": 30,
+  "slot": 11.87,
+  "chapter": "See everything at once",
+  "text": "The dashboard shows what needs attention right now: late orders, empty shelves, blocked locations."
+ },
+ {
+  "id": "007",
+  "start": 41.87,
+  "slot": 9.83,
+  "chapter": "See everything at once",
+  "text": "Below, live charts show stock movement, goods in and out, and how full each zone is."
+ },
+ {
+  "id": "008",
+  "start": 51.7,
+  "slot": 5.43,
+  "chapter": "See everything at once",
+  "text": "On-time delivery and fill rate are always one glance away."
+ },
+ {
+  "id": "009",
+  "start": 57.13,
+  "slot": 11.3,
+  "chapter": "See everything at once",
+  "text": "Analytics lets you compare any period with the one before."
+ },
+ {
+  "id": "010",
+  "start": 68.43,
+  "slot": 10.23,
+  "chapter": "See everything at once",
+  "text": "Insights warns you early about low stock and items nearing expiry."
+ },
+ {
+  "id": "011",
+  "start": 78.67,
+  "slot": 1.53,
+  "chapter": "See everything at once",
+  "text": "Reports export as real files."
+ },
+ {
+  "id": "012",
+  "start": 80.2,
+  "slot": 8.33,
+  "chapter": "Know what you have",
+  "text": "Inventory shows every product, where it is, and whether it is available or reserved."
+ },
+ {
+  "id": "013",
+  "start": 88.53,
+  "slot": 3.33,
+  "chapter": "Know what you have",
+  "text": "Click an item for its history."
+ },
+ {
+  "id": "014",
+  "start": 91.87,
+  "slot": 7.03,
+  "chapter": "Know what you have",
+  "text": "The catalog holds your products, with barcodes and photos."
+ },
+ {
+  "id": "015",
+  "start": 98.9,
+  "slot": 7.03,
+  "chapter": "Know what you have",
+  "text": "The ledger records every change to stock, and why it happened."
+ },
+ {
+  "id": "016",
+  "start": 105.93,
+  "slot": 5.37,
+  "chapter": "Know what you have",
+  "text": "Pallets can be moved, split, merged, or put on hold."
+ },
+ {
+  "id": "017",
+  "start": 111.3,
+  "slot": 4.33,
+  "chapter": "Know what you have",
+  "text": "Stock corrections go through an approval, so nothing changes silently."
+ },
+ {
+  "id": "018",
+  "start": 115.63,
+  "slot": 6.03,
+  "chapter": "Know what you have",
+  "text": "And you can bring your whole catalog in from a spreadsheet."
+ },
+ {
+  "id": "019",
+  "start": 121.67,
+  "slot": 9.6,
+  "chapter": "Map your warehouse",
+  "text": "This is your warehouse as a live map. Every square is a storage position, shaded by how full it is."
+ },
+ {
+  "id": "020",
+  "start": 131.27,
+  "slot": 3.27,
+  "chapter": "Map your warehouse",
+  "text": "Hover to see what is stored there."
+ },
+ {
+  "id": "021",
+  "start": 134.53,
+  "slot": 20.47,
+  "chapter": "Map your warehouse",
+  "text": "Open it to see the stock inside."
+ },
+ {
+  "id": "022",
+  "start": 155,
+  "slot": 1.93,
+  "chapter": "Map your warehouse",
+  "text": "Find any product, instantly."
+ },
+ {
+  "id": "023",
+  "start": 156.93,
+  "slot": 9.83,
+  "chapter": "Map your warehouse",
+  "text": "Zones keep things organised: fast-moving items, reserve pallets, bulk floor and cold storage."
+ },
+ {
+  "id": "024",
+  "start": 166.77,
+  "slot": 11.73,
+  "chapter": "Map your warehouse",
+  "text": "Cold storage is clearly marked with its temperature range."
+ },
+ {
+  "id": "025",
+  "start": 178.5,
+  "slot": 1.5,
+  "chapter": "Map your warehouse",
+  "text": "Or switch to a list."
+ },
+ {
+  "id": "026",
+  "start": 180,
+  "slot": 8.8,
+  "chapter": "Receive goods",
+  "text": "Every delivery moves through simple steps: expected, arrived, receiving, quality check, and putaway."
+ },
+ {
+  "id": "027",
+  "start": 188.8,
+  "slot": 11.1,
+  "chapter": "Receive goods",
+  "text": "When goods are ready, Stokka suggests the best place to store them, and tells you why."
+ },
+ {
+  "id": "028",
+  "start": 199.9,
+  "slot": 9,
+  "chapter": "Receive goods",
+  "text": "One click confirms it, and the stock is instantly in your inventory."
+ },
+ {
+  "id": "029",
+  "start": 208.9,
+  "slot": 10.93,
+  "chapter": "Receive goods",
+  "text": "The dock schedule prevents two trucks being booked at the same door."
+ },
+ {
+  "id": "030",
+  "start": 219.83,
+  "slot": 9.67,
+  "chapter": "Receive goods",
+  "text": "Quality inspections and damage reports can hold stock until it is checked."
+ },
+ {
+  "id": "031",
+  "start": 229.5,
+  "slot": 5.5,
+  "chapter": "Receive goods",
+  "text": "Delivery papers and certificates are stored right next to the order."
+ },
+ {
+  "id": "032",
+  "start": 235,
+  "slot": 7.77,
+  "chapter": "Take orders and plan the work",
+  "text": "All your customer orders live in one list."
+ },
+ {
+  "id": "033",
+  "start": 242.77,
+  "slot": 8.9,
+  "chapter": "Take orders and plan the work",
+  "text": "Open an order to see what is ordered, what is reserved, and what is shipped."
+ },
+ {
+  "id": "034",
+  "start": 251.67,
+  "slot": 9.9,
+  "chapter": "Take orders and plan the work",
+  "text": "Planning groups orders into waves, for example by carrier cut-off time."
+ },
+ {
+  "id": "035",
+  "start": 261.57,
+  "slot": 12.4,
+  "chapter": "Take orders and plan the work",
+  "text": "Release a wave, and stock is reserved for each order."
+ },
+ {
+  "id": "036",
+  "start": 273.97,
+  "slot": 8.57,
+  "chapter": "Take orders and plan the work",
+  "text": "When a picking shelf runs low, Stokka suggests refilling it from reserve stock."
+ },
+ {
+  "id": "037",
+  "start": 282.53,
+  "slot": 10.97,
+  "chapter": "Take orders and plan the work",
+  "text": "You decide the rules: how stock is allocated, how big a wave is, when to refill."
+ },
+ {
+  "id": "038",
+  "start": 293.5,
+  "slot": 2.73,
+  "chapter": "Take orders and plan the work",
+  "text": "Outbound tracks every order, from new to shipped."
+ },
+ {
+  "id": "039",
+  "start": 296.23,
+  "slot": 5.1,
+  "chapter": "Pick, pack, ship",
+  "text": "Pickers see their list of tasks, urgent ones first."
+ },
+ {
+  "id": "040",
+  "start": 301.33,
+  "slot": 6.37,
+  "chapter": "Pick, pack, ship",
+  "text": "The screen tells them exactly where to go and what to pick."
+ },
+ {
+  "id": "041",
+  "start": 307.7,
+  "slot": 12.27,
+  "chapter": "Pick, pack, ship",
+  "text": "They scan the shelf, then the item, so mistakes are caught on the spot."
+ },
+ {
+  "id": "042",
+  "start": 319.97,
+  "slot": 2.5,
+  "chapter": "Pick, pack, ship",
+  "text": "No scanner? Use the phone camera."
+ },
+ {
+  "id": "043",
+  "start": 322.47,
+  "slot": 2.33,
+  "chapter": "Pick, pack, ship",
+  "text": "Or pick hands-free, using your voice."
+ },
+ {
+  "id": "044",
+  "start": 324.8,
+  "slot": 9.77,
+  "chapter": "Pick, pack, ship",
+  "text": "At the pack station, every item is checked before the box is closed."
+ },
+ {
+  "id": "045",
+  "start": 334.57,
+  "slot": 19.67,
+  "chapter": "Pick, pack, ship",
+  "text": "Choose the box size and print the label."
+ },
+ {
+  "id": "046",
+  "start": 354.23,
+  "slot": 9.87,
+  "chapter": "Pick, pack, ship",
+  "text": "Shipping compares delivery services for you, and highlights the cheapest and the fastest."
+ },
+ {
+  "id": "047",
+  "start": 364.1,
+  "slot": 6.27,
+  "chapter": "Pick, pack, ship",
+  "text": "Buy the label in one click."
+ },
+ {
+  "id": "048",
+  "start": 370.37,
+  "slot": 8.73,
+  "chapter": "Pick, pack, ship",
+  "text": "You get the shipping label, the packing slip and the bill of lading."
+ },
+ {
+  "id": "049",
+  "start": 379.1,
+  "slot": 0.9,
+  "chapter": "Pick, pack, ship",
+  "text": "Then one manifest per carrier."
+ },
+ {
+  "id": "050",
+  "start": 380,
+  "slot": 10.5,
+  "chapter": "Stay accurate and traceable",
+  "text": "Cycle counts let you check stock without closing the warehouse."
+ },
+ {
+  "id": "051",
+  "start": 390.5,
+  "slot": 3.3,
+  "chapter": "Stay accurate and traceable",
+  "text": "Schedule a count in seconds."
+ },
+ {
+  "id": "052",
+  "start": 393.8,
+  "slot": 9.37,
+  "chapter": "Stay accurate and traceable",
+  "text": "It is a blind count: the person counting cannot see what the system expects, so the count is honest."
+ },
+ {
+  "id": "053",
+  "start": 403.17,
+  "slot": 4.33,
+  "chapter": "Stay accurate and traceable",
+  "text": "Differences go to a manager, and a second person approves."
+ },
+ {
+  "id": "054",
+  "start": 407.5,
+  "slot": 9.57,
+  "chapter": "Stay accurate and traceable",
+  "text": "Lot traceability answers: where did this batch come from, and where did it go?"
+ },
+ {
+  "id": "055",
+  "start": 417.07,
+  "slot": 10.03,
+  "chapter": "Stay accurate and traceable",
+  "text": "Received, on hand, shipped to which customers. If there is a problem, you can recall the lot in one click."
+ },
+ {
+  "id": "056",
+  "start": 427.1,
+  "slot": 6.23,
+  "chapter": "Stay accurate and traceable",
+  "text": "For valuable items, follow each serial number from receipt to customer."
+ },
+ {
+  "id": "057",
+  "start": 433.33,
+  "slot": 6.67,
+  "chapter": "Stay accurate and traceable",
+  "text": "And the audit log records who did what, and when."
+ },
+ {
+  "id": "058",
+  "start": 440,
+  "slot": 15.43,
+  "chapter": "Handle the exceptions",
+  "text": "Returns follow a clear process: request, authorise, receive."
+ },
+ {
+  "id": "059",
+  "start": 455.43,
+  "slot": 6.1,
+  "chapter": "Handle the exceptions",
+  "text": "For each item you decide: restock it, quarantine it, or scrap it."
+ },
+ {
+  "id": "060",
+  "start": 461.53,
+  "slot": 2.4,
+  "chapter": "Handle the exceptions",
+  "text": "Only restocked items return to stock."
+ },
+ {
+  "id": "061",
+  "start": 463.93,
+  "slot": 5.2,
+  "chapter": "Handle the exceptions",
+  "text": "Transfers move stock between locations or sites."
+ },
+ {
+  "id": "062",
+  "start": 469.13,
+  "slot": 1.5,
+  "chapter": "Handle the exceptions",
+  "text": "Kitting builds bundles from components."
+ },
+ {
+  "id": "063",
+  "start": 470.63,
+  "slot": 8.57,
+  "chapter": "Work smarter",
+  "text": "The simulation lets you try new rules on a safe copy, before changing anything real."
+ },
+ {
+  "id": "064",
+  "start": 479.2,
+  "slot": 5.07,
+  "chapter": "Work smarter",
+  "text": "Change a rule and see the effect instantly."
+ },
+ {
+  "id": "065",
+  "start": 484.27,
+  "slot": 8.03,
+  "chapter": "Work smarter",
+  "text": "Current rules and new rules, side by side, with better and worse clearly marked."
+ },
+ {
+  "id": "066",
+  "start": 492.3,
+  "slot": 12.27,
+  "chapter": "Work smarter",
+  "text": "Labor management shows each person's productivity, and assigns open tasks automatically."
+ },
+ {
+  "id": "067",
+  "start": 504.57,
+  "slot": 8.97,
+  "chapter": "Work smarter",
+  "text": "Rules you save apply across the whole warehouse."
+ },
+ {
+  "id": "068",
+  "start": 513.53,
+  "slot": 6.47,
+  "chapter": "Work smarter",
+  "text": "Slotting spots fast sellers stuck in reserve, and suggests the swap."
+ },
+ {
+  "id": "069",
+  "start": 520,
+  "slot": 6.93,
+  "chapter": "Run the business",
+  "text": "Billing turns your activity into customer invoices, using your rate card."
+ },
+ {
+  "id": "070",
+  "start": 526.93,
+  "slot": 5.77,
+  "chapter": "Run the business",
+  "text": "Your customers, with their orders and history."
+ },
+ {
+  "id": "071",
+  "start": 532.7,
+  "slot": 6.03,
+  "chapter": "Run the business",
+  "text": "Your suppliers, and how reliable they are."
+ },
+ {
+  "id": "072",
+  "start": 538.73,
+  "slot": 2.8,
+  "chapter": "Run the business",
+  "text": "And your team on the floor."
+ },
+ {
+  "id": "073",
+  "start": 541.53,
+  "slot": 3.63,
+  "chapter": "Anywhere, on any device",
+  "text": "Press Command-K to search or scan anything, anywhere."
+ },
+ {
+  "id": "074",
+  "start": 545.17,
+  "slot": 5.43,
+  "chapter": "Anywhere, on any device",
+  "text": "Notifications keep you up to date."
+ },
+ {
+  "id": "075",
+  "start": 550.6,
+  "slot": 8.37,
+  "chapter": "Anywhere, on any device",
+  "text": "Power users get keyboard shortcuts."
+ },
+ {
+  "id": "076",
+  "start": 558.97,
+  "slot": 1.03,
+  "chapter": "Anywhere, on any device",
+  "text": "Settings cover company, sites and people."
+ },
+ {
+  "id": "077",
+  "start": 560,
+  "slot": 16.43,
+  "chapter": "Anywhere, on any device",
+  "text": "It works on phones and tablets, and can be installed like an app."
+ },
+ {
+  "id": "078",
+  "start": 576.43,
+  "slot": 0.57,
+  "chapter": "Anywhere, on any device",
+  "text": "Lose signal? It keeps working."
+ },
+ {
+  "id": "079",
+  "start": 577,
+  "slot": 8,
+  "chapter": "Anywhere, on any device",
+  "text": "And an assistant you can simply ask. It prepares changes, but nothing happens until you confirm."
+ },
+ {
+  "id": "080",
+  "start": 585,
+  "slot": 15,
+  "chapter": "One system, every step",
+  "text": "From the truck to the customer's door, Stokka keeps your warehouse simple, accurate and under control. Let's talk about yours."
+ }
+]
