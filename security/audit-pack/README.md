@@ -47,7 +47,7 @@ Multi-tenant: every business table carries `tenant_id`. Companies share one data
 - [x] The two test companies and their accounts were created in production (reported by the owner).
 
 ## 5. Test environment, accounts and rules of engagement
-- Target: the production web app **[OWNER TO ADD URL]**. The API host answers only to the web app (`edge_required` on direct calls), so test through the web app's `/api` path.
+- Target: the production web app **https://wms.titechdigital.it**. The API host answers only to the web app (`edge_required` on direct calls), so test through the web app's `/api` path.
 - Two test companies, `audit-a` and `audit-b`, each with one user per role (Viewer, Operator, Supervisor, Manager, Admin), a warehouse, a product and two locations. Sign-in needs the company slug, email and password. Credentials are delivered over a secure channel, not by email and not in this document.
 - Admin accounts of the test companies do not have two-step sign-in enabled by default; the testers may enrol them to exercise that flow. Company-wide policy requiring it is off.
 - Rules: no denial-of-service, load or stress testing; no social engineering; do not attempt to use any account other than the issued ones, and do not read, copy or change data of companies other than `audit-a` and `audit-b`. Proving that access to another company is possible (for example a single request and response) is a finding and is welcome; bulk extraction is not.
