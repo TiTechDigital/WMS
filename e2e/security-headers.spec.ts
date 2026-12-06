@@ -10,12 +10,25 @@ test("every response carries the security headers", async ({ request }) => {
     expect(h["content-security-policy"], path).toContain("frame-ancestors 'none'");
     expect(h["content-security-policy"], path).toContain("object-src 'none'");
     expect(h["content-security-policy"], path).not.toContain("unsafe-eval");
+    const script = h["content-security-policy"].split("; ").find((d: string) => d.startsWith("script-src")) ?? "";
+    expect(script, path).toMatch(/'nonce-[A-Za-z0-9+/=]+'/);
+    expect(script, path).not.toContain("unsafe-inline");
     expect(h["strict-transport-security"], path).toMatch(/max-age=\d{7,}/);
     expect(h["x-content-type-options"], path).toBe("nosniff");
     expect(h["x-frame-options"], path).toBe("DENY");
     expect(h["referrer-policy"], path).toBe("strict-origin-when-cross-origin");
     expect(h["permissions-policy"], path).toContain("camera=(self)");
   }
+});
+
+test("each page response gets its own script nonce, and Next puts it on its inline scripts", async ({ request }) => {
+  const nonceOf = (csp: string) => /'nonce-([^']+)'/.exec(csp)![1];
+  const a = await request.get("/login"), b = await request.get("/login");
+  const na = nonceOf(a.headers()["content-security-policy"]), nb = nonceOf(b.headers()["content-security-policy"]);
+  expect(na).not.toBe(nb);
+  const html = await a.text();
+  expect(html).toContain(`nonce="${na}"`);
+  expect(html).not.toMatch(/<script(?![^>]*\bnonce=)(?![^>]*\bsrc=)[^>]*>/); // no inline script without the nonce
 });
 
 test("the main screens run under the policy without a single violation", async ({ page }) => {

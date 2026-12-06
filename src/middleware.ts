@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { buildCsp, newNonce } from "@/lib/csp";
 
 /**
  * The only door to the API. Every /api request passes here before Next forwards it to the backend (see `rewrites` in next.config.ts).
@@ -29,9 +30,21 @@ export function edgeHeaders(incoming: Headers, secret: string | undefined, onVer
 }
 
 export function middleware(req: NextRequest) {
-  // EDGE_SECRET may hold the current secret; during a rotation EDGE_SECRET_NEXT is sent instead once the API accepts both.
-  const secret = process.env.EDGE_SECRET_NEXT || process.env.EDGE_SECRET;
-  return NextResponse.next({ request: { headers: edgeHeaders(req.headers, secret, Boolean(process.env.VERCEL)) } });
+  if (req.nextUrl.pathname.startsWith("/api/")) {
+    // EDGE_SECRET may hold the current secret; during a rotation EDGE_SECRET_NEXT is sent instead once the API accepts both.
+    const secret = process.env.EDGE_SECRET_NEXT || process.env.EDGE_SECRET;
+    return NextResponse.next({ request: { headers: edgeHeaders(req.headers, secret, Boolean(process.env.VERCEL)) } });
+  }
+  // Pages and files: a fresh nonce per response. Next reads the policy from the REQUEST header to put the nonce on its own inline scripts.
+  const nonce = newNonce();
+  const csp = buildCsp(nonce, { dev: process.env.NODE_ENV !== "production", extraConnect: process.env.CSP_EXTRA_CONNECT_SRC });
+  const headers = new Headers(req.headers);
+  headers.set("x-nonce", nonce);
+  headers.set("Content-Security-Policy", csp);
+  const res = NextResponse.next({ request: { headers } });
+  res.headers.set("Content-Security-Policy", csp);
+  return res;
 }
 
-export const config = { matcher: "/api/:path*" };
+// Everything except Next's own static files and image optimiser (those are not documents and carry no scripts).
+export const config = { matcher: ["/api/:path*", "/((?!_next/static|_next/image).*)"] };
