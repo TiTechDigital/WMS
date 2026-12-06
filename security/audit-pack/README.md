@@ -50,7 +50,7 @@ Multi-tenant: every business table carries `tenant_id`. Companies share one data
 - Staging URL: …
 - Two companies (to test isolation), each with one user per role (Viewer, Operator, Supervisor, Manager, Admin). Share credentials over a secure channel, not by email.
 - Admin accounts in staging have two-step sign-in so testers can exercise it; share the test authenticator secret only for staging.
-- Rules of engagement: no tests against production, no data exfiltration beyond proof, report critical findings immediately to: … (name, email, phone).
+- Rules of engagement: no tests against production, no data exfiltration beyond proof, report critical findings immediately to: info@titechdigital.it.
 
 ## 6. Known limits (we list these so you do not have to find them)
 1. **Row-level security is not FORCEd.** The table owner bypasses it. Production keeps the owner URL out of the runtime environment (only used for migrations).
@@ -78,4 +78,4 @@ npm audit --omit=dev            # root and apps/api: 0 vulnerabilities at the ti
 Latest results are in `security/phase-2/test-evidence.md` and the CI runs in GitHub Actions.
 
 ## 8. Contacts and disclosure
-Security contact: **[OWNER TO FILL]**. Please send findings privately; we will acknowledge within 2 business days and agree a fix and re-test window.
+Security contact: **info@titechdigital.it**. Please send findings privately; we will acknowledge within 2 business days and agree a fix and re-test window.
