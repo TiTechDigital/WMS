@@ -40,7 +40,7 @@ Multi-tenant: every business table carries `tenant_id`. Companies share one data
 ## 4. Deployment state **[OWNER TO CONFIRM before sending]**
 - [x] Production API runs as `wms_app` with `MIGRATION_DATABASE_URL` set to the owner URL (done during RLS rollout; confirmed working).
 - [ ] Two-step sign-in is enabled (`MFA_ENABLED=1`) and every Admin has enrolled.
-- [ ] The edge secret and `EDGE_ENFORCE` are set on Vercel and Render. If not, state "not enabled" here.
+- [x] The edge secret is set on Vercel (`EDGE_SECRET`) and Render (`EDGE_SECRETS`) and `EDGE_ENFORCE=1` is on. Checked by the owner: a direct request to the API host returns `403 edge_required`; sign-in with two-step code and normal use through the web app work. `TRUST_PROXY` has not yet been removed.
 - [x] Backups: the daily run and the restore verification have each completed successfully in GitHub Actions (reported green by the owner; link the runs when sending).
 - [x] The audit-anchor and security workflows have been run in GitHub Actions and finished green (reported by the owner; link the runs when sending).
 - [ ] Two-factor login on GitHub, Vercel, Render, Neon and Cloudflare for everyone with access.

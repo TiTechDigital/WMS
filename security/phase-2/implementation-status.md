@@ -26,7 +26,7 @@ TESTED means: automated tests written for the specific risk pass locally against
 - **Audit anchor (H3 follow-up): implemented and tested locally** (`audit-anchor.sh`, `audit-anchor.yml`, `audit-anchor.test.ts`); not yet run on GitHub.
 - **Costs and prices** are hidden from roles below Supervisor in the server responses and the screens (`money.view`, tested).
 - **CI security scanning** runs on every push to `main` and weekly; results are in the workflow artifacts and were not reviewed in this session. `npm audit --omit=dev` reports 0 vulnerabilities in both lockfiles (run locally).
-- **Edge secret (H1):** implemented and tested; whether it is enabled on Vercel/Render is not confirmed here.
+- **Edge secret (H1): on in production with `EDGE_ENFORCE=1`** (reported by the owner): the API host refuses direct calls with `edge_required`; the web app works. `TRUST_PROXY` still to be removed after a stable period. Print agents and external webhooks must use the web address.
 
 ## Honest limits
 - Every status above except the production-state list is local-test evidence. Nothing has had an independent assessment yet.
