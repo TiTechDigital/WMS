@@ -59,7 +59,8 @@ Multi-tenant: every business table carries `tenant_id`. Companies share one data
 4. **Login protections are per API instance and per address/account;** they do not stop distributed guessing across many addresses.
 5. **Not independently tested:** the edge-secret behaviour on Vercel (relies on Vercel overwriting client-IP headers), long-lived streaming through the proxy, behaviour of the database role under Neon's pooler beyond what runs in production today, real printers and handhelds.
 6. **Restore time (RTO) has not been measured;** the monthly drill proves restorability, not speed.
-7. Roles are coarse (five fixed roles plus per-person screen visibility). Fine-grained permissions are not supported.
+7. **Two unexplained test failures** were seen once each in the API suite during development (one in device sessions, one in AI tools); each passed on re-run and neither recurred in six consecutive full runs (46 files, 401 tests each). Cause not identified.
+8. Roles are coarse (five fixed roles plus per-person screen visibility). Fine-grained permissions are not supported.
 
 ## 7. How to check our claims quickly
 ```bash
