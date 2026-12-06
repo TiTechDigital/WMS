@@ -12,7 +12,7 @@ export class ApiError extends Error {
 export type Fetch = typeof fetch;
 export interface ApiOptions { baseUrl?: string; fetch?: Fetch }
 
-export interface ApiUser { id: string; email: string; name: string; role: string; siteIds: string[]; extraModules?: string[]; hiddenModules?: string[]; portalCustomer?: string | null }
+export interface ApiUser { id: string; tenantId: string; email: string; name: string; role: string; siteIds: string[]; extraModules?: string[]; hiddenModules?: string[]; portalCustomer?: string | null }
 export interface ManagedUser { id: string; email: string; name: string; role: string; active: boolean; passwordSet: boolean; siteIds: string[]; extraModules: string[]; hiddenModules: string[]; portalCustomer?: string | null; createdAt: string }
 export interface AiStatus { available: boolean; enabled: boolean; model: string; models: string[]; canManage: boolean; dailyTokenBudget: number; usedToday: number; pendingApprovals: number }
 export interface AiSource { type: string; label: string; module: string }
@@ -49,9 +49,10 @@ export interface AsOfRow { inventoryId: string; productId: string; sku: string; 
 export interface MovementRow { key: string; receipts: number; issues: number; net: number; entries: number }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
-  async function send(method: string, path: string, body: unknown, locale: string): Promise<Response> {
+  async function send(method: string, path: string, body: unknown, locale: string, accountKey?: string): Promise<Response> {
     // On the handheld screens the request says so, and carries this device's key, so the server can refuse a switched-off device.
     const headers: Record<string, string> = { "x-locale": locale };
+    if (accountKey) headers["x-stokka-account"] = accountKey;
     if (body !== undefined) headers["content-type"] = "application/json";
     if (typeof location !== "undefined" && location.pathname.startsWith("/handheld")) {
       headers["x-client"] = "handheld";
@@ -64,13 +65,13 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   }
-  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function call<T>(method: string, path: string, body?: unknown, accountKey?: string): Promise<T> {
     let res: Response;
     try {
-      res = await send(method, path, body, getLocale());
+      res = await send(method, path, body, getLocale(), accountKey);
     } catch (e) {
       // No network: keep a write that is safe to repeat and send it when the connection returns.
-      if (looksOffline(e) && isQueueable(method, path, body)) { enqueue({ method, path, body, locale: getLocale() }); return { queued: true } as T; }
+      if (looksOffline(e) && isQueueable(method, path, body) && enqueue({ method, path, body, locale: getLocale() })) return { queued: true } as T;
       throw e;
     }
     const text = await res.text();
@@ -82,7 +83,7 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     return data as T;
   }
   /** Replays queued calls. */
-  const replay = (c: QueuedCall) => send(c.method, c.path, c.body, c.locale).then(async (r) => {
+  const replay = (c: QueuedCall) => send(c.method, c.path, c.body, c.locale, c.by).then(async (r) => {
     const d = (await r.json().catch(() => ({}))) as { message?: string };
     return { ok: r.ok, status: r.status, message: d.message };
   });
@@ -272,7 +273,7 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     confirmPickLine: (siteId: string, id: string, lineId: string, quantity: number, shortReason?: string) => call<{ completed: boolean }>("POST", `${site(siteId)}/pick-tasks/${id}/confirm`, { lineId, quantity, ...(shortReason ? { shortReason } : {}) }),
     setOrderPriority: (siteId: string, id: string, priority: string) => call("POST", `${site(siteId)}/orders/${id}/priority`, { priority }),
     modifyOrderLines: (siteId: string, id: string, lines: { lineId: string; quantity: number }[]) => call("POST", `${site(siteId)}/orders/${id}/lines`, { lines }),
-    sync: () => call<{ responses: Record<string, unknown> }>("GET", "/sync"),
+    sync: (accountKey: string) => call<{ responses: Record<string, unknown> }>("GET", "/sync", undefined, accountKey),
     serials: (siteId: string) => call<{ serials: Record<string, unknown>[] }>("GET", `${site(siteId)}/serials`),
     registerSerials: (siteId: string, b: { productId: string; locationId: string; lot: string; text: string }) => call<{ registered: number }>("POST", `${site(siteId)}/serials`, b),
     serialStatus: (siteId: string, serial: string, status: string, ref?: string) => call("POST", `${site(siteId)}/serials/${encodeURIComponent(serial)}/status`, { status, ref }),

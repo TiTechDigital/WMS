@@ -4,7 +4,7 @@ import { withTx, type Db } from "../db.js";
 import { audit } from "../audit.js";
 import { postMovement } from "../services/ledger.js";
 import { requireAuth, requirePermission, requireSite } from "../plugins/auth.js";
-import { HttpError } from "../errors.js";
+import { HttpError, notFound } from "../errors.js";
 import { can } from "@/lib/domain/permissions";
 
 const Id = z.string().uuid();
@@ -26,7 +26,7 @@ const Movement = z.object({
   productId: Id, locationId: Id,
   lot: z.string().trim().max(60).default(""),
   delta: z.number().int().refine((n) => n !== 0, "delta must not be 0").refine((n) => Math.abs(n) <= 1_000_000),
-  reason: z.string().trim().min(1).max(120),
+  reason: z.enum(["Opening balance", "Receipt", "Adjustment"]),
   ref: z.string().trim().max(60).optional(),
   expiresAt: z.coerce.date().optional(),
   idempotencyKey: z.string().min(8).max(80).optional(),
@@ -91,11 +91,16 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
   });
 
   app.post("/sites/:siteId/stock/movements", async (req, reply) => {
-    const u = requirePermission(req, "inventory.adjust");
+    const u = requirePermission(req, "stock.post");
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const m = Movement.parse(req.body);
     const out = await withTx(db, async (tx) => {
+      const location = (await tx.query("SELECT status FROM locations WHERE id = $1 AND tenant_id = $2 AND site_id = $3 FOR UPDATE", [m.locationId, u.tenantId, siteId])).rows[0];
+      if (!location) throw notFound("Location");
+      if (location.status !== "active") throw new HttpError(409, "location_unavailable", "This location is unavailable.");
+      const inventory = (await tx.query("SELECT hold FROM inventory WHERE tenant_id = $1 AND site_id = $2 AND location_id = $3 AND product_id = $4 AND lot = $5 FOR UPDATE", [u.tenantId, siteId, m.locationId, m.productId, m.lot])).rows[0];
+      if (inventory?.hold) throw new HttpError(409, "stock_on_hold", "That stock is on hold.");
       const r = await postMovement(tx, { tenantId: u.tenantId, siteId, actorUserId: u.id, ...m });
       if (!r.replayed) await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "stock.moved", entity: m.productId, details: { delta: m.delta, reason: m.reason, ref: m.ref } });
       return r;

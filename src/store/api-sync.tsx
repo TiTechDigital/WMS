@@ -7,6 +7,7 @@ import { api, apiSession, API_MODE } from "@/lib/api-session";
 import { toAdjustment, toAppointment, toCycleCount, toInbound, toInspection, toInventory, toLocation, toOrder, toProduct, customersFromOrders, mergeCustomers, toLpn, toPickTask, toDocument, toInvoice, toKit, toKitBuild, toRateCard, toReturn, toSerial, toShipment, toTransfer, withShipments, withProductStatus } from "@/lib/api-mappers";
 import { useAuth } from "@/store/auth";
 import { useWms } from "@/store/wms-store";
+import { ApiError } from "@/lib/api-client";
 import { copyMaps, readSnapshot, restoreMaps, saveSnapshot } from "@/lib/offline-cache";
 import type { Employee, LedgerEntry, Supplier, WarehouseId } from "@/types";
 
@@ -22,11 +23,18 @@ export function ApiSync() {
   const loadSeq = React.useRef(0);
   const load = React.useCallback(async () => {
     const seq = ++loadSeq.current;
+    const account = userRef.current;
+    if (!account?.accountKey) return;
     const now = new Date().toISOString();
     // Fill fresh maps while loading and swap them in one synchronous step, so a click mid-reload never sees empty ids.
     const fresh = { siteIds: new Map<string, string>(), orderIds: new Map<string, string>(), inboundIds: new Map<string, string>(), inboundLineIds: new Map<string, string>(), inboundReceived: new Map<string, number>(), transferIds: new Map<string, string>(), adjustmentIds: new Map<string, string>(), returnIds: new Map<string, string>(), countIds: new Map<string, string>(), shipmentIds: new Map<string, string>(), appointmentIds: new Map<string, string>(), inspectionIds: new Map<string, string>(), invoiceIds: new Map<string, string>(), documentIds: new Map<string, string>(), lpnIds: new Map<string, string>(), taskIds: new Map<string, string>(), orderLineIds: new Map<string, string>(), taskLines: new Map<string, string>(), locationIds: new Map<string, { id: string; code: string; type: string }[]>() };
     // One request carries every list the screens need; a list the signed-in role may not read comes back as null.
-    const { responses } = await api.sync();
+    const { responses } = await api.sync(account.accountKey).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 401 && userRef.current?.accountKey === account.accountKey) {
+        window.dispatchEvent(new Event("wms:session-expired"));
+      }
+      throw error;
+    });
     const pick = <T,>(path: string, fallback: T): T => (responses[path] ?? fallback) as T;
     const { sites } = pick<{ sites: { id: string; code: string }[] }>("/sites", { sites: [] });
     const { products: rawProducts } = pick<{ products: Record<string, unknown>[] }>("/products", { products: [] });
@@ -92,23 +100,23 @@ export function ApiSync() {
       ledger.push(...led.entries.map((e): LedgerEntry => ({ id: String(e.id), timestamp: new Date(String(e.createdAt)).toISOString(), warehouseId: wid, inventoryId: String(e.inventoryId), sku: String(e.sku), lot: String(e.lot ?? ""), locationCode: codeOf.get(String(e.inventoryId)) ?? "", delta: Number(e.delta), balance: Number(e.balance), reason: String(e.reason), ref: String(e.ref ?? ""), actor: "" })));
     }
     const invoices = invRes.invoices.map((r) => { fresh.invoiceIds.set(String(r.number), String(r.id)); return toInvoice(r); });
-    if (seq !== loadSeq.current) return; // a newer reload started meanwhile; its answer is fresher than this one
+    if (seq !== loadSeq.current || account.accountKey !== userRef.current?.accountKey) return; // a newer reload started meanwhile; its answer is fresher than this one
     for (const k of Object.keys(fresh) as (keyof typeof fresh)[]) { const t = apiSession[k] as Map<unknown, unknown>; t.clear(); for (const [a, b] of fresh[k] as Map<unknown, unknown>) t.set(a, b); }
     const payload = { products, locations, inventory, ledger, orders: withShipments(orders, shipments), inbound, transfers, adjustments, returns, counts, shipments, appointments, inspections, serials, kits: kitList.kits.map(toKit), kitBuilds, documents, lpns, pickTasks, invoices, rateCard: cardRes ? toRateCard(cardRes.rateCard) : undefined, customers: mergeCustomers(cus.records, customersFromOrders(orders)), suppliers: sup.records as unknown as Supplier[], employees: emp.records as unknown as Employee[], rules: rulesRes.rules };
     hydrate(payload);
     if (sites.length && !sites.some((s) => s.code === wh.current)) setWarehouseId(sites[0].code as WarehouseId);
     apiSession.hydrated = true; apiSession.snapshotAt = null;
-    // Keep a copy for the next start without a connection.
-    if (userRef.current) void saveSnapshot({ v: 1, savedAt: new Date().toISOString(), user: userRef.current, warehouseId: wh.current, payload, maps: copyMaps(fresh as never) });
+    // Cache this response for the same verified account.
+    void saveSnapshot({ v: 2, savedAt: new Date().toISOString(), user: { ...account, accountKey: account.accountKey }, warehouseId: wh.current, payload, maps: copyMaps(fresh as never) });
   }, [hydrate, setWarehouseId]);
 
   React.useEffect(() => {
     if (!API_MODE) return;
     apiSession.refresh = load;
-    if (status !== "authed" || user?.portalCustomer) return;
+    if (status !== "authed" || user?.portalCustomer || !user?.accountKey) return;
     // Start from this device's copy while the server answers (or without it, when there is no connection).
-    void readSnapshot().then((snap) => {
-      if (!snap || apiSession.hydrated || snap.user.email !== userRef.current?.email) return;
+    void readSnapshot(user.accountKey).then((snap) => {
+      if (!snap || apiSession.hydrated || !snap.user.accountKey || snap.user.accountKey !== userRef.current?.accountKey) return;
       restoreMaps(apiSession as unknown as Record<string, unknown>, snap.maps);
       hydrate(snap.payload as Parameters<typeof hydrate>[0]);
       apiSession.hydrated = true; apiSession.snapshotAt = snap.savedAt;
@@ -118,7 +126,7 @@ export function ApiSync() {
     const back = () => { load().catch(() => undefined); };
     window.addEventListener("online", back);
     return () => window.removeEventListener("online", back);
-  }, [status, user?.portalCustomer, load, hydrate]);
+  }, [status, user?.portalCustomer, user?.accountKey, load, hydrate]);
 
   // Live updates: the server says "something changed", we reload through the normal API (so permissions still apply).
   React.useEffect(() => {
@@ -132,7 +140,7 @@ export function ApiSync() {
       timer = setTimeout(() => { timer = null; load().catch(() => undefined); }, 250);
     });
     return () => { if (timer) clearTimeout(timer); es.close(); };
-  }, [status, user?.portalCustomer, load]);
+  }, [status, user?.portalCustomer, user?.accountKey, load]);
 
   return null;
 }

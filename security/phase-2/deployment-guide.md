@@ -17,7 +17,7 @@ Additive migrations: 032 device-bound sessions + `operators_need_device` (off), 
 | `TRUST_PROXY` | see `docs/OPERATIONS.md` | `1` hop as today |
 | `MFA_ENABLED=1`, `MFA_ENCRYPTION_KEY` (64 hex), `MFA_STEP_UP_MINUTES` | MFA; key in the secret store, never the repo | MFA off |
 | `SESSION_IDLE_MINUTES`, `LOGIN_DELAY_BASE_MS` | idle limit, first wrong-password delay | 120, 300 |
-| `MIGRATION_DATABASE_URL` | owner connection for migrations and seeding (step 4) | falls back to `DATABASE_URL` |
+| `MIGRATION_DATABASE_URL` | owner connection for migrations and seeding (step 4) | required in production |
 | Do **not** set `ALLOW_PRODUCTION_DEMO_SEED`, `ALLOW_SERVER_PRINTING` | | off |
 Remove `SEED_DEMO_PASSWORD`, `SEED_ADMIN_EMAIL`, `SEED_BIG` (ignored in production anyway).
 
@@ -27,7 +27,7 @@ Remove `SEED_DEMO_PASSWORD`, `SEED_ADMIN_EMAIL`, `SEED_BIG` (ignored in producti
 3. Repoint print agents to the web app's `/api` URL. Then set `EDGE_ENFORCE=1`. Rotation: add the new secret to the Render list, change Vercel, remove the old one.
 
 ## 4. Database roles and RLS (H2), needs your approval and a maintenance window
-1. As the owner role (Neon console): `CREATE ROLE wms_app LOGIN PASSWORD '<generated>' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;` then redeploy once so migrations 034/036 grant to it (or run `SELECT apply_runtime_grants();`).
+1. As the owner role (Neon console): `CREATE ROLE wms_app LOGIN PASSWORD '<generated>' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;` then configure both connections in the next step so migrations can grant privileges to it.
 2. Set `MIGRATION_DATABASE_URL` = owner URL, `DATABASE_URL` = `wms_app` URL. Restart. Sign in, open the main screens, run a print job and a handheld pick. If anything shows empty or errors, roll back (`rollback-guide.md`) and read the API log.
 3. Verify in staging first that Neon's pooled endpoint works with the role (`set_config(..., true)` inside explicit transactions is expected to work with transaction pooling; not verified).
 

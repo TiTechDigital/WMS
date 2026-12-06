@@ -22,6 +22,15 @@ describe("documents", () => {
     expect(f.headers["x-content-type-options"]).toBe("nosniff");
     expect(f.headers["content-security-policy"]).toBe("default-src 'none'; sandbox"); // a file opened in the browser can run nothing
   });
+  it("does not reuse document numbers after a deletion", async () => {
+    const operator = await as("Operator");
+    const first = await up(operator);
+    const second = await up(operator);
+    expect(second.json().number).toBe("DOC-10002");
+    const removed = await ctx.app.inject({ method: "DELETE", url: `/documents/${first.json().id}`, headers: { cookie: await as("Manager") } });
+    expect(removed.statusCode).toBe(200);
+    expect((await up(operator)).json().number).toBe("DOC-10003");
+  });
   it("refuses wrong types, disguised files, empty and oversized files, and bad data", async () => {
     const op = await as("Operator");
     expect((await up(op, { name: "run.exe", mime: "application/x-msdownload" })).json().error).toBe("invalid_file");

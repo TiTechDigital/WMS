@@ -15,7 +15,8 @@ services:
       - { key: TRUST_PROXY, value: "1" }                               # fallback only; ignored once EDGE_SECRETS is set
       - { key: EDGE_SECRETS, sync: false }                            # 1-2 secrets (32+ chars) shared with the web app (Vercel EDGE_SECRET); see security/phase-2/api-proxy-security.md
       # EDGE_ENFORCE=1 (refuse requests that did not come through the web app) is set by hand after the secret is verified on a preview deploy.
-      - { key: DATABASE_URL, sync: false }          # Neon connection string (direct, not pooled)
+      - { key: DATABASE_URL, sync: false }          # Restricted runtime role (direct, not pooled)
+      - { key: MIGRATION_DATABASE_URL, sync: false } # Schema owner connection
       - { key: ALLOWED_ORIGINS, sync: false }       # the Vercel address of the web app, e.g. https://stokka.vercel.app
       # Email (Resend). The key is a secret: set it in Render, never in this file.
       - { key: RESEND_API_KEY, sync: false }

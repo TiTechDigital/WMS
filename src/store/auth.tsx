@@ -3,9 +3,9 @@
 import * as React from "react";
 import { applySession, CURRENT_USER, type SessionUser } from "@/lib/session";
 import { API_MODE, api, apiSession } from "@/lib/api-session";
-import { clearSnapshot, readSnapshot } from "@/lib/offline-cache";
+import { clearSnapshot } from "@/lib/offline-cache";
 import { cleanQueue, setQueueOwner } from "@/lib/offline-queue";
-import { looksOffline } from "@/lib/offline-queue";
+import { ApiError } from "@/lib/api-client";
 import { can as canRole, ROLES, type AppRole, type Permission } from "@/lib/domain/permissions";
 import { effectiveModules, type ModuleKey } from "@/lib/domain/modules";
 
@@ -26,7 +26,7 @@ interface AuthCtx {
 }
 const Ctx = React.createContext<AuthCtx | null>(null);
 
-const fromApi = (u: { name: string; email: string; role: string; extraModules?: string[]; hiddenModules?: string[]; portalCustomer?: string | null }): SessionUser => ({ name: u.name, email: u.email, role: u.role as AppRole, extraModules: u.extraModules, hiddenModules: u.hiddenModules, portalCustomer: u.portalCustomer ?? null });
+const fromApi = (u: { id: string; tenantId: string; name: string; email: string; role: string; extraModules?: string[]; hiddenModules?: string[]; portalCustomer?: string | null }): SessionUser => ({ accountKey: `${u.tenantId}:${u.id}`, name: u.name, email: u.email, role: u.role as AppRole, extraModules: u.extraModules, hiddenModules: u.hiddenModules, portalCustomer: u.portalCustomer ?? null });
 
 const isUser = (v: unknown): v is SessionUser => {
   const u = v as SessionUser;
@@ -44,10 +44,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (API_MODE) {
       // The session is a server cookie we cannot read: ask the server who we are.
-      api.me().then((u) => { const s = fromApi(u); applySession(s); setQueueOwner(s.email); cleanQueue(); setUser(s); setStatus("authed"); }).catch(async (e) => {
-        // No connection is not the same as signed out: a device that was signed in keeps working from its saved copy.
-        const snap = looksOffline(e) ? await readSnapshot() : null;
-        if (snap) { applySession(snap.user); setQueueOwner(snap.user.email); cleanQueue(); setUser(snap.user); setStatus("authed"); } else setStatus("anon");
+      api.me().then((u) => {
+        const s = fromApi(u);
+        applySession(s);
+        setQueueOwner(s.accountKey ?? null);
+        cleanQueue();
+        setUser(s);
+        setStatus("authed");
+      }).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 401) void clearSnapshot();
+        setQueueOwner(null);
+        setStatus("anon");
       });
       return;
     }
@@ -65,9 +72,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setStatus("anon");
   }, []);
 
+  React.useEffect(() => {
+    if (!API_MODE) return;
+    const expire = () => {
+      setQueueOwner(null);
+      void clearSnapshot();
+      apiSession.hydrated = false;
+      apiSession.snapshotAt = null;
+      setUser(null);
+      setStatus("anon");
+    };
+    window.addEventListener("wms:session-expired", expire);
+    return () => window.removeEventListener("wms:session-expired", expire);
+  }, []);
+
   const signIn = React.useCallback((u: SessionUser) => {
     applySession(u);
-    setQueueOwner(u.email);
+    setQueueOwner(null);
     try {
       window.localStorage.setItem(KEY, JSON.stringify(u));
     } catch {
@@ -81,7 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const u = await api.login(tenant, email, password, code);
     const s = fromApi(u);
     applySession(s);
-    setQueueOwner(s.email);
+    setQueueOwner(s.accountKey ?? null);
     cleanQueue();
     setUser(s);
     setStatus("authed");
@@ -89,7 +110,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = React.useCallback(() => {
-    cleanQueue(); setQueueOwner(null); // drop refused changes; unsent ones stay for their author only
+    cleanQueue(); setQueueOwner(null);
     if (API_MODE) { void api.logout().catch(() => undefined); void clearSnapshot(); apiSession.hydrated = false; apiSession.snapshotAt = null; }
     try {
       window.localStorage.removeItem(KEY);

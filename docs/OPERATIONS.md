@@ -94,7 +94,7 @@ Pianificare `backup.sh` ogni notte (cron o scheduler del provider) e `restore-ch
 
 - Migration 025 adds device config and commands (delivered on check-in, acknowledged once); 026 adds `label_templates`; 027 adds `automation_endpoints` and `automation_deliveries`. They run automatically on API start; check the Render logs.
 - The API process also runs the automation sender (retries with backoff, every few seconds). With several API instances each delivery is claimed with a row lock, so it is sent once.
-- Privacy: handhelds keep a copy of company data in the browser (IndexedDB) for offline use; it is deleted on sign-out. Use device lock or MDM on shared terminals.
+- Privacy: handhelds keep a copy of company data in the browser (IndexedDB) for offline use; it is deleted on sign-out. Reopening the app requires an online session check before it loads the local copy. Use device lock or MDM on shared terminals.
 - Task claims and skills are not enforced by the server; the hazmat rule is not enforced server-side.
 - Automation: signing secret and inbound key are shown once and stored; losing them means removing and re-adding the endpoint. The server only calls https addresses, or http addresses in private ranges, and refuses loopback, link-local and cloud metadata addresses after resolving the name.
 

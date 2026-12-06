@@ -21,6 +21,13 @@ describe("sync", () => {
     expect(sync["/invoices"]).toBeNull();
     expect(sync["/products"].products).toHaveLength(1);
   });
+  it("refuses a sync request if the browser switched accounts", async () => {
+    const cookie = await as("Manager");
+    const account = `${ctx.world.tenantId}:${ctx.world.users.Manager.id}`;
+    const sync = (expected: string) => ctx.app.inject({ method: "GET", url: "/sync", headers: { cookie, "x-stokka-account": expected } });
+    expect((await sync(account)).statusCode).toBe(200);
+    expect((await sync(`${ctx.world.tenantId}:${ctx.world.users.Viewer.id}`)).statusCode).toBe(401);
+  });
   it("needs a session", async () => {
     expect((await ctx.app.inject({ method: "GET", url: "/sync" })).statusCode).toBe(401);
   });

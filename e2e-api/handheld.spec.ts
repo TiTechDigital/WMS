@@ -147,7 +147,7 @@ test("an Admin changes handheld rules on the server, and an enrolled device repo
   }
 });
 
-test("a handheld restarted without a connection still shows its saved stock and keeps working", async ({ page, context }) => {
+test("a restarted handheld verifies the session before showing saved stock", async ({ page, context }) => {
   const sup = await api("Supervisor");
   const src = await freeStock(sup, 5);
   await signIn(page, "Supervisor");
@@ -157,16 +157,17 @@ test("a handheld restarted without a connection still shows its saved stock and 
   // The first visit may happen before the service worker takes over; a second one is certain to be saved by it.
   await page.reload();
   await expect.poll(() => page.evaluate(async () => (await (await caches.open("stokka-pages-v2")).keys()).some((r) => new URL(r.url).pathname === "/handheld/lookup"))).toBe(true);
-  await expect.poll(() => page.evaluate(() => new Promise<boolean>((r) => { const q = indexedDB.open("stokka-offline"); q.onsuccess = () => { try { const g = q.result.transaction("snapshot").objectStore("snapshot").get("current"); g.onsuccess = () => r(!!g.result); g.onerror = () => r(false); } catch { r(false); } }; q.onerror = () => r(false); }))).toBe(true);
+  await expect.poll(() => page.evaluate(() => new Promise<boolean>((r) => { const q = indexedDB.open("stokka-offline"); q.onsuccess = () => { try { const g = q.result.transaction("snapshot").objectStore("snapshot").count(); g.onsuccess = () => r(!!g.result); g.onerror = () => r(false); } catch { r(false); } }; q.onerror = () => r(false); }))).toBe(true);
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByTestId("saved-copy")).toBeVisible();
-  await expect(page.getByText("Loading…")).toHaveCount(0);
-  await scan(page, src.sku);
-  await expect(page.getByText(src.locationCode).first()).toBeVisible(); // looked up from the saved copy
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByTestId("saved-copy")).toHaveCount(0);
+  await expect(page.getByText(src.locationCode)).toHaveCount(0);
   await context.setOffline(false);
-  await expect(page.getByTestId("saved-copy")).toHaveCount(0, { timeout: 20_000 }); // the server answered; the copy is no longer on screen
+  await page.goto("/handheld/lookup");
+  await scan(page, src.sku);
+  await expect(page.getByText(src.locationCode).first()).toBeVisible();
   sup.dispose();
 });
 

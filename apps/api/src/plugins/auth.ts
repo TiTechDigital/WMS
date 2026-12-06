@@ -16,6 +16,10 @@ export function authPlugin(app: FastifyInstance, db: Db) {
   app.addHook("onRequest", async (req) => {
     const token = req.cookies[config.cookieName];
     req.auth = token ? await userForToken(db, token) : null;
+    const expectedAccount = req.headers["x-stokka-account"];
+    if (expectedAccount !== undefined && (!req.auth || expectedAccount !== `${req.auth.tenantId}:${req.auth.id}`)) {
+      throw new HttpError(401, "account_changed", "Sign in to the account that opened this page.");
+    }
   });
   // From here on the handler (and everything it awaits) works as the signed-in person's company: the database enforces it, not just the queries' WHERE clauses.
   app.addHook("preHandler", (req, _reply, done) => { if (req.auth) enterTenantScope(req.auth.tenantId, done); else done(); });

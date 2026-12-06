@@ -19,7 +19,13 @@ async function shipped(number: string, customer: string, qty = 4) {
 
 describe("billing", () => {
   it("issues an invoice from shipped orders using the rate card, once per order", async () => {
-    await shipped("SO-1", "Acme Retail", 4); await shipped("SO-2", "Acme Retail", 6); await shipped("SO-3", "Other Co", 1);
+    const orderId = await shipped("SO-1", "Acme Retail", 4);
+    await shipped("SO-2", "Acme Retail", 6); await shipped("SO-3", "Other Co", 1);
+    // Shipment estimates must never contribute to customer invoices.
+    await ctx.db.query(
+      "INSERT INTO shipments(tenant_id, site_id, number, order_id, carrier, service, cost) VALUES ($1,$2,'SHIP-1',$3,'Carrier','Ground',500)",
+      [ctx.world.tenantId, ctx.world.siteId, orderId],
+    );
     const mgr = await as("Manager");
     await call("PUT", "/billing/rate-card", mgr, { perPickLine: 1, perUnit: 0.5, perCarton: 2, freightMarkupPct: 0, taxPct: 10, minimumCharge: 0 });
     const r = await call("POST", "/invoices", mgr, { customer: "Acme Retail", from: today(), to: today() });

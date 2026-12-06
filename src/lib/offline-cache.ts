@@ -1,13 +1,13 @@
 import type { SessionUser } from "@/lib/session";
 
 /**
- * A copy of what the server last sent, kept in the browser's IndexedDB, so a handheld that is restarted away from Wi-Fi still has
- * its products, locations and stock to look at and work from. It is replaced on every load, and removed when the person signs out.
+ * A copy of the account's last server response, kept in IndexedDB for use after the account has been verified.
+ * It is replaced on every load and removed on sign-out.
  */
 export interface Snapshot {
-  v: 1;
+  v: 2;
   savedAt: string;
-  user: SessionUser;
+  user: SessionUser & { accountKey: string };
   warehouseId: string;
   /** What the store was given. IndexedDB stores objects and Maps as they are. */
   payload: unknown;
@@ -15,7 +15,7 @@ export interface Snapshot {
   maps: Record<string, Map<string, unknown>>;
 }
 
-const DB = "stokka-offline", STORE = "snapshot", KEY = "current";
+const DB = "stokka-offline", STORE = "snapshot";
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -33,9 +33,13 @@ const run = async <T,>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRe
   } finally { db.close(); }
 };
 
-export const saveSnapshot = (s: Snapshot): Promise<boolean> => run("readwrite", (st) => st.put(s, KEY)).then(() => true, () => false);
-export const readSnapshot = (): Promise<Snapshot | null> => run<Snapshot | undefined>("readonly", (st) => st.get(KEY)).then((s) => (s && s.v === 1 ? s : null), () => null);
-export const clearSnapshot = (): Promise<boolean> => run("readwrite", (st) => st.delete(KEY)).then(() => true, () => false);
+export const saveSnapshot = (s: Snapshot): Promise<boolean> => run("readwrite", (st) => {
+  st.clear(); // keep only the latest account's snapshot on the device
+  return st.put(s, s.user.accountKey);
+}).then(() => true, () => false);
+export const readSnapshot = (accountKey: string): Promise<Snapshot | null> =>
+  run<Snapshot | undefined>("readonly", (st) => st.get(accountKey)).then((s) => (s && s.v === 2 ? s : null), () => null);
+export const clearSnapshot = (): Promise<boolean> => run("readwrite", (st) => st.clear()).then(() => true, () => false);
 
 /** Copies the id maps so later changes to the live ones cannot alter what was saved. */
 export const copyMaps = (m: Record<string, Map<string, unknown>>): Snapshot["maps"] => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, new Map(v)]));

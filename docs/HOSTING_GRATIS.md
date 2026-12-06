@@ -18,7 +18,8 @@ Tre servizi gratuiti, nessuna carta richiesta in genere (**controlla i limiti su
 ## Passi (circa 20 minuti)
 1. **Neon**: crea un progetto, copia la stringa di connessione **diretta** (non quella «pooled»: il tempo reale usa `LISTEN`). L'estensione `btree_gist` viene creata dalle migrazioni.
 2. **Render**: «New → Blueprint», scegli questo repository (`render.yaml`). Imposta:
-   - `DATABASE_URL`: la stringa di Neon;
+   - `DATABASE_URL`: la stringa diretta del ruolo di esecuzione limitato, come descritto nella [guida al deploy](../security/phase-2/deployment-guide.md);
+   - `MIGRATION_DATABASE_URL`: la stringa diretta del proprietario dello schema;
    - `SEED_DEMO_PASSWORD`: una password di almeno 12 caratteri (crea l'azienda `demo` con utenti `viewer@demo.test`, `operator@demo.test`, `supervisor@demo.test`, `manager@demo.test`, `admin@demo.test` **solo se il database è vuoto**);
    - `ALLOWED_ORIGINS`: l'indirizzo Vercel del passo 3 (puoi metterlo dopo e riavviare).
    Annota l'indirizzo, es. `https://stokka-api.onrender.com`; `…/health` deve rispondere `{"ok":true}`.

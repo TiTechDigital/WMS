@@ -100,8 +100,10 @@ describe("stock routes", () => {
     const viewer = await login(ctx.app, w.users.Viewer.email);
     expect((await ctx.app.inject({ method: "POST", url, headers: { cookie: viewer.cookie }, payload: body })).statusCode).toBe(403);
     expect((await ctx.app.inject({ method: "POST", url, payload: body })).statusCode).toBe(401);
-    const sup = await login(ctx.app, w.users.Supervisor.email);
-    const ok = await ctx.app.inject({ method: "POST", url, headers: { cookie: sup.cookie }, payload: body });
+    const operator = await login(ctx.app, w.users.Operator.email);
+    expect((await ctx.app.inject({ method: "POST", url, headers: { cookie: operator.cookie }, payload: body })).statusCode).toBe(403);
+    const manager = await login(ctx.app, w.users.Manager.email);
+    const ok = await ctx.app.inject({ method: "POST", url, headers: { cookie: manager.cookie }, payload: body });
     expect(ok.statusCode).toBe(201);
     const inv = await ctx.app.inject({ method: "GET", url: `/sites/${w.siteId}/inventory`, headers: { cookie: viewer.cookie } });
     expect(inv.json().inventory[0]).toMatchObject({ sku: "WIDGET-1", total: 5, available: 5 });
@@ -109,8 +111,8 @@ describe("stock routes", () => {
     expect(led.statusCode).toBe(200);
 
     // a user who is not assigned to the site is refused
-    await ctx.db.query("DELETE FROM user_sites WHERE user_id = $1", [w.users.Supervisor.id]);
-    expect((await ctx.app.inject({ method: "POST", url, headers: { cookie: sup.cookie }, payload: body })).statusCode).toBe(404);
+    await ctx.db.query("DELETE FROM user_sites WHERE user_id = $1", [w.users.Manager.id]);
+    expect((await ctx.app.inject({ method: "POST", url, headers: { cookie: manager.cookie }, payload: body })).statusCode).toBe(404);
 
     // another tenant cannot see this site (404, not 403, so existence is not revealed)'s data
     const { seedWorld } = await import("./helpers.js");

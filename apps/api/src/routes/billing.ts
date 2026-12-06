@@ -5,7 +5,7 @@ import { audit } from "../audit.js";
 import { requireAuth, requirePermission } from "../plugins/auth.js";
 import { conflict, HttpError, notFound } from "../errors.js";
 import { buildInvoice, DEFAULT_RATE_CARD, validateRateCard, type StorageUse } from "@/lib/domain/billing";
-import type { Order, RateCard, Shipment } from "@/types";
+import type { Order, RateCard } from "@/types";
 
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Card = z.object({ perPickLine: z.number(), perUnit: z.number(), perCarton: z.number(), freightMarkupPct: z.number(), taxPct: z.number(), minimumCharge: z.number(), storagePerPalletDay: z.number().optional(), storagePerUnitDay: z.number().optional() });
@@ -78,13 +78,12 @@ export function billingRoutes(app: FastifyInstance, db: Db) {
             AND NOT EXISTS (SELECT 1 FROM invoice_orders io WHERE io.order_id = o.id AND io.live)
           ORDER BY o.number`, [u.tenantId, b.customer, b.from, b.to])).rows;
       const orders = orows.map((r) => ({ id: r.id as string, lines: ((r.qtys ?? []) as number[]).map((q) => ({ quantity: q })), cartons: r.cartons as number })) as unknown as Order[];
-      const ships = (await tx.query(
-        `SELECT order_id AS "orderId", status, cost::float8 AS cost FROM shipments WHERE tenant_id = $1 AND order_id = ANY($2::uuid[])`, [u.tenantId, orows.map((r) => r.id)])).rows as unknown as Shipment[];
-      const n = (await tx.query("SELECT count(*)::int AS n FROM invoices WHERE tenant_id = $1", [u.tenantId])).rows[0].n as number;
-      const number = `INV-${10001 + n}`;
+      const { rows } = await tx.query("UPDATE tenants SET next_invoice_number = next_invoice_number + 1 WHERE id = $1 RETURNING next_invoice_number - 1 AS number", [u.tenantId]);
+      const number = `INV-${rows[0].number}`;
       const card = await cardFor(tx, u.tenantId, b.customer);
       const stored = await storageUse(tx, u.tenantId, b.customer, b.from, b.to);
-      const inv = buildInvoice({ id: b.customer, name: b.customer }, orders, ships, card, b.from, b.to, number, new Date().toISOString(), stored.use);
+      // Label estimates come from the client and are excluded from customer charges.
+      const inv = buildInvoice({ id: b.customer, name: b.customer }, orders, [], card, b.from, b.to, number, new Date().toISOString(), stored.use);
       if (!inv) throw new HttpError(422, "nothing_to_bill", "No shipped, unbilled orders in that period.");
       const id = (await tx.query(
         `INSERT INTO invoices(tenant_id, number, customer, period_from, period_to, lines, subtotal, tax, total, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,

@@ -3,6 +3,7 @@ export type AppRole = (typeof ROLES)[number];
 
 export type Permission =
   | "inventory.adjust"
+  | "stock.post"
   | "adjustment.approve"
   | "count.manage"
   | "count.approve"
@@ -35,6 +36,7 @@ const MIN_ROLE: Record<Permission, AppRole> = {
   "inbound.receive": "Operator",
   "transfer.create": "Operator",
   "inventory.adjust": "Operator",
+  "stock.post": "Manager",
   "returns.process": "Operator",
   "count.manage": "Supervisor",
   "order.release": "Supervisor",

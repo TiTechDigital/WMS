@@ -7,23 +7,23 @@ beforeEach(() => { localStorage.clear(); setQueueOwner(null); });
 
 describe("offline queue on a shared handheld", () => {
   it("tags changes with their author and replays them only for that author", async () => {
-    setQueueOwner("Ann@x.test"); enqueue(call);
-    setQueueOwner("bob@x.test"); enqueue(call);
-    expect(readQueue().map((c) => c.by)).toEqual(["ann@x.test", "bob@x.test"]);
+    setQueueOwner("tenant-a:user-a"); enqueue(call);
+    setQueueOwner("tenant-b:user-b"); enqueue(call);
+    expect(readQueue().map((c) => c.by)).toEqual(["tenant-a:user-a", "tenant-b:user-b"]);
     const sent: string[] = [];
     await flushQueue(async (c) => { sent.push(c.by!); return { ok: true, status: 200 }; });
-    expect(sent).toEqual(["bob@x.test"]); // Ann's change was not sent under Bob's sign-in
-    expect(readQueue().map((c) => c.by)).toEqual(["ann@x.test"]);
-    setQueueOwner("ann@x.test");
+    expect(sent).toEqual(["tenant-b:user-b"]); // Ann's change was not sent under Bob's sign-in
+    expect(readQueue().map((c) => c.by)).toEqual(["tenant-a:user-a"]);
+    setQueueOwner("tenant-a:user-a");
     await flushQueue(async () => ({ ok: true, status: 200 }));
     expect(readQueue()).toEqual([]);
   });
-  it("cleanup drops refused changes and other people's changes older than a day, keeping fresh ones", () => {
-    setQueueOwner("ann@x.test"); enqueue(call); enqueue(call);
+  it("cleanup keeps recent refused changes available to their account", () => {
+    setQueueOwner("tenant-a:user-a"); enqueue(call); enqueue(call);
     const q = readQueue(); q[0].failed = "refused"; localStorage.setItem("wms.offlineQueue", JSON.stringify(q));
-    setQueueOwner("bob@x.test");
+    setQueueOwner("tenant-b:user-b");
     cleanQueue();
-    expect(readQueue()).toHaveLength(1); // the refused one is gone, Ann's fresh one waits for Ann
+    expect(readQueue()).toHaveLength(2);
     cleanQueue(Date.now() + 25 * 3600_000);
     expect(readQueue()).toHaveLength(0);
   });

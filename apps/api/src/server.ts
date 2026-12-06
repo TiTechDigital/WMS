@@ -7,10 +7,28 @@ import { planStartupSeeding, runStartupSeeding, shouldBuildDemoLayouts } from ".
 const log = (m: string) => console.log(`[startup] ${m}`);
 log(`connecting to database host ${(() => { try { return new URL(config.databaseUrl).host; } catch { return "(unreadable DATABASE_URL)"; } })()}`);
 // The app connects as a restricted runtime role (DATABASE_URL). Schema changes and seeding need the owner role (MIGRATION_DATABASE_URL);
-// when it is not set, one connection does both, exactly as before.
+// Development may use one connection for both.
 const db = createPool();
 const ownerDb = process.env.MIGRATION_DATABASE_URL ? createPool(process.env.MIGRATION_DATABASE_URL) : db;
 try { await db.query("SELECT 1"); log("database reachable"); } catch (e) { console.error(`[startup] cannot reach the database: ${(e as Error).message}`); process.exit(1); }
+if (process.env.NODE_ENV === "production") {
+  if (ownerDb === db) throw new Error("Production requires MIGRATION_DATABASE_URL and a separate restricted DATABASE_URL.");
+  const { rows } = await db.query(`
+    SELECT EXISTS (
+      SELECT 1 FROM pg_roles r
+       WHERE (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb)
+         AND pg_has_role(session_user, r.oid, 'MEMBER')
+    ) OR EXISTS (
+      SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+         AND pg_has_role(session_user, c.relowner, 'MEMBER')
+    ) AS unrestricted
+  `);
+  if (rows[0]?.unrestricted !== false) throw new Error("The runtime database role must be restricted and must not own application tables.");
+  const owner = (await ownerDb.query("SELECT current_user AS role")).rows[0].role;
+  const { rows: membership } = await db.query("SELECT pg_has_role(session_user, $1::name, 'MEMBER') AS can_use_owner", [owner]);
+  if (membership[0].can_use_owner) throw new Error("The runtime database role must be separate from the migration role.");
+}
 const applied = await migrate(ownerDb);
 log(`migrations done (${applied.length} applied now)`);
 // Free test hosting has no shell, so a brand-new empty database can fill itself with demo data once. Never runs if any company exists.

@@ -47,9 +47,8 @@ export function documentRoutes(app: FastifyInstance, db: Db) {
     if (bad) throw new HttpError(422, "invalid_file", bad);
     if (!signatureOk(b.mime, bytes)) throw new HttpError(422, "invalid_file", "The file's contents do not match its type.");
     const out = await withTx(db, async (tx) => {
-      await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`doc:${u.tenantId}`]);
-      const n = (await tx.query("SELECT count(*)::int AS n FROM documents WHERE tenant_id = $1", [u.tenantId])).rows[0].n as number;
-      const number = `DOC-${10001 + n}`;
+      const { rows } = await tx.query("UPDATE tenants SET next_document_number = next_document_number + 1 WHERE id = $1 RETURNING next_document_number - 1 AS number", [u.tenantId]);
+      const number = `DOC-${rows[0].number}`;
       const id = (await tx.query(
         "INSERT INTO documents(tenant_id, site_id, number, name, mime, size, kind, ref, content, uploaded_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
         [u.tenantId, siteId, number, name, b.mime, bytes.length, b.kind, b.ref, bytes, u.id])).rows[0].id as string;

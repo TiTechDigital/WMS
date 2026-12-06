@@ -121,7 +121,10 @@ export function layoutRoutes(app: FastifyInstance, db: Db) {
            SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::numeric[], $6::numeric[], $7::numeric[], $8::numeric[], $9::text[], $10::jsonb[])
            ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.kind, x = EXCLUDED.x, y = EXCLUDED.y, w = EXCLUDED.w, h = EXCLUDED.h, label = EXCLUDED.label, props = EXCLUDED.props
              WHERE layout_items.tenant_id = EXCLUDED.tenant_id AND layout_items.site_id = EXCLUDED.site_id`,
-          [b.items.map((i) => i.id), b.items.map(() => u.tenantId), b.items.map(() => siteId), b.items.map((i) => i.kind), b.items.map((i) => i.x), b.items.map((i) => i.y), b.items.map((i) => i.w), b.items.map((i) => i.h), b.items.map((i) => i.label), b.items.map((i) => JSON.stringify(props.get(i.id)))]);
+          [b.items.map((i) => i.id), b.items.map(() => u.tenantId), b.items.map(() => siteId), b.items.map((i) => i.kind), b.items.map((i) => i.x), b.items.map((i) => i.y), b.items.map((i) => i.w), b.items.map((i) => i.h), b.items.map((i) => i.label), b.items.map((i) => JSON.stringify(props.get(i.id)))]).catch((error: { code?: string }) => {
+          if (error.code === "42501" || error.code === "23505") throw conflict("item_conflict", "One of the items already belongs to another plan.");
+          throw error;
+        });
         if (r.rowCount !== b.items.length) throw conflict("item_conflict", "One of the items already belongs to another plan.");
       }
 

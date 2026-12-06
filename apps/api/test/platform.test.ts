@@ -52,7 +52,7 @@ describe("realtime", () => {
     const app = buildApp(runtimeDb());
     await app.listen({ port: 0, host: "127.0.0.1" });
     const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
-    const a = (await login(app, w.users.Viewer.email)).cookie, writer = (await login(app, w.users.Supervisor.email)).cookie;
+    const a = (await login(app, w.users.Viewer.email)).cookie, writer = (await login(app, w.users.Manager.email)).cookie;
     const { seedWorld } = await import("./helpers.js");
     const other = await seedWorld(ctx.db, "globex");
     const o = (await login(app, other.users.Viewer.email, "globex")).cookie;

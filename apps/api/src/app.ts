@@ -213,7 +213,26 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
       await Promise.all(global.map(async (p) => { responses[p] = await one(p); }));
       const sites = ((responses["/sites"] as { sites?: { id: string }[] } | null)?.sites ?? []);
       const perSite = ["inventory", "locations", "ledger?limit=200", "orders", "inbound", "transfer-orders", "adjustments", "rma", "counts", "shipments", "dock-appointments", "inspections", "serials", "kit-builds", "documents", "lpns", "pick-tasks"];
-      await Promise.all(sites.flatMap((s) => perSite.map(async (p) => { responses[`/sites/${s.id}/${p}`] = await one(`/sites/${s.id}/${p}`); })));
+      const loadSiteList = async (path: string, resource: string) => {
+      const first = await one(path);
+      if (resource !== "orders" || !first) return first;
+
+      type OrderPage = { orders: unknown[]; nextBefore: string | null };
+      const recent = first as OrderPage;
+      const orders = [...recent.orders];
+      let before = recent.nextBefore;
+      while (before) {
+        const page = await one(`${path}?status=open&before=${encodeURIComponent(before)}`) as OrderPage | null;
+        if (!page) throw new HttpError(503, "sync_unavailable", "Could not load open orders. Try again.");
+        orders.push(...page.orders);
+        before = page.nextBefore;
+      }
+      return { ...recent, orders };
+    };
+    await Promise.all(sites.flatMap((s) => perSite.map(async (resource) => {
+      const path = `/sites/${s.id}/${resource}`;
+      responses[path] = await loadSiteList(path, resource);
+    })));
       return { responses };
     });
 

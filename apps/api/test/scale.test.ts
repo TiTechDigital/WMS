@@ -33,6 +33,15 @@ describe("paging and filters on big lists", () => {
     expect((await get(`/sites/${ctx.world.siteId}/inventory?limit=5&q=%25`)).inventory).toEqual([]); // a percent sign is text, not a wildcard
   });
 
+  it("keeps older open orders visible in sync without including older closed orders", async () => {
+    await bulkWorld();
+    const path = `/sites/${ctx.world.siteId}/orders`;
+    const { responses } = await get("/sync");
+    const orders = responses[path].orders as { number: string; status: string }[];
+    expect(orders.filter((order) => order.status === "new")).toHaveLength(800);
+    expect(orders.some((order) => order.number === "SO-01200")).toBe(false);
+  });
+
   it("without a limit the full list still comes back, as before", async () => {
     await bulkWorld();
     expect((await get(`/sites/${ctx.world.siteId}/inventory`)).inventory).toHaveLength(3000);

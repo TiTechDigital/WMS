@@ -39,10 +39,11 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     const u = requireAuth(req);
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
-    const q = z.object({ limit: z.coerce.number().int().min(1).max(500).default(200), before: z.string().regex(/^[^|]+\|[0-9a-f-]{36}$/).optional(), status: z.enum(["new", "allocated", "picked", "shipped", "cancelled"]).optional(), q: z.string().trim().max(60).optional() }).parse(req.query);
+    const q = z.object({ limit: z.coerce.number().int().min(1).max(500).default(200), before: z.string().regex(/^[^|]+\|[0-9a-f-]{36}$/).optional(), status: z.enum(["new", "allocated", "picked", "shipped", "cancelled", "open"]).optional(), q: z.string().trim().max(60).optional() }).parse(req.query);
     const where = ["o.tenant_id = $1", "o.site_id = $2"];
     const args: unknown[] = [u.tenantId, siteId];
-    if (q.status) { args.push(q.status); where.push(`o.status = $${args.length}`); }
+    if (q.status === "open") where.push("o.status IN ('new', 'allocated', 'picked')");
+    else if (q.status) { args.push(q.status); where.push(`o.status = $${args.length}`); }
     if (q.before) { const [at, id] = q.before.split("|"); args.push(at, id); where.push(`(o.created_at, o.id) < ($${args.length - 1}::timestamptz, $${args.length}::uuid)`); }
     if (q.q) { args.push(q.q.toLowerCase().replace(/[%_\\]/g, (c) => "\\" + c) + "%"); where.push(`(lower(o.number) LIKE $${args.length} OR lower(o.customer) LIKE $${args.length})`); }
     const { rows } = await db.query(

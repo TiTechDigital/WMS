@@ -55,7 +55,7 @@ export function BillingView() {
   return (
     <div className="space-y-4">
       <PageHeader title={tr("Billing")} description={tr("Activity-based invoicing for customers from shipped orders")} />
-      <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{API_MODE ? tr("Charges cover picks, units, cartons, freight pass-through and storage (pallet-days and unit-days from the daily stock snapshots, for products the client owns).") : tr("Charges cover picks, units, cartons and freight pass-through. Storage billing needs the server, where stock has owners and daily snapshots.")}</p>
+      <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{API_MODE ? tr("Charges cover picks, units, cartons and storage. Sample shipment estimates are excluded from invoices.") : tr("Charges cover picks, units, cartons and freight pass-through. Storage billing needs the server, where stock has owners and daily snapshots.")}</p>
       <Kpis items={[["Invoices", live.length], ["Outstanding", formatCurrency(live.filter((i) => i.status === "issued").reduce((t, i) => t + i.total, 0), true)], ["Paid", formatCurrency(live.filter((i) => i.status === "paid").reduce((t, i) => t + i.total, 0), true)], ["Customers", customers.length]]} />
       <div className="grid gap-3 lg:grid-cols-2">
         <form onSubmit={generate} aria-label={tr("Generate invoice")} className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">

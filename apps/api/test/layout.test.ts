@@ -124,7 +124,7 @@ describe("floor plan", () => {
     const r = rack();
     await save(mine, [r]);
     expect((await ctx.app.inject({ method: "GET", url: `/sites/${ctx.world.siteId}/layout`, headers: { cookie: theirs } })).statusCode).toBe(404);
-    expect((await save(theirs, [rack({ id: r.id })], 0, {}).then(() => put(theirs, { revision: 0, widthM: 40, heightM: 30, gridM: 0.5, items: [rack({ id: r.id })] }, other.siteId))).statusCode).toBe(409);
+    expect((await put(theirs, { revision: 0, widthM: 40, heightM: 30, gridM: 0.5, items: [rack({ id: r.id })] }, other.siteId)).statusCode).toBe(409);
     expect((await get(mine)).items[0].id).toBe(r.id);
   });
 });
