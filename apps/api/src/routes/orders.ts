@@ -18,9 +18,9 @@ const NewOrder = z.object({
 });
 
 async function lockOrder(tx: Tx, u: { tenantId: string }, siteId: string, id: string) {
-  const o = (await tx.query("SELECT id, number, status FROM orders WHERE id = $1 AND tenant_id = $2 AND site_id = $3 FOR UPDATE", [id, u.tenantId, siteId])).rows[0];
+  const o = (await tx.query("SELECT id, number, status, titecherp_payload_hash FROM orders WHERE id = $1 AND tenant_id = $2 AND site_id = $3 FOR UPDATE", [id, u.tenantId, siteId])).rows[0];
   if (!o) throw notFound("Order");
-  return o as { id: string; number: string; status: string };
+  return o as { id: string; number: string; status: string; titecherp_payload_hash: string | null };
 }
 /** Size of an order as workflows see it. */
 async function orderFacts(tx: Tx, id: string) {
@@ -141,14 +141,25 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
       need(o, "picked");
       await enforceWorkflows(tx, u, "order.ship", await orderFacts(tx, id), o.number);
       const rs = (await tx.query(
-        `SELECT r.id, r.quantity, r.inventory_id, i.product_id, i.location_id, i.lot FROM reservations r
-           JOIN order_lines l ON l.id = r.order_line_id JOIN inventory i ON i.id = r.inventory_id WHERE l.order_id = $1 ORDER BY r.inventory_id`, [id])).rows;
+        `SELECT r.id, r.quantity, r.inventory_id, i.product_id, i.location_id, i.lot, p.sku FROM reservations r
+           JOIN order_lines l ON l.id = r.order_line_id JOIN inventory i ON i.id = r.inventory_id
+           JOIN products p ON p.id = i.product_id WHERE l.order_id = $1 ORDER BY r.inventory_id`, [id])).rows;
       for (const r of rs) {
         await release(tx, { tenantId: u.tenantId, inventoryId: r.inventory_id, quantity: r.quantity });
         await postMovement(tx, { tenantId: u.tenantId, siteId, productId: r.product_id, locationId: r.location_id, lot: r.lot, delta: -r.quantity, reason: "Shipment", ref: o.number, actorUserId: u.id });
       }
       await tx.query("DELETE FROM reservations WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = $1)", [id]);
-      await tx.query("UPDATE orders SET status = 'shipped', shipped_at = now() WHERE id = $1", [id]);
+      const quantities = new Map<string, number>();
+      if (o.titecherp_payload_hash) {
+        for (const row of rs) quantities.set(row.sku, (quantities.get(row.sku) ?? 0) + row.quantity);
+      }
+      const shippedLines = o.titecherp_payload_hash
+        ? JSON.stringify([...quantities].map(([sku, quantity]) => ({ sku, quantity })))
+        : null;
+      await tx.query(
+        "UPDATE orders SET status = 'shipped', shipped_at = now(), titecherp_shipped_lines = $2 WHERE id = $1",
+        [id, shippedLines],
+      );
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.shipped", entity: o.number });
       await emit(tx, u.tenantId, "order.shipped", { order: o.number });
       return { status: "shipped" };
@@ -175,6 +186,9 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     return withTx(db, async (tx) => {
       const o = await lockOrder(tx, u, siteId, id);
       need(o, "new", "allocated");
+      if (o.titecherp_payload_hash) {
+        throw conflict("erp_order", "TiTechERP order quantities cannot be edited in Stokka.");
+      }
       const own = (await tx.query("SELECT id FROM order_lines WHERE order_id = $1", [id])).rows.map((r) => r.id as string);
       if (lines.some((l) => !own.includes(l.lineId)) || new Set(lines.map((l) => l.lineId)).size !== lines.length) throw notFound("Order line");
       if (!lines.some((l) => l.quantity > 0) && lines.length >= own.length) throw new HttpError(422, "empty_order", "An order needs at least one line. Cancel it instead.");
