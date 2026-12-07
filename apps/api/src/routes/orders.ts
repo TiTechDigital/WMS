@@ -18,9 +18,9 @@ const NewOrder = z.object({
 });
 
 async function lockOrder(tx: Tx, u: { tenantId: string }, siteId: string, id: string) {
-  const o = (await tx.query("SELECT id, number, status, titecherp_payload_hash FROM orders WHERE id = $1 AND tenant_id = $2 AND site_id = $3 FOR UPDATE", [id, u.tenantId, siteId])).rows[0];
+  const o = (await tx.query("SELECT id, number, status, titecherp_payload_hash, titecherp_connection_id FROM orders WHERE id = $1 AND tenant_id = $2 AND site_id = $3 FOR UPDATE", [id, u.tenantId, siteId])).rows[0];
   if (!o) throw notFound("Order");
-  return o as { id: string; number: string; status: string; titecherp_payload_hash: string | null };
+  return o as { id: string; number: string; status: string; titecherp_payload_hash: string | null; titecherp_connection_id: string | null };
 }
 /** Size of an order as workflows see it. */
 async function orderFacts(tx: Tx, id: string) {
@@ -162,6 +162,17 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
       );
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.shipped", entity: o.number });
       await emit(tx, u.tenantId, "order.shipped", { order: o.number });
+      if (o.titecherp_connection_id) {
+        await tx.query(
+          `INSERT INTO automation_deliveries(tenant_id, endpoint_id, event, payload)
+           SELECT tenant_id, endpoint_id, 'order.shipped', $2::jsonb
+           FROM titecherp_connections WHERE id = $1 AND active AND endpoint_id IS NOT NULL`,
+          [o.titecherp_connection_id, JSON.stringify({
+            event: "order.shipped", at: new Date().toISOString(), order: o.number,
+            orderId: id, connectionId: o.titecherp_connection_id,
+          })],
+        );
+      }
       return { status: "shipped" };
     });
   });

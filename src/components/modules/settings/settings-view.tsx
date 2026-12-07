@@ -15,6 +15,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { TIME_ZONES, TZ_STORAGE_KEY, getDisplayTimeZone } from "@/lib/format";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TitechErpCard } from "./titecherp-card";
 import { AutomationCard } from "./automation-card";
 import { WorkflowCard } from "./workflow-card";
 import { API_MODE } from "@/lib/api-session";
@@ -248,7 +249,8 @@ export function SettingsView() {
         {API_MODE && <TabsContent value="security" className="mt-4 space-y-4"><TwoStepCard /><AuditCheckCard /></TabsContent>}
         {API_MODE && <TabsContent value="automation" className="mt-4 max-w-4xl space-y-4"><AutomationCard /><WorkflowCard /></TabsContent>}
 
-        <TabsContent value="integrations" className="mt-4">
+        <TabsContent value="integrations" className="mt-4 space-y-4">
+          {API_MODE && canEdit && <TitechErpCard />}
 <fieldset disabled={!canEdit} className="contents">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {INTEGRATIONS.map((i) => {

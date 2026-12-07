@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { login, useApp } from "./helpers.js";
 import { withTx } from "../src/db.js";
 import { postMovement } from "../src/services/ledger.js";
 
 const ctx = useApp();
-const token = "staging-test-token-for-erp-only-123";
-const headers = { authorization: `Bearer ${token}` };
+let headers: Record<string, string>;
+let connectionId: string;
+const connectionsUrl = "/integrations/titecherp/connections";
 const url = "/integrations/titecherp/orders";
 const payload = {
   number: "TT-1234567890abcdef1234567890abcdef",
@@ -13,12 +14,19 @@ const payload = {
   lines: [{ sku: "WIDGET-1", quantity: 3 }],
 };
 
-beforeEach(() => {
-  vi.stubEnv("TITECHERP_TENANT_ID", ctx.world.tenantId);
-  vi.stubEnv("TITECHERP_SITE_ID", ctx.world.siteId);
-  vi.stubEnv("TITECHERP_TOKEN", token);
+async function pair(cookie: string, siteId = ctx.world.siteId) {
+  return ctx.app.inject({ method: "POST", url: connectionsUrl, headers: { cookie },
+    payload: { siteId, erpName: "Example ERP", callbackUrl: "https://192.0.2.2/hook" } });
+}
+
+beforeEach(async () => {
+  const admin = (await login(ctx.app, ctx.world.users.Admin.email)).cookie;
+  const response = await pair(admin);
+  expect(response.statusCode).toBe(201);
+  const credentials = response.json();
+  connectionId = credentials.id;
+  headers = { authorization: `Bearer ${credentials.token}`, "x-titecherp-connection": connectionId };
 });
-afterEach(() => vi.unstubAllEnvs());
 
 describe("TiTechERP order connector", () => {
   it("authenticates, imports once and rejects changed or unfulfillable requests", async () => {
@@ -32,8 +40,29 @@ describe("TiTechERP order connector", () => {
     expect((await ctx.app.inject({
       method: "POST", url, headers, payload: { ...payload, lines: [{ sku: "WIDGET-1", quantity: 4 }] },
     })).statusCode).toBe(409);
-    vi.stubEnv("TITECHERP_SITE_ID", "33333333-3333-4333-8333-333333333333");
-    expect((await ctx.app.inject({ method: "GET", url: `${url}/${payload.number}`, headers })).statusCode).toBe(404);
+    const other = await (await import("./helpers.js")).seedWorld(ctx.db, "other");
+    const admin = (await login(ctx.app, other.users.Admin.email, "other")).cookie;
+    const foreign = (await pair(admin, other.siteId)).json();
+    expect((await ctx.app.inject({ method: "GET", url: `${url}/${payload.number}`, headers: {
+      authorization: `Bearer ${foreign.token}`, "x-titecherp-connection": foreign.id,
+    } })).statusCode).toBe(404);
+  });
+
+  it("limits pairing to site admins and revokes older credentials on rotation", async () => {
+    const operator = (await login(ctx.app, ctx.world.users.Operator.email)).cookie;
+    expect((await pair(operator)).statusCode).toBe(403);
+    const admin = (await login(ctx.app, ctx.world.users.Admin.email)).cookie;
+    const rotate = (await pair(admin)).json();
+    expect(rotate.id).toBe(connectionId);
+    expect((await ctx.app.inject({ method: "POST", url, headers, payload })).statusCode).toBe(401);
+    const list = (await ctx.app.inject({ method: "GET", url: connectionsUrl, headers: { cookie: admin } })).json();
+    expect(list.connections[0]).toMatchObject({ id: connectionId, active: true });
+    expect(list.connections[0]).not.toHaveProperty("token");
+    expect((await ctx.app.inject({ method: "DELETE", url: connectionsUrl + "/" + connectionId,
+      headers: { cookie: admin } })).statusCode).toBe(200);
+    expect((await ctx.app.inject({ method: "POST", url, payload, headers: {
+      authorization: `Bearer ${rotate.token}`, "x-titecherp-connection": rotate.id,
+    } })).statusCode).toBe(401);
   });
 
   it("returns confirmed quantities after they leave stock through the normal workflow", async () => {
@@ -58,5 +87,11 @@ describe("TiTechERP order connector", () => {
       shippedLines: [{ sku: "WIDGET-1", quantity: 3 }],
     });
     expect((await ctx.db.query("SELECT total FROM inventory")).rows[0].total).toBe(2);
+    const delivery = (await ctx.db.query("SELECT payload FROM automation_deliveries")).rows[0];
+    expect(delivery.payload).toMatchObject({ event: "order.shipped", order: payload.number, connectionId });
+    const catalog = await ctx.app.inject({ method: "POST", url: "/integrations/titecherp/catalog", headers,
+      payload: { items: [{ sku: "WIDGET-1", name: "Widget from ERP", uom: "EA" }] } });
+    expect(catalog.statusCode).toBe(200);
+    expect(catalog.json().stock).toEqual([{ sku: "WIDGET-1", uom: "EA", onHand: 2, reserved: 0, available: 2 }]);
   });
 });

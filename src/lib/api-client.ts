@@ -261,6 +261,10 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     saveWorkflow: (w: Omit<WorkflowRow, "id">, id?: string) => (id ? call<{ ok: boolean }>("PUT", `/workflows/${id}`, w) : call<{ id: string }>("POST", "/workflows", w)),
     deleteWorkflow: (id: string) => call<{ ok: boolean }>("DELETE", `/workflows/${id}`),
     testWorkflow: (b: { event: string; facts: Record<string, string | number>; role: string }) => call<{ matched: string[]; refused: string | null; flags: { workflow: string; label: string }[] }>("POST", "/workflows/test", b),
+    titechErpConnections: () => call<{ connections: { id: string; siteId: string; erpName: string; active: boolean; callbackUrl: string | null }[] }>("GET", "/integrations/titecherp/connections"),
+    connectTitechErp: (body: { siteId: string; erpName: string; callbackUrl?: string }) =>
+      call<{ id: string; token: string; webhookSecret: string | null }>("POST", "/integrations/titecherp/connections", body),
+    disconnectTitechErp: (id: string) => call<{ ok: boolean }>("DELETE", `/integrations/titecherp/connections/${id}`),
     automationEndpoints: () => call<{ endpoints: AutomationEndpoint[]; events: string[] }>("GET", "/automation/endpoints"),
     createAutomationEndpoint: (b: { name: string; kind: AutomationEndpoint["kind"]; url: string; events: string[] }) => call<{ id: string; secret: string; inboundKey: string }>("POST", "/automation/endpoints", b),
     updateAutomationEndpoint: (id: string, b: { active?: boolean; events?: string[]; url?: string; name?: string }) => call<{ ok: boolean }>("PATCH", `/automation/endpoints/${id}`, b),
