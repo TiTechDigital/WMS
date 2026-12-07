@@ -7,6 +7,12 @@ import { hashPassword } from "../src/auth/password.js";
 const url = process.env.DATABASE_URL;
 if (!url || !/e2e/.test(url)) throw new Error("Refusing to reset a database whose URL does not contain 'e2e'.");
 const db = new pg.Pool({ connectionString: url, max: 2 });
+await db.query(`DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'wms_app') THEN
+    CREATE ROLE wms_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+  END IF;
+  EXECUTE format('GRANT wms_app TO %I', current_user);
+END $$`);
 await db.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
 await migrate(db);
 console.log(await seedDemo(db, { password: process.env.SEED_PASSWORD ?? "demo-password-123" }));

@@ -21,6 +21,7 @@ import { dispatchDue, type Post } from "./services/automation.js";
 import { authRoutes } from "./routes/auth.js";
 import { stockRoutes } from "./routes/stock.js";
 import { inboundRoutes } from "./routes/inbound.js";
+import { titechErpRoutes } from "./routes/titecherp.js";
 import { orderRoutes } from "./routes/orders.js";
 import { moveRoutes } from "./routes/moves.js";
 import { adjustmentRoutes } from "./routes/adjustments.js";
@@ -173,6 +174,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     stockRoutes(scope, db);
     inboundRoutes(scope, db);
     orderRoutes(scope, db);
+    titechErpRoutes(scope, db);
     moveRoutes(scope, db);
     adjustmentRoutes(scope, db);
     returnRoutes(scope, db);
