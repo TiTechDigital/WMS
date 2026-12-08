@@ -1,7 +1,9 @@
 {
-  "name": "TiTech Authenticator",
-  "short_name": "TiTech Auth",
-  "description": "Your sign-in codes for TiTech Digital products, kept on your own device.",
+  "name": "TiTechAuth",
+  "short_name": "TiTechAuth",
+  "description": "TiTechAuth is a free authenticator app from TiTech Digital: two-step verification (2FA, TOTP) codes made on your own device.",
+  "categories": ["security", "utilities", "productivity"],
+  "lang": "en",
   "id": "/authenticatorapp",
   "start_url": "/authenticatorapp",
   "scope": "/authenticatorapp",

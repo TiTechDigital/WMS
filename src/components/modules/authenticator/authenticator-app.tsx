@@ -14,7 +14,7 @@ function Brand() {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/authenticatorapp/icon.svg" alt="" width={40} height={40} className="rounded-lg" />
       <div>
-        <h1 className="text-base font-semibold leading-tight text-white">TiTech Authenticator</h1>
+        <h1 className="text-base font-semibold leading-tight text-white">TiTechAuth</h1>
         <p className="text-xs text-[#b7c0c9]">by TiTech Digital</p>
       </div>
     </div>
@@ -23,7 +23,7 @@ function Brand() {
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <main id="main" className="min-h-screen bg-[#101923] px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))] text-white">
+    <main id="main" lang="en" data-no-i18n className="min-h-screen bg-[#101923] px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))] text-white">
       <div className="mx-auto w-full max-w-md space-y-5">
         <Brand />
         {children}
@@ -71,7 +71,7 @@ function InstallGate({ onBypass }: { onBypass: () => void }) {
                 <Step n={2}>Choose <b>Install app</b> or <b>Add to Home screen</b>.</Step>
               </>
             )}
-            <Step n={ios ? 4 : 3}>Open <b>TiTech Auth</b> from your home screen.</Step>
+            <Step n={ios ? 4 : 3}>Open <b>TiTechAuth</b> from your home screen.</Step>
           </ol>
         )}
       </section>
@@ -86,13 +86,16 @@ function AddAccount({ onAdd, onClose }: { onAdd: (a: Account) => void; onClose: 
   const [error, setError] = React.useState("");
   const [scanning, setScanning] = React.useState(false);
   const video = React.useRef<HTMLVideoElement>(null);
+  // Refs keep the camera effect from restarting whenever the parent re-renders or a field changes.
+  const latest = React.useRef({ onAdd, name });
+  latest.current = { onAdd, name };
 
   const accept = React.useCallback((raw: string, fallbackName: string) => {
     try {
       const p = parseSetup(raw, fallbackName);
-      onAdd({ ...p, id: crypto.randomUUID() });
+      latest.current.onAdd({ ...p, id: crypto.randomUUID() });
     } catch (e) { setError((e as Error).message); }
-  }, [onAdd]);
+  }, []);
 
   const decode = React.useCallback(async (data: ImageData) => {
     const { default: jsQR } = await import("jsqr");
@@ -117,7 +120,7 @@ function AddAccount({ onAdd, onClose }: { onAdd: (a: Account) => void; onClose: 
             canvas.width = v.videoWidth; canvas.height = v.videoHeight;
             ctx.drawImage(v, 0, 0);
             const found = await decode(ctx.getImageData(0, 0, canvas.width, canvas.height));
-            if (found) { stop = true; setScanning(false); accept(found, name); return; }
+            if (found) { stop = true; setScanning(false); accept(found, latest.current.name); return; }
           }
           setTimeout(tick, 150);
         };
@@ -128,7 +131,7 @@ function AddAccount({ onAdd, onClose }: { onAdd: (a: Account) => void; onClose: 
       }
     })();
     return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
-  }, [scanning, decode, accept, name]);
+  }, [scanning, decode, accept]);
 
   const fromPicture = async (file: File | undefined) => {
     if (!file) return;
