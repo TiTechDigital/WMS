@@ -108,12 +108,29 @@ export function mfaRoutes(app: FastifyInstance, db: Db, opts: MfaOptions = {}) {
     need();
     if (!u.mfaEnabled) throw new HttpError(409, "mfa_not_enabled", "Two-step sign-in is not set up for this account.");
     const b = z.object({ code: z.string().trim().min(6).max(20) }).parse(req.body);
-    await guard(u.id);
     const isTotp = /^\d{6}$/.test(b.code);
-    const ok = isTotp ? await acceptCode(u.id, b.code) : await acceptRecovery(u.id, b.code);
-    if (!ok) await fail(u, isTotp ? "totp" : "recovery");
+    if (isTotp) {
+      // The usual case (an authenticator code) in one transaction: the lock check, the code check, the one-time claim of its step, the session mark
+      // and the audit line. A wrong code is recorded by fail() afterwards, exactly as before.
+      const outcome = await withTx(db, async (tx) => {
+        const row = (await tx.query("SELECT secret_enc, last_counter, locked_until FROM user_mfa WHERE user_id = $1", [u.id])).rows[0];
+        if (row?.locked_until && new Date(row.locked_until) > new Date(now())) return "locked";
+        const step = row ? verifyTotp(need().decrypt(row.secret_enc), b.code, now(), Number(row.last_counter)) : null;
+        if (step === null) return "wrong";
+        const claimed = await tx.query("UPDATE user_mfa SET last_counter = $2, failed_count = 0, locked_until = NULL WHERE user_id = $1 AND last_counter < $2", [u.id, step]);
+        if (!claimed.rowCount) return "wrong";
+        await markSessionMfa(tx, u.sessionId);
+        await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "mfa.verified" });
+        return "ok";
+      });
+      if (outcome === "locked") throw new HttpError(429, "mfa_locked", "Too many wrong codes. Try again in a few minutes.");
+      if (outcome === "wrong") await fail(u, "totp");
+      return { ok: true };
+    }
+    await guard(u.id);
+    if (!(await acceptRecovery(u.id, b.code))) await fail(u, "recovery");
     await markSessionMfa(db, u.sessionId);
-    await audit(db, { tenantId: u.tenantId, userId: u.id, action: isTotp ? "mfa.verified" : "mfa.recovery_used" });
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "mfa.recovery_used" });
     return { ok: true };
   });
 

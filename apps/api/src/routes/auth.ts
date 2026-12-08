@@ -44,7 +44,6 @@ export function authRoutes(app: FastifyInstance, db: Db) {
     }
     delay.success(key);
     return runAsTenant(u.tenant_id, async () => {
-    await db.query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1", [u.id]);
     // Signing in from an enrolled handheld binds the session to it. Credentials that do not check out are refused, not ignored.
     const devId = req.headers["x-device-id"], devKey = req.headers["x-device-token"];
     let deviceId: string | null = null;
@@ -52,9 +51,14 @@ export function authRoutes(app: FastifyInstance, db: Db) {
       if (!(await deviceCredentialsValid(db, devId, devKey, u.tenant_id))) throw new HttpError(403, "device_locked", "This device is switched off or no longer enrolled. Ask an Admin.");
       deviceId = devId;
     }
-    const mfaOn = config.mfaEnabled && !!(await db.query("SELECT 1 FROM user_mfa WHERE user_id = $1 AND enabled_at IS NOT NULL", [u.id])).rowCount;
-    const { token, expiresAt } = await createSession(db, u.id, req.headers["user-agent"], deviceId);
-    await audit(db, { tenantId: u.tenant_id, userId: u.id, action: "login.ok", entity: email });
+    // One transaction for everything a successful sign-in writes: the database is a network hop away, so separate statements add up.
+    const { token, expiresAt, mfaOn } = await withTx(db, async (tx) => {
+      const r = await tx.query(
+        "WITH r AS (UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1 RETURNING 1) SELECT EXISTS (SELECT 1 FROM user_mfa WHERE user_id = $1 AND enabled_at IS NOT NULL) AS mfa FROM r", [u.id]);
+      const session = await createSession(tx, u.id, req.headers["user-agent"], deviceId);
+      await audit(tx, { tenantId: u.tenant_id, userId: u.id, action: "login.ok", entity: email });
+      return { ...session, mfaOn: config.mfaEnabled && !!r.rows[0]?.mfa };
+    });
     reply.setCookie(config.cookieName, token, { httpOnly: true, sameSite: "lax", secure: config.secureCookies, path: "/", expires: expiresAt });
     return { ok: true, mfaRequired: mfaOn }; // the session exists but is limited to /auth/* until the code is given
   });

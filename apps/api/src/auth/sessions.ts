@@ -8,7 +8,7 @@ export interface AuthUser { id: string; tenantId: string; email: string; name: s
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** The token is shown once (in the cookie). Only its hash is stored, so a database leak does not leak sessions. */
-export async function createSession(db: Db, userId: string, userAgent?: string, deviceId: string | null = null, mfaVerifiedAt: Date | null = null): Promise<{ token: string; expiresAt: Date }> {
+export async function createSession(db: Pick<Db, "query">, userId: string, userAgent?: string, deviceId: string | null = null, mfaVerifiedAt: Date | null = null): Promise<{ token: string; expiresAt: Date }> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + config.sessionTtlHours * 3600_000);
   await db.query("INSERT INTO sessions(user_id, token_hash, expires_at, user_agent, device_id, mfa_verified_at) VALUES ($1,$2,$3,$4,$5,$6)", [userId, sha(token), expiresAt, userAgent?.slice(0, 200) ?? null, deviceId, mfaVerifiedAt]);
