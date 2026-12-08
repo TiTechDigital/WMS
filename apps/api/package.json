@@ -8,6 +8,7 @@
     "start": "tsx src/server.ts",
     "migrate": "tsx src/migrate-cli.ts",
     "seed": "tsx src/seed.ts",
+    "onboard": "tsx src/onboard.ts",
     "seed:big": "tsx src/seed-big.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
