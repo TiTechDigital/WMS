@@ -94,4 +94,55 @@ describe("TiTechERP order connector", () => {
     expect(catalog.statusCode).toBe(200);
     expect(catalog.json().stock).toEqual([{ sku: "WIDGET-1", uom: "EA", onHand: 2, reserved: 0, available: 2 }]);
   });
+
+  describe("one-click pairing", () => {
+    const erp = "https://192.0.2.2";
+    const approve = (cookie: string, over: Record<string, unknown> = {}) => ctx.app.inject({
+      method: "POST", url: "/integrations/titecherp/pairings", headers: { cookie },
+      payload: {
+        siteId: ctx.world.siteId, erpName: "Paired ERP", state: "state-1234567890abcdef",
+        returnUrl: erp + "/api/method/erpnext.erpnext_integrations.stokka.finish_pairing",
+        callbackUrl: erp + "/api/method/erpnext.erpnext_integrations.stokka.shipment_webhook", ...over,
+      },
+    });
+    const redeem = (code: string, origin = erp) => ctx.app.inject({
+      method: "POST", url: "/integrations/titecherp/pair/redeem", payload: { code, callback_origin: origin },
+    });
+
+    it("hands credentials to the ERP once, and they work", async () => {
+      const admin = (await login(ctx.app, ctx.world.users.Admin.email)).cookie;
+      const approved = await approve(admin);
+      expect(approved.statusCode).toBe(201);
+      const back = new URL(approved.json().redirectUrl);
+      expect(back.origin).toBe(erp);
+      expect(back.searchParams.get("state")).toBe("state-1234567890abcdef");
+      const code = back.searchParams.get("code")!;
+      const redeemed = await redeem(code);
+      expect(redeemed.statusCode).toBe(200);
+      const { connectionId, token, webhookSecret } = redeemed.json();
+      expect(webhookSecret).toBeTruthy();
+      const ok = await ctx.app.inject({ method: "GET", url: "/integrations/titecherp/orders/TT-00000000000000000000000000000000",
+        headers: { authorization: `Bearer ${token}`, "x-titecherp-connection": connectionId } });
+      expect(ok.statusCode).toBe(404); // authenticated, the order simply does not exist
+      expect((await redeem(code)).statusCode).toBe(401); // single use
+      const stored = (await ctx.db.query("SELECT code_hash FROM titecherp_pairings")).rows[0].code_hash;
+      expect(stored).not.toContain(code);
+    });
+
+    it("refuses wrong origins, expired codes, odd addresses and non-admins", async () => {
+      const admin = (await login(ctx.app, ctx.world.users.Admin.email)).cookie;
+      const code = new URL((await approve(admin)).json().redirectUrl).searchParams.get("code")!;
+      expect((await redeem(code, "https://evil.example")).statusCode).toBe(401);
+      expect((await redeem(code)).statusCode).toBe(401); // burned by the failed attempt
+      const late = new URL((await approve(admin)).json().redirectUrl).searchParams.get("code")!;
+      await ctx.db.query("UPDATE titecherp_pairings SET expires_at = now() - interval '1 second'");
+      expect((await redeem(late)).statusCode).toBe(401);
+      expect((await redeem("A".repeat(43))).statusCode).toBe(401);
+      expect((await approve(admin, { returnUrl: "https://192.0.2.9/other" })).statusCode).toBe(422);
+      expect((await approve(admin, { returnUrl: "http://192.0.2.2/api/method/erpnext.erpnext_integrations.stokka.finish_pairing" })).statusCode).toBe(422);
+      expect((await approve(admin, { callbackUrl: "https://192.0.9.9/api/method/erpnext.erpnext_integrations.stokka.shipment_webhook" })).statusCode).toBe(422);
+      const operator = (await login(ctx.app, ctx.world.users.Operator.email)).cookie;
+      expect((await approve(operator)).statusCode).toBe(403);
+    });
+  });
 });

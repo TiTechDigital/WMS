@@ -19,6 +19,14 @@ const NewOrder = z.object({
 }).strict().refine((order) => new Set(order.lines.map((line) => line.sku)).size === order.lines.length);
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const Sku = z.string().trim().min(1).max(140);
+// Pairing only ever sends the browser back to, and posts shipments to, these two TiTechERP addresses.
+const PAIR_RETURN_PATH = "/api/method/erpnext.erpnext_integrations.stokka.finish_pairing";
+const PAIR_CALLBACK_PATH = "/api/method/erpnext.erpnext_integrations.stokka.shipment_webhook";
+const PAIR_MINUTES = 5;
+const httpsUrl = (value: string, path: string) => {
+  const url = new URL(value);
+  return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash && url.pathname === path ? url : null;
+};
 
 async function connection(db: Db, req: FastifyRequest) {
   const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization ?? "");
@@ -30,6 +38,42 @@ async function connection(db: Db, req: FastifyRequest) {
     throw new HttpError(401, "bad_key", "The integration credential is invalid.");
   }
   return { id: found.id, tenantId: found.tenant_id, siteId: found.site_id };
+}
+
+/** Creates (or re-pairs) a connection and returns its credentials, which exist in readable form only in this return value. */
+async function pairConnection(
+  db: Db,
+  input: { tenantId: string; userId: string | null; siteId: string; erpName: string; callbackUrl?: string },
+) {
+  const token = randomBytes(32).toString("base64url");
+  const webhookSecret = input.callbackUrl ? randomBytes(32).toString("base64url") : null;
+  const id = await withTx(db, async (tx) => {
+    // Pair again to rotate credentials. Keep this connection's order history.
+    const result = await tx.query(
+      `INSERT INTO titecherp_connections(tenant_id, site_id, erp_name, token_hash)
+       VALUES ($1,$2,$3,$4) ON CONFLICT (tenant_id, site_id, erp_name)
+       DO UPDATE SET token_hash = excluded.token_hash, active = true RETURNING id, endpoint_id`,
+      [input.tenantId, input.siteId, input.erpName, digest(token)],
+    );
+    const row = result.rows[0];
+    if (row.endpoint_id) {
+      await tx.query("UPDATE automation_endpoints SET active = false WHERE id = $1", [row.endpoint_id]);
+    }
+    let endpointId = null;
+    if (webhookSecret) {
+      const endpoint = await tx.query(
+        `INSERT INTO automation_endpoints(tenant_id, name, kind, url, secret, inbound_key_hash, created_by)
+         VALUES ($1,$2,'generic',$3,$4,$5,$6) RETURNING id`,
+        [input.tenantId, `TiTechERP ${randomBytes(12).toString("hex")}`, input.callbackUrl,
+          webhookSecret, digest(randomBytes(32).toString("base64url")), input.userId],
+      );
+      endpointId = endpoint.rows[0].id;
+    }
+    await tx.query("UPDATE titecherp_connections SET endpoint_id = $1 WHERE id = $2", [endpointId, row.id]);
+    await audit(tx, { tenantId: input.tenantId, userId: input.userId ?? undefined, action: "titecherp.connected", entity: row.id });
+    return row.id as string;
+  });
+  return { id, token, webhookSecret };
 }
 
 export function titechErpRoutes(app: FastifyInstance, db: Db) {
@@ -61,35 +105,64 @@ export function titechErpRoutes(app: FastifyInstance, db: Db) {
       const problem = await checkEndpointUrl(input.callbackUrl);
       if (problem) throw new HttpError(422, "bad_url", problem);
     }
-    const token = randomBytes(32).toString("base64url");
-    const webhookSecret = input.callbackUrl ? randomBytes(32).toString("base64url") : null;
-    const id = await withTx(db, async (tx) => {
-      // Pair again to rotate credentials. Keep this connection's order history.
-      const result = await tx.query(
-        `INSERT INTO titecherp_connections(tenant_id, site_id, erp_name, token_hash)
-         VALUES ($1,$2,$3,$4) ON CONFLICT (tenant_id, site_id, erp_name)
-         DO UPDATE SET token_hash = excluded.token_hash, active = true RETURNING id, endpoint_id`,
-        [user.tenantId, input.siteId, input.erpName, digest(token)],
-      );
-      const row = result.rows[0];
-      if (row.endpoint_id) {
-        await tx.query("UPDATE automation_endpoints SET active = false WHERE id = $1", [row.endpoint_id]);
-      }
-      let endpointId = null;
-      if (webhookSecret) {
-        const endpoint = await tx.query(
-          `INSERT INTO automation_endpoints(tenant_id, name, kind, url, secret, inbound_key_hash, created_by)
-           VALUES ($1,$2,'generic',$3,$4,$5,$6) RETURNING id`,
-          [user.tenantId, `TiTechERP ${randomBytes(12).toString("hex")}`, input.callbackUrl,
-            webhookSecret, digest(randomBytes(32).toString("base64url")), user.id],
-        );
-        endpointId = endpoint.rows[0].id;
-      }
-      await tx.query("UPDATE titecherp_connections SET endpoint_id = $1 WHERE id = $2", [endpointId, row.id]);
-      await audit(tx, { tenantId: user.tenantId, userId: user.id, action: "titecherp.connected", entity: row.id });
-      return row.id as string;
+    const { id, token, webhookSecret } = await pairConnection(db, {
+      tenantId: user.tenantId, userId: user.id, siteId: input.siteId, erpName: input.erpName, callbackUrl: input.callbackUrl,
     });
     return reply.header("cache-control", "no-store").code(201).send({ id, token, webhookSecret });
+  });
+
+  // Step 2 of one-click pairing: a signed-in admin approves the ERP's request. Nothing is created yet; the ERP server
+  // redeems the one-time code below, and only then do credentials come into existence.
+  app.post("/integrations/titecherp/pairings", async (req, reply) => {
+    const user = requirePermission(req, "settings.edit");
+    requireStepUp(req);
+    const input = z.object({
+      siteId: z.uuid(),
+      erpName: z.string().trim().min(1).max(80),
+      returnUrl: z.string().max(500),
+      callbackUrl: z.string().max(500),
+      state: z.string().regex(/^[A-Za-z0-9_-]{16,200}$/),
+    }).strict().parse(req.body);
+    requireSite(user, input.siteId);
+    const back = httpsUrl(input.returnUrl, PAIR_RETURN_PATH);
+    const hook = httpsUrl(input.callbackUrl, PAIR_CALLBACK_PATH);
+    if (!back || !hook || back.origin !== hook.origin) {
+      throw new HttpError(422, "bad_url", "This does not look like a TiTechERP connection request.");
+    }
+    const problem = await checkEndpointUrl(hook.href);
+    if (problem) throw new HttpError(422, "bad_url", problem);
+    const code = randomBytes(32).toString("base64url");
+    await withTx(db, async (tx) => {
+      await tx.query(
+        `INSERT INTO titecherp_pairings(tenant_id, site_id, erp_name, callback_url, code_hash, created_by, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6, now() + make_interval(mins => $7))`,
+        [user.tenantId, input.siteId, input.erpName, hook.href, digest(code), user.id, PAIR_MINUTES],
+      );
+      await audit(tx, { tenantId: user.tenantId, userId: user.id, action: "titecherp.pairing_approved", entity: input.siteId });
+    });
+    back.search = new URLSearchParams({ code, state: input.state }).toString();
+    return reply.header("cache-control", "no-store").code(201).send({ redirectUrl: back.href });
+  });
+
+  // Step 3: the ERP server (not the browser) exchanges the one-time code for its credentials.
+  app.post("/integrations/titecherp/pair/redeem", async (req, reply) => {
+    const input = z.object({
+      code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+      callback_origin: z.string().max(300),
+    }).strict().parse(req.body);
+    const refuse = () => new HttpError(401, "bad_code", "The connection code is invalid or has expired.");
+    const row = (await db.query<{ tenant_id: string; site_id: string; erp_name: string; callback_url: string; created_by: string | null }>(
+      "SELECT * FROM consume_titecherp_pairing($1)", [digest(input.code)],
+    )).rows[0];
+    if (!row) throw refuse();
+    // The code is already burned: a wrong origin cannot be retried.
+    if (new URL(row.callback_url).origin !== input.callback_origin) throw refuse();
+    const credentials = await runAsTenant(row.tenant_id, () => pairConnection(db, {
+      tenantId: row.tenant_id, userId: row.created_by, siteId: row.site_id, erpName: row.erp_name, callbackUrl: row.callback_url,
+    }));
+    return reply.header("cache-control", "no-store").send({
+      connectionId: credentials.id, token: credentials.token, webhookSecret: credentials.webhookSecret,
+    });
   });
 
   app.delete("/integrations/titecherp/connections/:id", async (req) => {

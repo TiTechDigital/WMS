@@ -264,6 +264,8 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     titechErpConnections: () => call<{ connections: { id: string; siteId: string; erpName: string; active: boolean; callbackUrl: string | null }[] }>("GET", "/integrations/titecherp/connections"),
     connectTitechErp: (body: { siteId: string; erpName: string; callbackUrl?: string }) =>
       call<{ id: string; token: string; webhookSecret: string | null }>("POST", "/integrations/titecherp/connections", body),
+    approveTitechErpPairing: (body: { siteId: string; erpName: string; returnUrl: string; callbackUrl: string; state: string }) =>
+      call<{ redirectUrl: string }>("POST", "/integrations/titecherp/pairings", body),
     disconnectTitechErp: (id: string) => call<{ ok: boolean }>("DELETE", `/integrations/titecherp/connections/${id}`),
     automationEndpoints: () => call<{ endpoints: AutomationEndpoint[]; events: string[] }>("GET", "/automation/endpoints"),
     createAutomationEndpoint: (b: { name: string; kind: AutomationEndpoint["kind"]; url: string; events: string[] }) => call<{ id: string; secret: string; inboundKey: string }>("POST", "/automation/endpoints", b),

@@ -121,7 +121,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   });
   app.addHook("onRequest", async (req, reply) => {
     if (req.url === "/health" || req.url === "/ping" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret) return;
-    const wait = (req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll") ? loginLimit : generalLimit).hit(req.clientIp);
+    const wait = (req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll" || req.url === "/integrations/titecherp/pair/redeem") ? loginLimit : generalLimit).hit(req.clientIp);
     if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests. Try again in ${wait} seconds.`); }
   });
 
