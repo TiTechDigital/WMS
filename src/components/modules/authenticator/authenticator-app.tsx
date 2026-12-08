@@ -15,7 +15,7 @@ function Brand() {
       <img src="/authenticatorapp/icon.svg" alt="" width={40} height={40} className="rounded-lg" />
       <div>
         <h1 className="text-base font-semibold leading-tight text-white">TiTech Authenticator</h1>
-        <p className="text-xs text-white/60">by TiTech Digital</p>
+        <p className="text-xs text-[#b7c0c9]">by TiTech Digital</p>
       </div>
     </div>
   );
@@ -23,7 +23,7 @@ function Brand() {
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <main id="main" className="min-h-screen bg-[#222439] px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))] text-white">
+    <main id="main" className="min-h-screen bg-[#101923] px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))] text-white">
       <div className="mx-auto w-full max-w-md space-y-5">
         <Brand />
         {children}
@@ -35,7 +35,7 @@ function Frame({ children }: { children: React.ReactNode }) {
 function Step({ n, children }: { n: number; children: React.ReactNode }) {
   return (
     <li className="flex gap-3">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#ffad85] text-xs font-bold text-[#222439]">{n}</span>
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#38BDF8] text-xs font-bold text-[#101923]">{n}</span>
       <span className="pt-0.5 text-sm text-white/90">{children}</span>
     </li>
   );
@@ -56,7 +56,7 @@ function InstallGate({ onBypass }: { onBypass: () => void }) {
         <h2 className="text-lg font-semibold">Add this app to your home screen</h2>
         <p className="mt-1 text-sm text-white/70">Your codes are stored inside the app on this phone. Install it first, then add your accounts from the home screen icon, so they are never lost with a browser tab.</p>
         {prompt ? (
-          <button type="button" onClick={() => prompt.prompt()} className="mt-4 w-full rounded-lg bg-[#ffad85] py-3 text-sm font-semibold text-[#222439]">Add to home screen</button>
+          <button type="button" onClick={() => prompt.prompt()} className="mt-4 w-full rounded-lg bg-[#38BDF8] py-3 text-sm font-semibold text-[#101923]">Add to home screen</button>
         ) : (
           <ol className="mt-4 space-y-3">
             {ios ? (
@@ -145,7 +145,7 @@ function AddAccount({ onAdd, onClose }: { onAdd: (a: Account) => void; onClose: 
     } catch { setError("That picture could not be read."); }
   };
 
-  const field = "w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-[#ffad85]";
+  const field = "w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-sm text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-[#38BDF8]";
   return (
     <section className="space-y-3 rounded-xl bg-white/5 p-5 ring-1 ring-white/10">
       <h2 className="text-base font-semibold">Add an account</h2>
@@ -156,7 +156,7 @@ function AddAccount({ onAdd, onClose }: { onAdd: (a: Account) => void; onClose: 
         </div>
       ) : (
         <>
-          <button type="button" onClick={() => { setError(""); setScanning(true); }} className="w-full rounded-lg bg-[#ffad85] py-3 text-sm font-semibold text-[#222439]">Scan the QR code</button>
+          <button type="button" onClick={() => { setError(""); setScanning(true); }} className="w-full rounded-lg bg-[#38BDF8] py-3 text-sm font-semibold text-[#101923]">Scan the QR code</button>
           <label className="block w-full cursor-pointer rounded-lg border border-white/20 py-2.5 text-center text-sm">
             Choose a QR picture
             <input type="file" accept="image/*" className="sr-only" onChange={(e) => fromPicture(e.target.files?.[0])} />
@@ -191,10 +191,10 @@ function Row({ a, now, onRemove }: { a: Account; now: number; onRemove: () => vo
         <button type="button" onClick={() => (sure ? onRemove() : setSure(true))} onBlur={() => setSure(false)} className={`shrink-0 text-xs ${sure ? "font-semibold text-[#ff9b9b]" : "text-white/40"}`}>{sure ? "Tap again to delete" : "Delete"}</button>
       </div>
       <button type="button" onClick={copy} className="mt-2 flex w-full items-center justify-between" aria-label={`Code for ${a.issuer || a.name}. Tap to copy.`}>
-        <span className={`font-mono text-4xl font-semibold tracking-widest ${left <= 5 ? "text-[#ffad85]" : "text-white"}`}>{code ? groupCode(code) : "······"}</span>
+        <span className={`font-mono text-4xl font-semibold tracking-widest ${left <= 5 ? "text-[#38BDF8]" : "text-white"}`}>{code ? groupCode(code) : "······"}</span>
         <span className="text-xs text-white/50">{copied ? "Copied" : `${left}s`}</span>
       </button>
-      <div className="mt-2 h-1 overflow-hidden rounded bg-white/10"><div className="h-full rounded bg-[#ffad85] transition-[width] duration-200" style={{ width: `${(left / a.period) * 100}%` }} /></div>
+      <div className="mt-2 h-1 overflow-hidden rounded bg-white/10"><div className="h-full rounded bg-[#38BDF8] transition-[width] duration-200" style={{ width: `${(left / a.period) * 100}%` }} /></div>
     </li>
   );
 }
@@ -230,7 +230,7 @@ export function AuthenticatorApp() {
       ) : (
         <>
           <ul className="space-y-3">{accounts.map((a) => <Row key={a.id} a={a} now={now} onRemove={() => void persist(accounts.filter((x) => x.id !== a.id))} />)}</ul>
-          <button type="button" onClick={() => setAdding(true)} className="w-full rounded-lg bg-[#ffad85] py-3 text-sm font-semibold text-[#222439]">Add an account</button>
+          <button type="button" onClick={() => setAdding(true)} className="w-full rounded-lg bg-[#38BDF8] py-3 text-sm font-semibold text-[#101923]">Add an account</button>
         </>
       )}
       <p className="text-center text-xs leading-relaxed text-white/40">Codes are made on this device and work offline. They are not backed up: keep each setup key somewhere safe, or you will need to set the account up again if you lose this phone.</p>

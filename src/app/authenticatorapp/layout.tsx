@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "TiTech Auth", statusBarStyle: "black-translucent" },
   robots: { index: false },
 };
-export const viewport: Viewport = { themeColor: "#222439", width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#101923", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return children;
