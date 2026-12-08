@@ -2449,6 +2449,7 @@ export const it: Record<string, string> = {
   "I have saved them": "Li ho salvati",
   "Set up": "Configura",
   "Add this key to your authenticator app, then enter the 6-digit code it shows.": "Aggiungi questa chiave alla tua app di autenticazione, poi inserisci il codice a 6 cifre che mostra.",
+  "No authenticator? Use TiTech Authenticator": "Nessuna app di autenticazione? Usa TiTech Authenticator",
   "Turn on": "Attiva",
   "On. Recovery codes left: {n}": "Attivo. Codici di recupero rimasti: {n}",
   "Confirm code": "Conferma codice",

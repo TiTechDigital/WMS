@@ -44,6 +44,7 @@ export function TwoStepCard() {
         <div className="space-y-2">
           <p className="text-xs">{t("Add this key to your authenticator app, then enter the 6-digit code it shows.")}</p>
           <code className="block break-all rounded bg-subtle p-2 text-xs" data-testid="mfa-secret">{setup.secret}</code>
+          <a href="/authenticatorapp" target="_blank" rel="noopener" className="inline-block text-xs text-primary underline-offset-2 hover:underline">{t("No authenticator? Use TiTech Authenticator")}</a>
           <div className="flex gap-2"><Input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" aria-label={t("Code")} className="w-32" /><Button size="sm" onClick={confirm}>{t("Turn on")}</Button></div>
         </div>
       )}

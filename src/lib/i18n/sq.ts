@@ -2449,6 +2449,7 @@ export const sq: Record<string, string> = {
   "I have saved them": "I kam ruajtur",
   "Set up": "Konfiguro",
   "Add this key to your authenticator app, then enter the 6-digit code it shows.": "Shtoni këtë çelës në aplikacionin tuaj të vërtetimit, pastaj shkruani kodin 6-shifror që shfaq.",
+  "No authenticator? Use TiTech Authenticator": "Nuk keni aplikacion vërtetimi? Përdorni TiTech Authenticator",
   "Turn on": "Aktivizo",
   "On. Recovery codes left: {n}": "Aktiv. Kode rikuperimi të mbetur: {n}",
   "Confirm code": "Konfirmo kodin",

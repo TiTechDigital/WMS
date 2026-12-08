@@ -96,6 +96,7 @@ export function LoginView() {
             {needCode && (
               <Field label={t("Two-step code")} hint={t("From your authenticator app, or a recovery code.")} required>
                 <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode="text" autoFocus required />
+                <a href="/authenticatorapp" target="_blank" rel="noopener" className="mt-1 inline-block text-xs text-primary underline-offset-2 hover:underline">{t("No authenticator? Use TiTech Authenticator")}</a>
               </Field>
             )}
             {formError && <p role="alert" className="text-[13px] text-destructive">{formError}</p>}
