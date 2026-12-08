@@ -6,6 +6,7 @@ import { runAsTenant, withTx, type Db } from "../db.js";
 import { conflict, HttpError, notFound } from "../errors.js";
 import { requirePermission, requireSite, requireStepUp } from "../plugins/auth.js";
 import { checkEndpointUrl } from "../services/automation.js";
+import { postMovement } from "../services/ledger.js";
 
 const route = "/integrations/titecherp/orders";
 const OrderNumber = z.string().regex(/^TT-[a-f0-9]{32}$/);
@@ -17,6 +18,16 @@ const NewOrder = z.object({
     quantity: z.number().int().min(1).max(1_000_000),
   }).strict()).min(1).max(500),
 }).strict().refine((order) => new Set(order.lines.map((line) => line.sku)).size === order.lines.length);
+const ReceiptNumber = z.string().regex(/^TR-[a-f0-9]{32}$/);
+const NewReceipt = z.object({
+  number: ReceiptNumber,
+  supplier: z.string().trim().max(120).default(""),
+  poNumber: z.string().trim().max(40).default(""),
+  lines: z.array(z.object({
+    sku: z.string().trim().min(1).max(140),
+    quantity: z.number().int().min(1).max(1_000_000),
+  }).strict()).min(1).max(500),
+}).strict().refine((receipt) => new Set(receipt.lines.map((line) => line.sku)).size === receipt.lines.length);
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const Sku = z.string().trim().min(1).max(140);
 // Pairing only ever sends the browser back to, and posts shipments to, these two TiTechERP addresses.
@@ -93,7 +104,7 @@ export function titechErpRoutes(app: FastifyInstance, db: Db) {
     requireStepUp(req);
     const input = z.object({
       siteId: z.uuid(),
-      erpName: z.string().trim().min(1).max(80),
+      erpName: z.string().trim().min(1).max(140),
       callbackUrl: z.url().max(500).optional(),
     }).strict().parse(req.body);
     requireSite(user, input.siteId);
@@ -118,7 +129,7 @@ export function titechErpRoutes(app: FastifyInstance, db: Db) {
     requireStepUp(req);
     const input = z.object({
       siteId: z.uuid(),
-      erpName: z.string().trim().min(1).max(80),
+      erpName: z.string().trim().min(1).max(140),
       returnUrl: z.string().max(500),
       callbackUrl: z.string().max(500),
       state: z.string().regex(/^[A-Za-z0-9_-]{16,200}$/),
@@ -210,6 +221,59 @@ export function titechErpRoutes(app: FastifyInstance, db: Db) {
       );
       return { stock: rows };
     }));
+  });
+
+
+  // Goods in: the ERP has already received these goods; this makes Stokka's stock agree. One call = one received inbound order.
+  // Safe to repeat: the same number with the same lines is a no-op, a different body under the same number is refused.
+  app.post("/integrations/titecherp/receipts", async (req, reply) => {
+    const { id: connectionId, tenantId, siteId } = await connection(db, req);
+    const receipt = NewReceipt.parse(req.body);
+    const lines = [...receipt.lines].sort((a, b) => a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0);
+    const hash = digest(JSON.stringify({ supplier: receipt.supplier, poNumber: receipt.poNumber, lines }));
+    const result = await runAsTenant(tenantId, () => withTx(db, async (tx) => {
+      const inserted = await tx.query(
+        `INSERT INTO inbound_orders(tenant_id, site_id, number, po_number, supplier, status, titecherp_connection_id, titecherp_payload_hash)
+         VALUES ($1,$2,$3,$4,$5,'received',$6,$7) ON CONFLICT (tenant_id, number) DO NOTHING RETURNING id`,
+        [tenantId, siteId, receipt.number, receipt.poNumber, receipt.supplier, connectionId, hash],
+      );
+      if (!inserted.rowCount) {
+        const existing = (await tx.query(
+          "SELECT id, titecherp_payload_hash AS hash, titecherp_connection_id AS conn FROM inbound_orders WHERE tenant_id = $1 AND number = $2",
+          [tenantId, receipt.number],
+        )).rows[0];
+        if (!existing || existing.conn !== connectionId || existing.hash !== hash) {
+          throw conflict("receipt_conflict", "This receipt number is already in use or the receipt changed.");
+        }
+        return { id: existing.id as string, created: false };
+      }
+      const products = (await tx.query<{ id: string; sku: string }>(
+        "SELECT id, sku FROM products WHERE tenant_id = $1 AND sku = ANY($2::text[])", [tenantId, lines.map((line) => line.sku)],
+      )).rows;
+      const bySku = new Map(products.map((product) => [product.sku, product.id]));
+      // Receive into the receiving staging area; any other usable location if there is none. Never a dock door.
+      const spot = (await tx.query<{ id: string }>(
+        `SELECT id FROM locations WHERE tenant_id = $1 AND site_id = $2 AND status = 'active' AND type <> 'dock'
+         ORDER BY (type = 'staging') DESC, code LIMIT 1`, [tenantId, siteId],
+      )).rows[0];
+      if (!spot) throw new HttpError(422, "no_location", "This Stokka warehouse has no active location to receive into.");
+      const id = inserted.rows[0].id as string;
+      for (const line of lines) {
+        const productId = bySku.get(line.sku);
+        if (!productId) throw new HttpError(422, "unknown_sku", `No Stokka product for SKU ${line.sku}.`);
+        const lineId = (await tx.query(
+          "INSERT INTO inbound_lines(tenant_id, inbound_id, product_id, expected_qty, received_qty) VALUES ($1,$2,$3,$4,$4) RETURNING id",
+          [tenantId, id, productId, line.quantity],
+        )).rows[0].id as string;
+        await postMovement(tx, {
+          tenantId, siteId, productId, locationId: spot.id, delta: line.quantity, reason: "Receipt", ref: receipt.number,
+          idempotencyKey: `titecherp:${connectionId}:${receipt.number}:${lineId}`,
+        });
+      }
+      await audit(tx, { tenantId, action: "inbound.received", entity: receipt.number, details: { source: "titecherp", lines: lines.length } });
+      return { id, created: true };
+    }));
+    return reply.code(result.created ? 201 : 200).send({ id: result.id, number: receipt.number, status: "received" });
   });
 
   app.post(route, async (req, reply) => {

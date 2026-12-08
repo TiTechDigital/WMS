@@ -17,6 +17,8 @@ export function TitechErpConnectView() {
   const returnUrl = params.get("return") ?? "";
   const callbackUrl = params.get("callback") ?? "";
   const state = params.get("state") ?? "";
+  // Which ERP warehouse is asking. Each ERP warehouse gets its own connection, so pairing one never replaces another's credentials.
+  const label = (params.get("label") ?? "").replace(/[^\w .\-/&()]/g, "").slice(0, 60);
   let host = "";
   try { host = new URL(returnUrl).host; } catch { /* shown as invalid below */ }
   const [sites, setSites] = useState<Awaited<ReturnType<typeof api.sites>>["sites"]>([]);
@@ -32,7 +34,7 @@ export function TitechErpConnectView() {
   async function allow() {
     setBusy(true);
     try {
-      const { redirectUrl } = await api.approveTitechErpPairing({ siteId, erpName: host, returnUrl, callbackUrl, state });
+      const { redirectUrl } = await api.approveTitechErpPairing({ siteId, erpName: label ? `${host} (${label})` : host, returnUrl, callbackUrl, state });
       window.location.assign(redirectUrl);
     } catch (error) {
       toast.error((error as Error).message);
@@ -47,7 +49,7 @@ export function TitechErpConnectView() {
           description={host ? t("Allow this TiTechERP site to send orders to a Stokka warehouse and receive shipment updates.") : t("This link is not a valid connection request. Start again from TiTechERP.")} />
         {host && (
           <CardContent className="space-y-3">
-            <p className="rounded-md border p-3 text-sm"><span className="text-muted-foreground">{t("ERP site")}: </span><strong>{host}</strong></p>
+            <p className="rounded-md border p-3 text-sm"><span className="text-muted-foreground">{t("ERP site")}: </span><strong>{host}</strong>{label && <><span className="text-muted-foreground"> · {t("ERP warehouse")}: </span><strong>{label}</strong></>}</p>
             <Field label={t("Warehouse")} required>
               <Select value={siteId} onValueChange={setSiteId}>
                 <SelectTrigger><SelectValue /></SelectTrigger>

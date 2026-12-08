@@ -95,6 +95,57 @@ describe("TiTechERP order connector", () => {
     expect(catalog.json().stock).toEqual([{ sku: "WIDGET-1", uom: "EA", onHand: 2, reserved: 0, available: 2 }]);
   });
 
+  describe("goods in and returns", () => {
+    const receipts = "/integrations/titecherp/receipts";
+    const receipt = { number: "TR-1234567890abcdef1234567890abcdef", supplier: "Supplier", poNumber: "PO-1", lines: [{ sku: "WIDGET-1", quantity: 7 }] };
+    const stock = async () => Number((await ctx.db.query("SELECT coalesce(sum(total),0) AS n FROM inventory")).rows[0].n);
+
+    it("receives a purchase receipt once, however often it is sent", async () => {
+      expect((await ctx.app.inject({ method: "POST", url: receipts, payload: receipt })).statusCode).toBe(401);
+      const first = await ctx.app.inject({ method: "POST", url: receipts, headers, payload: receipt });
+      expect(first.statusCode).toBe(201);
+      expect(await stock()).toBe(7);
+      const again = await ctx.app.inject({ method: "POST", url: receipts, headers, payload: receipt });
+      expect(again.statusCode).toBe(200);
+      expect(again.json().id).toBe(first.json().id);
+      expect(await stock()).toBe(7);
+      const order = (await ctx.db.query("SELECT status, supplier, po_number FROM inbound_orders")).rows[0];
+      expect(order).toEqual({ status: "received", supplier: "Supplier", po_number: "PO-1" });
+      expect((await ctx.db.query("SELECT received_qty, expected_qty FROM inbound_lines")).rows[0]).toEqual({ received_qty: 7, expected_qty: 7 });
+      expect((await ctx.app.inject({ method: "POST", url: receipts, headers,
+        payload: { ...receipt, lines: [{ sku: "WIDGET-1", quantity: 8 }] } })).statusCode).toBe(409);
+      expect(await stock()).toBe(7);
+    });
+
+    it("refuses unknown SKUs without changing stock, and never receives into a dock door", async () => {
+      const bad = await ctx.app.inject({ method: "POST", url: receipts, headers,
+        payload: { ...receipt, lines: [{ sku: "NOPE", quantity: 1 }] } });
+      expect(bad.statusCode).toBe(422);
+      expect(await stock()).toBe(0);
+      expect((await ctx.db.query("SELECT count(*)::int AS n FROM inbound_orders")).rows[0].n).toBe(0);
+      await ctx.db.query("UPDATE locations SET type = 'dock' WHERE id = $1", [ctx.world.locationId]);
+      expect((await ctx.app.inject({ method: "POST", url: receipts, headers, payload: receipt })).statusCode).toBe(201);
+      expect((await ctx.db.query("SELECT l.type FROM inventory i JOIN locations l ON l.id = i.location_id")).rows[0].type).not.toBe("dock");
+    });
+
+    it("tells the ERP when goods of one of its orders come back", async () => {
+      const w = ctx.world;
+      await withTx(ctx.db, (tx) => postMovement(tx, { tenantId: w.tenantId, siteId: w.siteId, productId: w.productId, locationId: w.locationId, delta: 5, reason: "Receipt" }));
+      expect((await ctx.app.inject({ method: "POST", url, headers, payload })).statusCode).toBe(201);
+      const admin = { cookie: (await login(ctx.app, w.users.Admin.email)).cookie };
+      const back = await ctx.app.inject({ method: "POST", url: `/sites/${w.siteId}/returns`, headers: admin,
+        payload: { productId: w.productId, locationId: w.locationId, quantity: 1, disposition: "damaged", orderNumber: payload.number, idempotencyKey: "return-key-0001" } });
+      expect(back.statusCode).toBe(201);
+      const sent = (await ctx.db.query("SELECT payload FROM automation_deliveries WHERE event = 'order.returned'")).rows;
+      expect(sent).toHaveLength(1);
+      expect(sent[0].payload).toMatchObject({ order: payload.number, sku: "WIDGET-1", quantity: 1, disposition: "damaged", returnId: "return-key-0001", connectionId });
+      // A return for an ordinary Stokka order is nobody else's business.
+      await ctx.app.inject({ method: "POST", url: `/sites/${w.siteId}/returns`, headers: admin,
+        payload: { productId: w.productId, locationId: w.locationId, quantity: 1, disposition: "restock", orderNumber: "SO-LOCAL", idempotencyKey: "return-key-0002" } });
+      expect((await ctx.db.query("SELECT count(*)::int AS n FROM automation_deliveries WHERE event = 'order.returned'")).rows[0].n).toBe(1);
+    });
+  });
+
   describe("one-click pairing", () => {
     const erp = "https://192.0.2.2";
     const approve = (cookie: string, over: Record<string, unknown> = {}) => ctx.app.inject({
