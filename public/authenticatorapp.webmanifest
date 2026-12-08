@@ -1,0 +1,17 @@
+{
+  "name": "TiTech Authenticator",
+  "short_name": "TiTech Auth",
+  "description": "Your sign-in codes for TiTech Digital products, kept on your own device.",
+  "id": "/authenticatorapp",
+  "start_url": "/authenticatorapp",
+  "scope": "/authenticatorapp",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#222439",
+  "theme_color": "#222439",
+  "icons": [
+    { "src": "/authenticatorapp/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/authenticatorapp/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/authenticatorapp/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
