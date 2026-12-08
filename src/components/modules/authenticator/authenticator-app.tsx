@@ -23,7 +23,7 @@ function Brand() {
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <main id="main" lang="en" data-no-i18n className="min-h-screen bg-[#101923] px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))] text-white">
+    <main id="main" lang="en" data-no-i18n className="min-h-[100dvh] bg-[#101923] px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))] text-white">
       <div className="mx-auto w-full max-w-md space-y-5">
         <Brand />
         {children}

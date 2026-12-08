@@ -12,5 +12,11 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#101923", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return children;
+  // The app-wide page background is light; without this it shows through under the phone's status bar and when the page is pulled.
+  return (
+    <>
+      <style>{"html,body{background:#101923!important;color-scheme:dark}"}</style>
+      {children}
+    </>
+  );
 }
