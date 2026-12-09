@@ -75,6 +75,14 @@ export interface CrossMatch { orderId: string; number: string; customer: string;
 export interface CrossPreview { lines: { lineId: string; productId: string; sku: string; name: string; remaining: number }[]; matches: CrossMatch[]; coveredUnits: number; incomingUnits: number }
 export interface CrossResult { status: string; received: number; replayed: boolean; location?: string; orders: { orderId: string; number: string; units: number }[]; skipped: { number: string; reason: string }[]; leftInLocation: number }
 export interface CrossOverview { opportunities: { id: string; number: string; supplier: string; status: string; expectedAt: string | null; orders: number; units: number; incomingUnits: number; next: string[] }[]; last30Days: { orders: number; units: number }; recent: { at: string; inbound: string; order: string; sku: string; quantity: number }[] }
+export interface DockRules { timezone: string; openDays: number[]; openFrom: string; openTo: string; slotMinutes: number; leadHours: number; maxDaysAhead: number; graceMinutes: number; freeMinutes: number }
+export interface DockSlot { start: string; end: string; freeDoors: number }
+export interface YardRow { id: string; number: string; door: string; direction: string; carrier: string; ref: string | null; start: string; end: string; status: string; plate: string; driver: string; trailer: string; yardSpot: string; pallets: number; contactName: string; contactPhone: string; bookedBy: string; checkedInAt: string | null; dockedAt: string | null; completedAt: string | null; inbound: string | null; waitMin: number | null; onSiteMin: number | null; lateMin: number | null }
+export interface DockYard { date: string; freeMinutes: number; expected: YardRow[]; atGate: YardRow[]; atDoor: YardRow[]; done: YardRow[]; missed: YardRow[] }
+export interface DockMetrics { days: number; doors: number; totals: { booked: number; completed: number; noShows: number; cancelled: number; arrived: number; onTimePct: number | null; noShowPct: number | null; detentionMin: number; utilisationPct: number | null }; carriers: { carrier: string; booked: number; completed: number; noShows: number; cancelled: number; onTime: number; arrived: number; avgWaitMin: number; avgOnSiteMin: number; detentionMin: number }[] }
+export interface DockLink { id: string; label: string; carrier: string; direction: "inbound" | "outbound" | "both"; active: boolean; maxOpen: number; open: number; createdAt: string; lastUsedAt: string | null }
+export interface PublicDockInfo { company: string; site: string; carrier: string; direction: "inbound" | "outbound" | "both"; rules: { slotMinutes: number; openDays: number[]; openFrom: string; openTo: string; leadHours: number; maxDaysAhead: number; timezone: string } }
+export interface PublicBooking { start: string; slots?: number; direction?: "inbound" | "outbound"; carrier?: string; contactName?: string; contactEmail?: string; contactPhone?: string; plate?: string; driver?: string; pallets?: number; ref?: string; notes?: string }
 export interface ServicePoint { id: string; name: string; street: string; postalCode: string; city: string; distanceM: number | null }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
@@ -299,6 +307,23 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     crossDockPreview: (siteId: string, inboundId: string) => call<CrossPreview>("GET", `${site(siteId)}/inbound/${inboundId}/crossdock`),
     crossDockOverview: (siteId: string) => call<CrossOverview>("GET", `${site(siteId)}/crossdock`),
     crossDock: (siteId: string, inboundId: string, b: { locationId: string; lines: { lineId: string; quantity: number; lot?: string }[]; orderIds?: string[] }, idempotencyKey = newKey()) => call<CrossResult>("POST", `${site(siteId)}/inbound/${inboundId}/crossdock`, { idempotencyKey, ...b }),
+    dockSettings: (siteId: string) => call<{ settings: DockRules }>("GET", `${site(siteId)}/dock-settings`),
+    saveDockSettings: (siteId: string, b: DockRules) => call<{ settings: DockRules }>("PUT", `${site(siteId)}/dock-settings`, b),
+    dockSlots: (siteId: string, date: string, slots = 1) => call<{ slots: DockSlot[]; slotMinutes: number; timezone: string }>("GET", `${site(siteId)}/dock-slots?date=${date}&slots=${slots}`),
+    dockBook: (siteId: string, b: { start: string; slots?: number; direction: "inbound" | "outbound"; carrier: string; inboundNumber?: string; plate?: string; driver?: string; pallets?: number; contactName?: string; contactEmail?: string; contactPhone?: string }) => call<{ id: string; number: string; door: string }>("POST", `${site(siteId)}/dock-bookings`, b),
+    dockReschedule: (siteId: string, id: string, b: { start: string; slots?: number }) => call<{ number: string; door: string }>("POST", `${site(siteId)}/dock-appointments/${id}/reschedule`, b),
+    dockCheckIn: (siteId: string, id: string, b: { plate?: string; driver?: string; trailer?: string; yardSpot?: string }) => call("POST", `${site(siteId)}/dock-appointments/${id}/check-in`, b),
+    dockDock: (siteId: string, id: string, doorId?: string) => call("POST", `${site(siteId)}/dock-appointments/${id}/dock`, { doorId }),
+    dockStatus: (siteId: string, id: string, status: "completed" | "cancelled" | "no_show") => call("POST", `${site(siteId)}/dock-appointments/${id}/status`, { status }),
+    dockYard: (siteId: string, date?: string) => call<DockYard>("GET", `${site(siteId)}/dock-yard${date ? `?date=${date}` : ""}`),
+    dockMetrics: (siteId: string, days = 30) => call<DockMetrics>("GET", `${site(siteId)}/dock-metrics?days=${days}`),
+    dockLinks: (siteId: string) => call<{ links: DockLink[] }>("GET", `${site(siteId)}/dock-links`),
+    createDockLink: (siteId: string, b: { label: string; carrier?: string; direction?: "inbound" | "outbound" | "both"; maxOpen?: number }) => call<{ id: string; token: string }>("POST", `${site(siteId)}/dock-links`, b),
+    setDockLink: (siteId: string, id: string, active: boolean) => call("POST", `${site(siteId)}/dock-links/${id}/active`, { active }),
+    publicDock: (token: string) => call<PublicDockInfo>("GET", `/public/dock/${token}`),
+    publicDockSlots: (token: string, date: string, slots = 1) => call<{ slots: { start: string; end: string; free: boolean }[]; timezone: string }>("GET", `/public/dock/${token}/slots?date=${date}&slots=${slots}`),
+    publicDockBook: (token: string, b: PublicBooking) => call<{ number: string; cancelCode: string; start: string; end: string; timezone: string }>("POST", `/public/dock/${token}/book`, b),
+    publicDockCancel: (token: string, number: string, cancelCode: string) => call<{ status: string }>("POST", `/public/dock/${token}/cancel`, { number, cancelCode }),
     slottingOpen: (siteId: string) => call<{ groups: SlotOpenGroup[] }>("GET", `${site(siteId)}/slotting/open`),
     applySlotting: (siteId: string, b: SlotQuery & { ids: string[] }) => call<{ created: number; numbers: string[]; savedM: number }>("POST", `${site(siteId)}/slotting/apply`, b),
     pickTasks: (siteId: string) => call<{ tasks: Record<string, unknown>[] }>("GET", `${site(siteId)}/pick-tasks`),

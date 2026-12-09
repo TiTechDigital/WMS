@@ -24,7 +24,7 @@ export function dockQualityRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const { rows } = await db.query(
-      `SELECT a.id, a.number, l.code AS door, a.direction, a.carrier, a.ref, a.start_at AS start, a.end_at AS "end", a.status
+      `SELECT a.id, a.number, l.code AS door, a.direction, a.carrier, a.ref, a.start_at AS start, a.end_at AS "end", a.status, a.plate, a.driver, a.pallets, a.contact_name AS "contactName", a.booked_by AS "bookedBy", a.checked_in_at AS "checkedInAt", a.docked_at AS "dockedAt", a.completed_at AS "completedAt"
          FROM dock_appointments a JOIN locations l ON l.id = a.door_id WHERE a.tenant_id = $1 AND a.site_id = $2 ORDER BY a.start_at DESC LIMIT 500`, [u.tenantId, siteId]);
     return { appointments: rows };
   });
@@ -64,7 +64,7 @@ export function dockQualityRoutes(app: FastifyInstance, db: Db) {
       const a = (await tx.query("SELECT number, status FROM dock_appointments WHERE id = $1 AND tenant_id = $2 AND site_id = $3 FOR UPDATE", [id, u.tenantId, siteId])).rows[0];
       if (!a) throw notFound("Appointment");
       if (!STATUS_NEXT[a.status].includes(status)) throw conflict("wrong_status", `A ${a.status.replace("_", " ")} appointment cannot become ${status.replace("_", " ")}.`);
-      await tx.query("UPDATE dock_appointments SET status = $2 WHERE id = $1", [id, status]);
+      await tx.query("UPDATE dock_appointments SET status = $2, checked_in_at = CASE WHEN $2 = 'checked_in' THEN coalesce(checked_in_at, now()) ELSE checked_in_at END, completed_at = CASE WHEN $2 = 'completed' THEN now() ELSE completed_at END, docked_at = CASE WHEN $2 = 'completed' THEN coalesce(docked_at, now()) ELSE docked_at END WHERE id = $1", [id, status]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: `dock.${status}`, entity: a.number });
       return { status };
     });

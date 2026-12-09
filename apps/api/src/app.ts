@@ -46,6 +46,7 @@ import { userRoutes } from "./routes/users.js";
 import { pickTaskRoutes } from "./routes/pick-tasks.js";
 import { pickWaveRoutes } from "./routes/pick-waves.js";
 import { crossDockRoutes } from "./routes/crossdock.js";
+import { dockYardRoutes } from "./routes/dock-yard.js";
 import { slottingRoutes } from "./routes/slotting.js";
 import { requireAuth, requirePermission } from "./plugins/auth.js";
 import { sealAudit, verifyAudit } from "./services/audit-seal.js";
@@ -133,7 +134,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   });
   app.addHook("onRequest", async (req, reply) => {
     if (req.url === "/health" || req.url === "/ping" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret) return;
-    const wait = (req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll" || req.url === "/integrations/titecherp/pair/redeem") ? loginLimit : generalLimit).hit(req.clientIp);
+    const wait = (req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll" || req.url === "/integrations/titecherp/pair/redeem" || req.url.startsWith("/public/dock/") && req.url.endsWith("/book")) ? loginLimit : generalLimit).hit(req.clientIp);
     if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests. Try again in ${wait} seconds.`); }
   });
 
@@ -218,6 +219,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     pickTaskRoutes(scope, db);
     pickWaveRoutes(scope, db);
     crossDockRoutes(scope, db);
+    dockYardRoutes(scope, db);
     slottingRoutes(scope, db);
     aiRoutes(scope, db, { provider: opts.aiProvider ?? (config.aiProvider === "mock" && process.env.NODE_ENV !== "production" ? createMockProvider() : createGroqProvider()), messagesPerMinute: opts.aiMessagesPerMinute, sleep: opts.aiSleep });
 

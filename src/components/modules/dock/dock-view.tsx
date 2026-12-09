@@ -14,6 +14,8 @@ import { Input } from "@/components/ui/input";
 import { REFERENCE_NOW } from "@/lib/constants";
 import { crossDockMatches, suggestDoor } from "@/lib/domain/dock";
 import type { AppointmentStatus } from "@/types";
+import { API_MODE } from "@/lib/api-session";
+import { DockYard } from "./dock-yard";
 import { t } from "@/lib/i18n";
 
 const TONE: Record<AppointmentStatus, BadgeTone> = { scheduled: "primary", checked_in: "warning", completed: "success", cancelled: "neutral", no_show: "danger" };
@@ -49,6 +51,7 @@ export function DockView() {
       <Tabs defaultValue="appointments">
         <TabsList>
           <TabsTrigger value="appointments">{t("Appointments")}</TabsTrigger>
+          {API_MODE && <TabsTrigger value="yard">{t("Yard & booking")}</TabsTrigger>}
           <TabsTrigger value="crossdock">{t("Cross-dock")}</TabsTrigger>
         </TabsList>
         <TabsContent value="appointments" className="space-y-3">
@@ -88,6 +91,7 @@ export function DockView() {
             </MiniTable>
           )}
         </TabsContent>
+        {API_MODE && <TabsContent value="yard"><DockYard /></TabsContent>}
         <TabsContent value="crossdock">
           {matches.length === 0 ? <EmptyState title={t("No cross-dock opportunities")} description={t("Backordered orders matching incoming ASN quantity appear here.")} /> : (
             <MiniTable caption={t("Cross-dock matches")} head={["ASN", "Order", "SKU", { label: "Qty", right: true }, "Priority", { label: "", right: true }]}>

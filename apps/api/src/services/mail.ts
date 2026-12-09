@@ -72,3 +72,18 @@ export function inviteMail(opts: { name: string; invitedBy: string; company: str
     html: `<p>${esc(fill(RESET.hi, l, v))}</p><p>${esc(fill(INVITE.created, l, { ...v, by: "\u0001", company: "\u0002" })).replace("\u0001", esc(opts.invitedBy)).replace("\u0002", `<b>${esc(opts.company)}</b>`)}</p><p><a href="${esc(opts.link)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">${fill(INVITE.button, l)}</a></p><p style="color:#666;font-size:13px">${fill(INVITE.note, l, v)} ${fill(INVITE.code, l)} <b>${esc(opts.companyCode)}</b></p>`,
   };
 }
+
+const DOCK = {
+  booked: T("Dock appointment {number} confirmed", "Appuntamento in baia {number} confermato", "Takimi në rampë {number} u konfirmua"),
+  cancelled: T("Dock appointment {number} cancelled", "Appuntamento in baia {number} annullato", "Takimi në rampë {number} u anulua"),
+  hi: T("Hello {name},", "Buongiorno {name},", "Përshëndetje {name},"),
+  when: T("{company} expects {carrier} on {date} from {from} to {to} ({zone}).", "{company} attende {carrier} il {date} dalle {from} alle {to} ({zone}).", "{company} pret {carrier} më {date} nga {from} deri më {to} ({zone})."),
+  code: T("To cancel or change it, use this code on the booking page: {code}", "Per annullarlo o cambiarlo usa questo codice nella pagina di prenotazione: {code}", "Për ta anuluar ose ndryshuar përdor këtë kod në faqen e rezervimit: {code}"),
+  bye: T("The appointment {number} has been cancelled and the slot is free again.", "L'appuntamento {number} è stato annullato e lo slot è di nuovo libero.", "Takimi {number} u anulua dhe vendi është sërish i lirë."),
+};
+export function dockBookingMail(opts: { kind: "booked" | "cancelled"; number: string; name: string; company: string; carrier: string; date: string; from: string; to: string; zone: string; code?: string; locale?: Locale }): Pick<Mail, "subject" | "text"> {
+  const l = opts.locale ?? "en";
+  const v = { number: opts.number, name: opts.name || opts.carrier, company: opts.company, carrier: opts.carrier, date: opts.date, from: opts.from, to: opts.to, zone: opts.zone, code: opts.code ?? "" };
+  const body = opts.kind === "booked" ? `${fill(DOCK.when, l, v)}\n\n${fill(DOCK.code, l, v)}` : fill(DOCK.bye, l, v);
+  return { subject: fill(DOCK[opts.kind], l, v), text: `${fill(DOCK.hi, l, v)}\n\n${body}\n` };
+}
