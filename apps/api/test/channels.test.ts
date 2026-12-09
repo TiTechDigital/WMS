@@ -58,7 +58,7 @@ describe("Shopify", () => {
     const r1 = await sync(id);
     expect(r1).toMatchObject({ imported: 1, waiting: 1, stockSent: 1 });
     expect(calls[0].headers["X-Shopify-Access-Token"]).toBe("shpat_x");
-    expect(calls[0].url).toBe("https://demo-store.myshopify.com/admin/api/2025-01/graphql.json");
+    expect(calls[0].url).toBe("https://demo-store.myshopify.com/admin/api/2026-10/graphql.json");
     const o = await orders();
     expect(o).toHaveLength(1);
     expect(o[0]).toMatchObject({ number: "SHOP-1001", lines: [{ sku: "WIDGET-1", q: 2 }], ship_to: { name: "Mario Rossi", city: "Torino", country: "IT" } });

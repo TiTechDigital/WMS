@@ -2,12 +2,15 @@ import { arr, call, ensureOk, get, needFields, str, chunk } from "./http.js";
 import { ChannelError, type ChannelAdapter, type ChannelContext, type ChannelOrder, type StockResult } from "./types.js";
 
 /** Shopify Admin GraphQL API, with a custom-app access token (scopes: read_orders, read_inventory, write_inventory, read_locations). */
-const VERSION = "2025-01";
+/** Shopify keeps each API version for about a year. This one can be changed per shop with the "apiVersion" setting. */
+const DEFAULT_VERSION = "2026-10";
 const SHOP = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i;
 const endpoint = (ctx: ChannelContext) => {
   const shop = String(ctx.config.shop ?? "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase();
   if (!SHOP.test(shop)) throw new ChannelError("The shop address must look like your-store.myshopify.com.", 422);
-  return `https://${shop}/admin/api/${VERSION}/graphql.json`;
+  const v = String(ctx.config.apiVersion ?? DEFAULT_VERSION).trim();
+  if (!/^\d{4}-\d{2}$/.test(v)) throw new ChannelError("The API version must look like 2026-10.", 422);
+  return `https://${shop}/admin/api/${v}/graphql.json`;
 };
 const shopHost = (ctx: ChannelContext) => new URL(endpoint(ctx)).host;
 const tokens = new WeakMap<ChannelContext, Promise<string>>();
