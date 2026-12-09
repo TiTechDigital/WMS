@@ -26,7 +26,7 @@ export const easypost: CarrierAdapter = {
   fields: [{ key: "apiKey", label: "EasyPost API key", secret: true, required: true, help: "EZAK... for live labels, EZTK... for test labels. Add your carrier accounts inside EasyPost first." }],
   validate(config, credentials) { need(credentials, ["apiKey"]); needSender(config); },
   async test(ctx) {
-    const r = await call(ctx.fetch, `${base}/users`, { headers: hdr(ctx) });
+    const r = await call(ctx.fetch, `${base}/shipments?page_size=1`, { headers: hdr(ctx) });
     ensureOk(r, "signing in to EasyPost");
     return { ok: true, message: `EasyPost accepted the key (${ctx.credentials.apiKey.startsWith("EZTK") ? "test" : "live"} mode).` };
   },

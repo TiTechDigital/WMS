@@ -11,7 +11,7 @@ set -euo pipefail
 read -rsp "EasyPost API key (EZTK... for test, EZAK... for live): " KEY; echo
 case "$KEY" in EZTK*|EZAK*) ;; *) false ;; esac || { echo "That does not look like an EasyPost key."; exit 1; }
 
-code=$(curl -s -o /dev/null -w '%{http_code}' -u "$KEY:" https://api.easypost.com/v2/users)
+code=$(curl -s -o /dev/null -w '%{http_code}' -u "$KEY:" "https://api.easypost.com/v2/shipments?page_size=1")
 [ "$code" = "200" ] || { echo "EasyPost refused the key - HTTP $code. Nothing was saved."; exit 1; }
 echo "EasyPost accepted the key - ${KEY:0:4} key."
 

@@ -8,7 +8,7 @@ api() { curl -s -m 30 -u "$KEY:" -H "Content-Type: application/json" "$@"; }
 j() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)" 2>/dev/null; }
 
 echo "1) Sign in"
-code=$(curl -s -o /dev/null -w '%{http_code}' -u "$KEY:" https://api.easypost.com/v2/users)
+code=$(curl -s -o /dev/null -w '%{http_code}' -u "$KEY:" "https://api.easypost.com/v2/shipments?page_size=1")
 echo "   HTTP $code"; [ "$code" = 200 ] || { echo "FAIL: key refused"; exit 1; }
 
 echo "2) Prices for a 1 kg parcel (US test addresses)"

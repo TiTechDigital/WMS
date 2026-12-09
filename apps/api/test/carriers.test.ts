@@ -388,7 +388,7 @@ describe("EasyPost", () => {
   it("prices, buys, tracks and refunds, and refuses label links to other hosts", async () => {
     let n = 0;
     script = (c) => {
-      if (c.url.endsWith("/v2/users")) return { status: 200, body: { id: "user_1" } };
+      if (c.url.includes("/v2/shipments?page_size=1")) return { status: 200, body: { shipments: [] } };
       if (c.url.endsWith("/v2/shipments")) return { status: 200, body: { id: `shp_${++n}`, rates: [{ id: `rate_${n}`, carrier: "USPS", service: "Priority", rate: "12.40", currency: "USD", delivery_days: 3 }, { id: `rate_x${n}`, carrier: "UPS", service: "Ground", rate: "9.10", currency: "USD", delivery_days: 5 }] } };
       if (/\/shipments\/shp_\d+\/buy$/.test(c.url)) return { status: 200, body: { tracking_code: "9400111", postage_label: { label_pdf_url: "https://easypost-files.s3.us-west-2.amazonaws.com/l.pdf" } } };
       if (c.url.startsWith("https://easypost-files")) return { status: 200, body: "%PDF-ep" };
