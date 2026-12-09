@@ -5,13 +5,14 @@ const ctx = useApp();
 const as = async (r: "Operator" | "Supervisor" | "Viewer") => (await login(ctx.app, ctx.world.users[r].email)).cookie;
 const url = (p: string) => `/sites/${ctx.world.siteId}${p}`;
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-const RULES = { timezone: "UTC", openDays: [1, 2, 3, 4, 5, 6, 7], openFrom: "08:00", openTo: "12:00", slotMinutes: 60, leadHours: 1, maxDaysAhead: 30, graceMinutes: 30, freeMinutes: 120 };
+const ALL = (...r: [string, string][]) => Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [String(d), r]));
+const RULES = { timezone: "UTC", hours: ALL(["08:00", "12:00"]), notifyEmail: "", alertDetention: true, slotMinutes: 60, leadHours: 1, maxDaysAhead: 30, graceMinutes: 30, freeMinutes: 120 };
 
 async function setup(doors = 2) {
   const sup = await as("Supervisor");
   for (let i = 1; i <= doors; i++) await ctx.db.query("INSERT INTO locations(tenant_id, site_id, code, type) VALUES ($1,$2,$3,'dock')", [ctx.world.tenantId, ctx.world.siteId, `D-${i}`]);
   expect((await ctx.app.inject({ method: "PUT", url: url("/dock-settings"), headers: { cookie: sup }, payload: RULES })).statusCode).toBe(200);
-  const call = (method: "GET" | "POST" | "PUT", path: string, payload?: object, cookie = sup) => ctx.app.inject({ method, url: url(path), headers: { cookie }, payload });
+  const call = (method: "GET" | "POST" | "PUT" | "DELETE", path: string, payload?: object, cookie = sup) => ctx.app.inject({ method, url: url(path), headers: { cookie }, payload });
   const link = async (extra: object = {}) => {
     const r = await call("POST", "/dock-links", { label: "DHL", carrier: "DHL", ...extra });
     expect(r.statusCode).toBe(201);
@@ -30,7 +31,7 @@ describe("dock slots and staff booking", () => {
     expect(r.slots.every((x: { freeDoors: number }) => x.freeDoors === 2)).toBe(true);
     expect((await s.call("GET", `/dock-slots?date=${day(3)}&slots=2`)).json().slots.map((x: { start: string }) => x.start.slice(11, 16))).toEqual(["08:00", "09:00", "10:00"]); // 2 hours must end by 12:00
     expect((await s.call("GET", `/dock-slots?date=${day(60)}`)).json().slots).toEqual([]); // beyond the booking horizon
-    await s.call("PUT", "/dock-settings", { ...RULES, openDays: [] });
+    await s.call("PUT", "/dock-settings", { ...RULES, hours: {} });
     expect((await s.call("GET", `/dock-slots?date=${day(3)}`)).json().slots).toEqual([]); // closed
   });
 
@@ -65,7 +66,7 @@ describe("carrier booking page (public link)", () => {
     const s = await setup(1);
     const token = await s.link();
     const info = (await s.pub("GET", `/${token}`)).json();
-    expect(info).toMatchObject({ carrier: "DHL", direction: "both", rules: { slotMinutes: 60, openFrom: "08:00" } });
+    expect(info).toMatchObject({ carrier: "DHL", direction: "both", rules: { slotMinutes: 60, hours: { "1": [["08:00", "12:00"]] } } });
     const slots = (await s.pub("GET", `/${token}/slots?date=${day(3)}`)).json().slots;
     expect(slots[0]).toEqual({ start: expect.any(String), end: expect.any(String), free: true });
     const go = (start: string, extra: object = {}) => s.pub("POST", `/${token}/book`, { start, direction: "inbound", contactEmail: "dispatch@dhl.example", pallets: 3, ...extra });
@@ -162,8 +163,138 @@ describe("yard", () => {
     const op = await as("Operator");
     expect((await s.call("PUT", "/dock-settings", RULES, op)).statusCode).toBe(403);
     expect((await s.call("POST", "/dock-settings", {}, op)).statusCode).toBe(404);
-    expect((await s.call("PUT", "/dock-settings", { ...RULES, openTo: "07:00" })).statusCode).toBe(400);
+    expect((await s.call("PUT", "/dock-settings", { ...RULES, hours: ALL(["12:00", "08:00"]) })).statusCode).toBe(400);
     expect((await s.call("PUT", "/dock-settings", { ...RULES, timezone: "Mars/Base" })).statusCode).toBe(400);
     expect((await s.call("GET", "/dock-settings", undefined, op)).json().settings.slotMinutes).toBe(60);
+  });
+});
+
+
+describe("opening hours per day, closures and holidays", () => {
+  it("uses different hours on different days, with a break in the middle", async () => {
+    const s = await setup(1);
+    const d3 = day(3), wd = ((new Date(`${d3}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+    const other = day(4), wd2 = ((new Date(`${other}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+    const hours = { [String(wd)]: [["08:00", "10:00"], ["13:00", "15:00"]], [String(wd2)]: [["06:00", "08:00"]] };
+    expect((await s.call("PUT", "/dock-settings", { ...RULES, hours })).statusCode).toBe(200);
+    const hh = async (d: string) => (await s.call("GET", `/dock-slots?date=${d}`)).json().slots.map((x: { start: string }) => x.start.slice(11, 16));
+    expect(await hh(d3)).toEqual(["08:00", "09:00", "13:00", "14:00"]);
+    expect(await hh(other)).toEqual(["06:00", "07:00"]);
+    expect(await hh(day(5))).toEqual([]); // no hours that weekday: closed
+    expect((await s.call("PUT", "/dock-settings", { ...RULES, hours: { "1": [["08:00", "12:00"], ["11:00", "15:00"]] } })).statusCode).toBe(400); // overlapping ranges
+    // The carrier page follows the same hours and the lunch break cannot be booked.
+    const token = await s.link();
+    expect((await s.pub("POST", `/${token}/book`, { start: at(3, "11:00"), direction: "inbound", contactPhone: "1" })).json().error).toBe("slot_not_offered");
+    expect((await s.pub("POST", `/${token}/book`, { start: at(3, "13:00"), direction: "inbound", contactPhone: "1" })).statusCode).toBe(201);
+  });
+
+  it("closes a whole day or part of a day, and adds the Italian holidays of a year", async () => {
+    const s = await setup(1);
+    expect((await s.call("POST", "/dock-closures", { day: day(3), label: "Inventory" })).statusCode).toBe(201);
+    expect((await s.call("POST", "/dock-closures", { day: day(3), label: "again" })).statusCode).toBe(409);
+    expect((await s.call("GET", `/dock-slots?date=${day(3)}`)).json().slots).toEqual([]);
+    expect((await s.call("POST", "/dock-closures", { day: day(4), from: "09:00", to: "11:00", label: "Meeting" })).statusCode).toBe(201);
+    expect((await s.call("POST", "/dock-closures", { day: day(4), from: "11:00", to: "09:00" })).statusCode).toBe(400);
+    expect((await s.call("GET", `/dock-slots?date=${day(4)}`)).json().slots.map((x: { start: string }) => x.start.slice(11, 13))).toEqual(["08", "11"]); // 09:00 and 10:00 overlap the meeting
+    const token = await s.link();
+    expect((await s.pub("POST", `/${token}/book`, { start: at(3, "09:00"), direction: "inbound", contactPhone: "1" })).json().error).toBe("slot_not_offered");
+    const list = (await s.call("GET", "/dock-closures")).json().closures;
+    expect(list).toMatchObject([{ day: day(3), label: "Inventory", from: null }, { day: day(4), from: "09:00", to: "11:00" }]);
+    expect((await s.call("DELETE", `/dock-closures/${list[0].id}`)).statusCode).toBe(200);
+    expect((await s.call("GET", `/dock-slots?date=${day(3)}`)).json().slots.length).toBe(4);
+    const y = new Date().getUTCFullYear() + 1;
+    expect((await s.call("POST", "/dock-closures/holidays", { year: y })).json().added).toBe(11);
+    expect((await s.call("POST", "/dock-closures/holidays", { year: y })).json().added).toBe(0); // idempotent
+    const all = (await ctx.db.query("SELECT to_char(day, 'MM-DD') AS d, label FROM dock_closures WHERE label <> '' AND day >= $1 ORDER BY day", [`${y}-01-01`])).rows;
+    expect(all.map((r) => r.d)).toContain("12-25");
+    expect(all.find((r) => r.label === "Lunedì dell'Angelo")).toBeTruthy();
+    expect((await s.call("POST", "/dock-closures", { day: day(3) }, await as("Operator"))).statusCode).toBe(403);
+  });
+
+  it("computes Easter Monday correctly", async () => {
+    const { italianHolidays } = await import("../src/services/dock.js");
+    const pasquetta = (y: number) => italianHolidays(y).find((h) => h.label === "Lunedì dell'Angelo")!.day;
+    expect(pasquetta(2025)).toBe("2025-04-21");
+    expect(pasquetta(2026)).toBe("2026-04-06");
+    expect(pasquetta(2027)).toBe("2027-03-29");
+  });
+});
+
+describe("doors reserved for a direction", () => {
+  it("offers and books only the doors that serve the direction", async () => {
+    const s = await setup(2); // D-1 and D-2
+    const doors = (await s.call("GET", "/dock-doors")).json().doors;
+    expect(doors.map((d: { code: string; direction: string }) => [d.code, d.direction])).toEqual([["D-1", "both"], ["D-2", "both"]]);
+    expect((await s.call("PUT", `/dock-doors/${doors[0].id}`, { direction: "inbound" })).statusCode).toBe(200);
+    expect((await s.call("PUT", `/dock-doors/${doors[1].id}`, { direction: "outbound" })).statusCode).toBe(200);
+    expect((await s.call("PUT", `/dock-doors/${ctx.world.locationId}`, { direction: "inbound" })).statusCode).toBe(404); // not a dock
+    const free = async (dir: string) => (await s.call("GET", `/dock-slots?date=${day(3)}&direction=${dir}`)).json().slots[0].freeDoors;
+    expect([await free("inbound"), await free("outbound")]).toEqual([1, 1]);
+    const book = (direction: string, extra: object = {}) => s.call("POST", "/dock-bookings", { start: at(3, "09:00"), direction, carrier: "X", ...extra });
+    const a = await book("inbound"), b = await book("inbound");
+    expect([a.statusCode, a.json().door, b.statusCode]).toEqual([201, "D-1", 409]); // the outbound door is not used for a second inbound truck
+    expect((await book("outbound")).json().door).toBe("D-2");
+    expect((await s.call("POST", "/dock-bookings", { start: at(3, "10:00"), direction: "outbound", carrier: "X", doorId: doors[0].id })).json().error).toBe("door_direction");
+    // A public link for outbound only sees outbound doors.
+    const out = await s.link({ direction: "outbound" });
+    expect((await s.pub("GET", `/${out}/slots?date=${day(3)}`)).json().slots.find((x: { start: string }) => x.start.includes("T09:00")).free).toBe(false);
+    expect((await s.pub("GET", `/${out}/slots?date=${day(3)}`)).json().slots.find((x: { start: string }) => x.start.includes("T10:00")).free).toBe(true);
+  });
+});
+
+describe("alerts and email", () => {
+  it("raises a detention alert once when a truck passes its free time, and tells the team", async () => {
+    const s = await setup(1);
+    await s.call("PUT", "/dock-settings", { ...RULES, notifyEmail: "ops@example.com" });
+    const ep = (await ctx.db.query("INSERT INTO automation_endpoints(tenant_id, name, kind, url, secret, inbound_key_hash, events) VALUES ($1,'Hook','generic','https://example.com/h','s','h',$2) RETURNING id", [ctx.world.tenantId, ["dock.detention", "dock.no_show", "dock.booked"]])).rows[0].id;
+    const a = (await s.call("POST", "/dock-bookings", { start: at(1, "08:00"), direction: "inbound", carrier: "UPS", plate: "AB1" })).json();
+    await ctx.db.query("UPDATE dock_appointments SET start_at = now() - interval '3 hours', end_at = now() - interval '2 hours', status = 'checked_in', checked_in_at = now() - interval '150 minutes' WHERE id = $1", [a.id]);
+    const { dockAlerts } = await import("../src/services/dock.js");
+    expect(await dockAlerts(ctx.db, ctx.world.tenantId, ctx.world.siteId)).toEqual({ noShows: 0, detentions: 1 });
+    expect(await dockAlerts(ctx.db, ctx.world.tenantId, ctx.world.siteId)).toEqual({ noShows: 0, detentions: 0 }); // only once
+    const ev = (await ctx.db.query("SELECT event, payload FROM automation_deliveries WHERE endpoint_id = $1", [ep])).rows;
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ event: "dock.detention", payload: { number: "DOCK-0001", carrier: "UPS", plate: "AB1", freeMinutes: 120 } });
+    expect(ev[0].payload.minutesOnSite).toBeGreaterThanOrEqual(150);
+    // The yard shows the truck was flagged; switching the alert off silences it.
+    expect((await s.call("GET", "/dock-yard")).json().atGate[0].detentionAlertedAt).toBeTruthy();
+    const b = (await s.call("POST", "/dock-bookings", { start: at(1, "09:00"), direction: "inbound", carrier: "GLS" })).json();
+    await ctx.db.query("UPDATE dock_appointments SET start_at = now() - interval '6 hours', end_at = now() - interval '5 hours', status = 'checked_in', checked_in_at = now() - interval '200 minutes' WHERE id = $1", [b.id]);
+    await s.call("PUT", "/dock-settings", { ...RULES, alertDetention: false });
+    expect((await dockAlerts(ctx.db, ctx.world.tenantId, ctx.world.siteId)).detentions).toBe(0);
+  });
+
+  it("raises a no-show event when a booking is late past the grace period", async () => {
+    const s = await setup(1);
+    await ctx.db.query("INSERT INTO automation_endpoints(tenant_id, name, kind, url, secret, inbound_key_hash, events) VALUES ($1,'Hook','generic','https://example.com/h','s','h',$2)", [ctx.world.tenantId, ["dock.no_show"]]);
+    const a = (await s.call("POST", "/dock-bookings", { start: at(1, "08:00"), direction: "inbound", carrier: "UPS" })).json();
+    await ctx.db.query("UPDATE dock_appointments SET start_at = now() - interval '2 hours', end_at = now() - interval '1 hour' WHERE id = $1", [a.id]);
+    const { dockAlertsAll } = await import("../src/services/dock.js");
+    expect(await dockAlertsAll(ctx.db)).toBe(1);
+    expect(await dockAlertsAll(ctx.db)).toBe(0);
+    expect((await ctx.db.query("SELECT event, payload->>'number' AS n FROM automation_deliveries")).rows).toEqual([{ event: "dock.no_show", n: "DOCK-0001" }]);
+  });
+
+  it("tells the carrier page whether the confirmation email went out, and the settings page whether mail is set up", async () => {
+    const s = await setup(1);
+    const token = await s.link();
+    const withMail = (await s.pub("POST", `/${token}/book`, { start: at(3, "08:00"), direction: "inbound", contactEmail: "a@b.example" })).json();
+    expect(withMail.emailSent).toBe(false); // no RESEND_API_KEY in tests
+    const phoneOnly = (await s.pub("POST", `/${token}/book`, { start: at(3, "09:00"), direction: "inbound", contactPhone: "1" })).json();
+    expect(phoneOnly.emailSent).toBeNull();
+    expect((await s.call("GET", "/dock-settings")).json()).toMatchObject({ mailConfigured: expect.any(Boolean) });
+  });
+
+  it("lists appointments by when, status and search", async () => {
+    const s = await setup(2);
+    const a = (await s.call("POST", "/dock-bookings", { start: at(3, "08:00"), direction: "inbound", carrier: "Acme Freight", plate: "ZZ999ZZ" })).json();
+    await s.call("POST", "/dock-bookings", { start: at(4, "08:00"), direction: "outbound", carrier: "Other" });
+    await s.call("POST", `/dock-appointments/${a.id}/status`, { status: "cancelled" });
+    const list = async (q: string) => (await s.call("GET", `/dock-appointments${q}`)).json().appointments.map((x: { number: string }) => x.number);
+    expect(await list("?when=upcoming")).toEqual(["DOCK-0002"]);
+    expect(await list("?status=cancelled")).toEqual(["DOCK-0001"]);
+    expect(await list("?q=zz999")).toEqual(["DOCK-0001"]);
+    expect(await list("?q=acme")).toEqual(["DOCK-0001"]);
+    expect(await list("?when=past")).toEqual([]);
   });
 });

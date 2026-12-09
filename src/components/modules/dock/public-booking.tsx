@@ -10,7 +10,16 @@ import { t } from "@/lib/i18n";
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const fmt = (iso: string, zone: string) => new Intl.DateTimeFormat(undefined, { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 const fmtDay = (iso: string, zone: string) => new Intl.DateTimeFormat(undefined, { timeZone: zone, weekday: "short", day: "2-digit", month: "short", year: "numeric" }).format(new Date(iso));
-type Done = { number: string; cancelCode: string; start: string; end: string; timezone: string };
+type Done = { number: string; cancelCode: string; start: string; end: string; timezone: string; emailSent: boolean | null };
+
+/** A calendar file the carrier can open in any calendar app: works even when no email could be sent. */
+function downloadIcs(d: Done, place: string) {
+  const z = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Stokka//Dock//EN", "BEGIN:VEVENT", `UID:${d.number}@stokka`, `DTSTAMP:${z(new Date().toISOString())}`, `DTSTART:${z(new Date(d.start).toISOString())}`, `DTEND:${z(new Date(d.end).toISOString())}`, `SUMMARY:Dock ${d.number}`, `DESCRIPTION:Booking ${d.number} - cancel code ${d.cancelCode}`, `LOCATION:${place}`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/calendar" }));
+  a.download = `${d.number}.ics`; a.click(); URL.revokeObjectURL(a.href);
+}
 
 /** The page a carrier opens from a link: pick a free slot, say who is coming, get a number and a cancel code. No account. */
 export function PublicBooking({ token }: { token: string }) {
@@ -32,8 +41,8 @@ export function PublicBooking({ token }: { token: string }) {
   React.useEffect(() => { api.publicDock(token).then((i) => { setInfo(i); if (i.direction !== "both") setF((p) => ({ ...p, direction: i.direction })); }).catch((e) => setError(msg(e))); }, [token]);
   const load = React.useCallback(async () => {
     if (!info) return;
-    try { const r = await api.publicDockSlots(token, date, slotsN); setSlots(r.slots); setZone(r.timezone); setStart(""); setError(null); } catch (e) { setError(msg(e)); }
-  }, [info, token, date, slotsN]);
+    try { const r = await api.publicDockSlots(token, date, slotsN, f.direction as "inbound" | "outbound"); setSlots(r.slots); setZone(r.timezone); setStart(""); setError(null); } catch (e) { setError(msg(e)); }
+  }, [info, token, date, slotsN, f.direction]);
   React.useEffect(() => { void load(); }, [load]);
 
   async function book(e: React.FormEvent) {
@@ -56,7 +65,7 @@ export function PublicBooking({ token }: { token: string }) {
       <header>
         <h1 className="text-xl font-semibold">{t("Book a dock slot")}</h1>
         <p className="text-sm text-muted-foreground">{info.company} · {info.site}{info.carrier ? ` · ${info.carrier}` : ""}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{t("Open {from}–{to} ({zone}), slots of {n} minutes. Book at least {h} hours ahead.", { from: info.rules.openFrom, to: info.rules.openTo, zone: info.rules.timezone, n: info.rules.slotMinutes, h: info.rules.leadHours })}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{t("Slots of {n} minutes ({zone}). Book at least {h} hours ahead.", { zone: info.rules.timezone, n: info.rules.slotMinutes, h: info.rules.leadHours })}</p>
       </header>
       {error && <p role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger-text">{error}</p>}
 
@@ -66,6 +75,9 @@ export function PublicBooking({ token }: { token: string }) {
           <p className="text-sm">{fmtDay(done.start, done.timezone)} · {fmt(done.start, done.timezone)}–{fmt(done.end, done.timezone)}</p>
           <dl className="grid grid-cols-2 gap-2 text-sm"><div><dt className="text-xs text-muted-foreground">{t("Booking number")}</dt><dd className="font-mono text-base">{done.number}</dd></div><div><dt className="text-xs text-muted-foreground">{t("Cancel code")}</dt><dd className="font-mono text-base">{done.cancelCode}</dd></div></dl>
           <p className="text-xs text-muted-foreground">{t("Keep the number and the code: you need both to cancel. Show the number at the gate.")}</p>
+          {done.emailSent === true && <p role="status" className="text-xs text-success-text">{t("A confirmation was sent to your email.")}</p>}
+          {done.emailSent !== true && <p role="status" className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">{done.emailSent === false ? t("We could not send an email. Write the number and code down, or save the calendar file.") : t("No email was given. Write the number and code down, or save the calendar file.")}</p>}
+          <Button variant="outline" size="sm" onClick={() => downloadIcs(done, `${info.company} - ${info.site}`)}>{t("Save to calendar")}</Button>
           <Button variant="outline" size="sm" onClick={() => { setDone(null); void load(); }}>{t("Book another slot")}</Button>
         </section>
       ) : (

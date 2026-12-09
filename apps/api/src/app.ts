@@ -47,6 +47,7 @@ import { pickTaskRoutes } from "./routes/pick-tasks.js";
 import { pickWaveRoutes } from "./routes/pick-waves.js";
 import { crossDockRoutes } from "./routes/crossdock.js";
 import { dockYardRoutes } from "./routes/dock-yard.js";
+import { dockAlertsAll } from "./services/dock.js";
 import { slottingRoutes } from "./routes/slotting.js";
 import { requireAuth, requirePermission } from "./plugins/auth.js";
 import { sealAudit, verifyAudit } from "./services/audit-seal.js";
@@ -58,7 +59,7 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { mfa?: MfaOptions; carriers?: CarrierOptions; platformReviewers?: string[]; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; channelWorker?: boolean; channelLookup?: (host: string) => Promise<string[]>; snapshotWorker?: boolean; auditSealWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
+export interface AppOptions { mfa?: MfaOptions; carriers?: CarrierOptions; platformReviewers?: string[]; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; channelWorker?: boolean; dockWorker?: boolean; channelLookup?: (host: string) => Promise<string[]>; snapshotWorker?: boolean; auditSealWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
 
 /**
  * Fastify refuses to count hops on its own (it fails closed), so a hop count becomes an explicit rule here:
@@ -92,6 +93,9 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   let channelSync: { syncDue(db: Db): Promise<number> } | null = null;
   let channelTimer: ReturnType<typeof setInterval> | null = null;
   app.addHook("onReady", async () => { if (opts.channelWorker) channelTimer = setInterval(() => { channelSync?.syncDue(db).catch((e) => app.log.error(e, "channel sync failed")); }, 60 * 1000); });
+  // Marks late bookings as no-shows and warns when a truck stays on site beyond its free time, once a minute.
+  let dockTimer: ReturnType<typeof setInterval> | null = null;
+  app.addHook("onReady", async () => { if (opts.dockWorker) dockTimer = setInterval(() => { dockAlertsAll(db, app.log).catch((e) => app.log.error(e, "dock alerts failed")); }, 60 * 1000); });
   let snapper: ReturnType<typeof setInterval> | null = null;
   app.addHook("onReady", async () => {
     if (!opts.snapshotWorker) return;
@@ -102,7 +106,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   // Seals new audit rows into the tamper-evident chain every ten minutes (rows must be five minutes old first).
   let sealer: ReturnType<typeof setInterval> | null = null;
   app.addHook("onReady", async () => { if (opts.auditSealWorker) sealer = setInterval(() => { sealAudit(db).catch((e) => app.log.error(e, "audit sealing failed")); }, 10 * 60 * 1000); });
-  app.addHook("onClose", async () => { if (sender) clearInterval(sender); if (channelTimer) clearInterval(channelTimer); if (snapper) clearInterval(snapper); if (sealer) clearInterval(sealer); await hub.close(); });
+  app.addHook("onClose", async () => { if (sender) clearInterval(sender); if (channelTimer) clearInterval(channelTimer); if (dockTimer) clearInterval(dockTimer); if (snapper) clearInterval(snapper); if (sealer) clearInterval(sealer); await hub.close(); });
 
   // Basic hardening on every response; API answers are never cached.
   app.addHook("onSend", async (req, reply) => {

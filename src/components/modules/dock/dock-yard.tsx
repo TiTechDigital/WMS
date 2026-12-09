@@ -11,7 +11,7 @@ import { Kpis, MiniTable } from "@/components/shared/mini-table";
 import { api, apiSession } from "@/lib/api-session";
 import { useAuth } from "@/store/auth";
 import { useWms } from "@/store/wms-store";
-import type { DockLink, DockMetrics, DockRules, DockSlot, DockYard as Yard, YardRow } from "@/lib/api-client";
+import type { DockAppt, DockClosure, DockDoor, DockHours, DockLink, DockMetrics, DockRules, DockSlot, DockYard as Yard, YardRow } from "@/lib/api-client";
 import { t } from "@/lib/i18n";
 
 const DAYS = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"]] as const;
@@ -29,6 +29,9 @@ export function DockYard() {
   const [yard, setYard] = React.useState<Yard | null>(null);
   const [metrics, setMetrics] = React.useState<DockMetrics | null>(null);
   const [links, setLinks] = React.useState<DockLink[]>([]);
+  const [closures, setClosures] = React.useState<DockClosure[]>([]);
+  const [doors, setDoors] = React.useState<DockDoor[]>([]);
+  const [mailOk, setMailOk] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const fail = (e: unknown) => toast.error((e as Error).message);
 
@@ -36,7 +39,9 @@ export function DockYard() {
     if (!siteId) return;
     try {
       const [r, y, m] = await Promise.all([api.dockSettings(siteId), api.dockYard(siteId), api.dockMetrics(siteId, 30)]);
-      setRules(r.settings); setYard(y); setMetrics(m);
+      setRules(r.settings); setMailOk(r.mailConfigured); setYard(y); setMetrics(m);
+      const [c, d] = await Promise.all([api.dockClosures(siteId), api.dockDoors(siteId)]);
+      setClosures(c.closures); setDoors(d.doors);
       if (allowed) setLinks((await api.dockLinks(siteId)).links);
     } catch (e) { fail(e); }
   }, [siteId, allowed]);
@@ -53,7 +58,9 @@ export function DockYard() {
       {yard && <YardBoard yard={yard} zone={rules?.timezone ?? "UTC"} allowed={allowed} busy={busy} siteId={siteId} run={run} />}
       <BookSlot siteId={siteId} rules={rules} allowed={allowed} run={run} />
       {allowed && <Links siteId={siteId} links={links} run={run} />}
-      {rules && allowed && <Rules siteId={siteId} rules={rules} run={run} />}
+      {rules && allowed && <Rules siteId={siteId} rules={rules} mailOk={mailOk} run={run} />}
+      {allowed && <Closures siteId={siteId} closures={closures} run={run} />}
+      {allowed && doors.length > 0 && <Doors siteId={siteId} doors={doors} run={run} />}
       {metrics && metrics.carriers.length > 0 && (
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">{t("Carriers, last {n} days", { n: metrics.days })}</h3>
@@ -90,7 +97,7 @@ function YardBoard({ yard, zone, allowed, busy, siteId, run }: { yard: Yard; zon
       <div>{r.carrier}{r.plate ? <span className="text-muted-foreground"> · {r.plate}</span> : null}</div>
       <div className="text-xs text-muted-foreground tabular">{hm(r.start, zone)}–{hm(r.end, zone)} · {r.door}{r.pallets ? ` · ${r.pallets} ${t("pallets")}` : ""}{r.inbound ? ` · ${r.inbound}` : ""}</div>
       {kind === "gate" && <div className={`text-xs tabular ${(r.waitMin ?? 0) > 30 ? "text-warning-text" : "text-muted-foreground"}`}>{t("Waiting")} {mins(r.waitMin)}{r.yardSpot ? ` · ${r.yardSpot}` : ""}</div>}
-      {kind === "door" && <div className={`text-xs tabular ${(r.onSiteMin ?? 0) > yard.freeMinutes ? "text-danger-text" : "text-muted-foreground"}`}>{t("On site")} {mins(r.onSiteMin)}{(r.onSiteMin ?? 0) > yard.freeMinutes ? ` · ${t("detention")}` : ""}</div>}
+      {kind === "door" && <div className={`text-xs tabular ${(r.onSiteMin ?? 0) > yard.freeMinutes ? "text-danger-text" : "text-muted-foreground"}`}>{t("On site")} {mins(r.onSiteMin)}{(r.onSiteMin ?? 0) > yard.freeMinutes ? ` · ${t("detention")}` : ""}{r.detentionAlertedAt ? ` · ${t("alert sent")}` : ""}</div>}
       {kind === "done" && <div className="text-xs text-muted-foreground tabular">{t("On site")} {mins(r.onSiteMin)}</div>}
       {allowed && kind === "expected" && (
         <div className="flex flex-wrap items-center gap-1 pt-1">
@@ -126,7 +133,7 @@ function BookSlot({ siteId, rules, allowed, run }: { siteId: string; rules: Dock
   const [zone, setZone] = React.useState("UTC");
   const [start, setStart] = React.useState("");
   const [f, setF] = React.useState({ carrier: "", direction: "inbound", plate: "", pallets: "", inboundNumber: "" });
-  React.useEffect(() => { api.dockSlots(siteId, date, slotsN).then((r) => { setSlots(r.slots); setZone(r.timezone); setStart(""); }).catch(() => setSlots([])); }, [siteId, date, slotsN, rules]);
+  React.useEffect(() => { api.dockSlots(siteId, date, slotsN, f.direction as "inbound" | "outbound").then((r) => { setSlots(r.slots); setZone(r.timezone); setStart(""); }).catch(() => setSlots([])); }, [siteId, date, slotsN, rules, f.direction]);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
   return (
     <section className="space-y-2">
@@ -195,29 +202,187 @@ function Links({ siteId, links, run }: { siteId: string; links: DockLink[]; run:
   );
 }
 
-function Rules({ siteId, rules, run }: { siteId: string; rules: DockRules; run: Run }) {
+function Rules({ siteId, rules, mailOk, run }: { siteId: string; rules: DockRules; mailOk: boolean; run: Run }) {
   const [r, setR] = React.useState(rules);
   React.useEffect(() => setR(rules), [rules]);
   const num = (k: keyof DockRules) => (e: React.ChangeEvent<HTMLInputElement>) => setR((p) => ({ ...p, [k]: Math.max(0, Math.floor(Number(e.target.value) || 0)) }));
+  const setDay = (d: number, f: (x: [string, string][]) => [string, string][]) => setR((p) => { const h: DockHours = { ...p.hours }; const next = f(h[String(d)] ?? []); if (next.length) h[String(d)] = next; else delete h[String(d)]; return { ...p, hours: h }; });
+  const same = (d: number, from: number) => setR((p) => ({ ...p, hours: { ...p.hours, [String(d)]: (p.hours[String(from)] ?? []).map((x) => [...x] as [string, string]) } }));
   return (
     <section className="space-y-2">
       <h3 className="text-sm font-semibold">{t("Booking rules")}</h3>
       <div className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
-        <div className="flex flex-wrap gap-2" role="group" aria-label={t("Open days")}>
-          {DAYS.map(([d, name]) => <label key={d} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={r.openDays.includes(d)} onChange={(e) => setR((p) => ({ ...p, openDays: e.target.checked ? [...p.openDays, d].sort() : p.openDays.filter((x) => x !== d) }))} />{t(name)}</label>)}
-        </div>
+        <p className="text-xs text-muted-foreground">{t("Opening hours for each day. Add a second range for a break (for example 08:00–12:00 and 13:00–17:00). A day with no hours is closed.")}</p>
+        <ul className="space-y-2" aria-label={t("Opening hours")}>
+          {DAYS.map(([d, name]) => {
+            const ranges = r.hours[String(d)] ?? [];
+            return (
+              <li key={d} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="w-10 text-xs font-medium">{t(name)}</span>
+                {ranges.length === 0 && <span className="text-xs text-muted-foreground">{t("closed")}</span>}
+                {ranges.map((x, i) => (
+                  <span key={i} className="inline-flex items-center gap-1">
+                    <Input aria-label={`${t(name)} ${t("opens")}`} type="time" value={x[0]} onChange={(e) => setDay(d, (cur) => cur.map((y, j) => j === i ? [e.target.value, y[1]] : y))} className="h-8 w-28" />–
+                    <Input aria-label={`${t(name)} ${t("closes")}`} type="time" value={x[1]} onChange={(e) => setDay(d, (cur) => cur.map((y, j) => j === i ? [y[0], e.target.value] : y))} className="h-8 w-28" />
+                    <Button size="sm" variant="ghost" aria-label={`${t("Remove range")} ${t(name)}`} onClick={() => setDay(d, (cur) => cur.filter((_, j) => j !== i))}>×</Button>
+                  </span>
+                ))}
+                {ranges.length < 4 && <Button size="sm" variant="outline" onClick={() => setDay(d, (cur) => [...cur, cur.length ? ["13:00", "17:00"] : ["08:00", "17:00"]])}>{ranges.length ? t("+ break") : t("Open")}</Button>}
+                {d > 1 && (r.hours[String(d - 1)]?.length ?? 0) > 0 && <Button size="sm" variant="ghost" onClick={() => same(d, d - 1)}>{t("Same as previous day")}</Button>}
+              </li>
+            );
+          })}
+        </ul>
         <div className="flex flex-wrap items-end gap-3">
-          <Field label={t("Opens")}><Input type="time" value={r.openFrom} onChange={(e) => setR((p) => ({ ...p, openFrom: e.target.value }))} className="w-28" /></Field>
-          <Field label={t("Closes")}><Input type="time" value={r.openTo} onChange={(e) => setR((p) => ({ ...p, openTo: e.target.value }))} className="w-28" /></Field>
           <Field label={t("Time zone")}><Input value={r.timezone} onChange={(e) => setR((p) => ({ ...p, timezone: e.target.value }))} className="w-40" /></Field>
           <Field label={t("Slot (min)")}><Input inputMode="numeric" value={r.slotMinutes} onChange={num("slotMinutes")} className="w-20" /></Field>
           <Field label={t("Notice (h)")}><Input inputMode="numeric" value={r.leadHours} onChange={num("leadHours")} className="w-20" /></Field>
           <Field label={t("Days ahead")}><Input inputMode="numeric" value={r.maxDaysAhead} onChange={num("maxDaysAhead")} className="w-20" /></Field>
           <Field label={t("No-show after (min)")}><Input inputMode="numeric" value={r.graceMinutes} onChange={num("graceMinutes")} className="w-24" /></Field>
           <Field label={t("Free time on site (min)")}><Input inputMode="numeric" value={r.freeMinutes} onChange={num("freeMinutes")} className="w-24" /></Field>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label={t("Warehouse team email (alerts)")}><Input type="email" value={r.notifyEmail} onChange={(e) => setR((p) => ({ ...p, notifyEmail: e.target.value }))} className="w-64" /></Field>
+          <label className="flex items-center gap-2 pb-2 text-xs"><input type="checkbox" checked={r.alertDetention} onChange={(e) => setR((p) => ({ ...p, alertDetention: e.target.checked }))} />{t("Alert when a truck stays beyond the free time")}</label>
           <Button onClick={() => run(() => api.saveDockSettings(siteId, r), t("Rules saved"))}>{t("Save rules")}</Button>
         </div>
+        {!mailOk && <p role="status" className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">{t("Email is not set up on this server (RESEND_API_KEY). Carriers still get a booking number and a calendar file on screen, and alerts still reach your webhooks, but no emails are sent.")}</p>}
       </div>
     </section>
+  );
+}
+
+function Closures({ siteId, closures, run }: { siteId: string; closures: DockClosure[]; run: Run }) {
+  const [day, setDay] = React.useState("");
+  const [label, setLabel] = React.useState("");
+  const [from, setFrom] = React.useState("");
+  const [to, setTo] = React.useState("");
+  const [year, setYear] = React.useState(String(new Date().getFullYear()));
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold">{t("Closures and holidays")}</h3>
+      <div className="space-y-3 rounded-lg border bg-surface p-4 shadow-card">
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label={t("Day")}><Input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="w-40" /></Field>
+          <Field label={t("From (optional)")}><Input type="time" value={from} onChange={(e) => setFrom(e.target.value)} className="w-28" /></Field>
+          <Field label={t("To (optional)")}><Input type="time" value={to} onChange={(e) => setTo(e.target.value)} className="w-28" /></Field>
+          <Field label={t("Reason")}><Input value={label} onChange={(e) => setLabel(e.target.value)} className="w-44" /></Field>
+          <Button disabled={!day || (!!from !== !!to)} onClick={() => run(async () => { await api.addDockClosure(siteId, { day, label, ...(from && to ? { from, to } : {}) }); setDay(""); setLabel(""); setFrom(""); setTo(""); })}>{t("Add closure")}</Button>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label={t("Year")}><Input inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value)} className="w-24" /></Field>
+          <Button variant="outline" onClick={() => run(async () => { const r = await api.addDockHolidays(siteId, Number(year)); toast.success(t("{n} holidays added", { n: r.added })); })}>{t("Add Italian public holidays")}</Button>
+        </div>
+        {closures.length > 0 && (
+          <ul className="grid gap-1 sm:grid-cols-2" aria-label={t("Closures")}>
+            {closures.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-[13px]">
+                <span><span className="tabular">{c.day}</span> {c.from ? <span className="text-muted-foreground tabular">{c.from}–{c.to}</span> : <span className="text-muted-foreground">{t("all day")}</span>} {c.label && <span>· {c.label}</span>}</span>
+                <Button size="sm" variant="ghost" aria-label={`${t("Remove")} ${c.day}`} onClick={() => run(() => api.removeDockClosure(siteId, c.id))}>×</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Doors({ siteId, doors, run }: { siteId: string; doors: DockDoor[]; run: Run }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold">{t("Dock doors")}</h3>
+      <p className="text-xs text-muted-foreground">{t("A door serves both directions unless you reserve it for deliveries or for collections.")}</p>
+      <ul className="grid gap-2 sm:grid-cols-3" aria-label={t("Dock doors")}>
+        {doors.map((d) => (
+          <li key={d.id} className="flex items-center justify-between gap-2 rounded-md border bg-surface px-3 py-2 text-sm">
+            <span className="font-mono">{d.code}{d.status !== "active" && <Badge tone="neutral" className="ml-2">{t(d.status)}</Badge>}</span>
+            <select aria-label={`${t("Direction")} ${d.code}`} className="h-8 rounded-md border bg-surface px-2 text-sm" value={d.direction} onChange={(e) => run(() => api.setDockDoor(siteId, d.id, e.target.value as DockDoor["direction"]))}>
+              <option value="both">{t("Both")}</option><option value="inbound">{t("Inbound only")}</option><option value="outbound">{t("Outbound only")}</option>
+            </select>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const TONE: Record<string, "primary" | "warning" | "success" | "neutral" | "danger"> = { scheduled: "primary", checked_in: "warning", completed: "success", cancelled: "neutral", no_show: "danger" };
+
+/** Every appointment of the warehouse from the server: filter, search, move to another slot, cancel. */
+export function DockList() {
+  const { warehouse } = useWms();
+  const { can } = useAuth();
+  const allowed = can("dock.manage");
+  const siteId = apiSession.siteIds.get(warehouse.id) ?? "";
+  const [when, setWhen] = React.useState("upcoming");
+  const [status, setStatus] = React.useState("");
+  const [q, setQ] = React.useState("");
+  const [rows, setRows] = React.useState<DockAppt[]>([]);
+  const [moving, setMoving] = React.useState<DockAppt | null>(null);
+  const [zone, setZone] = React.useState("UTC");
+  const fail = (e: unknown) => toast.error((e as Error).message);
+  const load = React.useCallback(async () => {
+    if (!siteId) return;
+    try { setRows((await api.dockAppointments(siteId, { when, status: status || undefined, q: q || undefined })).appointments); } catch (e) { fail(e); }
+  }, [siteId, when, status, q]);
+  React.useEffect(() => { void load(); }, [load]);
+  React.useEffect(() => { if (siteId) api.dockSettings(siteId).then((r) => setZone(r.settings.timezone)).catch(() => undefined); }, [siteId]);
+  async function act(fn: () => Promise<unknown>, ok: string) { try { await fn(); toast.success(ok); await load(); } catch (e) { fail(e); } }
+  const when_ = (a: DockAppt) => `${new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "2-digit", month: "2-digit" }).format(new Date(a.start))} ${hm(a.start, zone)}–${hm(a.end, zone)}`;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label={t("Show")}><select value={when} onChange={(e) => setWhen(e.target.value)} className="h-9 rounded-md border bg-surface px-2 text-sm"><option value="upcoming">{t("Upcoming")}</option><option value="today">{t("Today")}</option><option value="past">{t("Past")}</option><option value="all">{t("All")}</option></select></Field>
+        <Field label={t("Status")}><select value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 rounded-md border bg-surface px-2 text-sm"><option value="">{t("Any")}</option>{Object.keys(TONE).map((k) => <option key={k} value={k}>{t(k.replace("_", " "))}</option>)}</select></Field>
+        <Field label={t("Search")}><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Number, carrier or plate")} className="w-52" /></Field>
+      </div>
+      {rows.length === 0 ? <EmptyState title={t("No appointments")} /> : (
+        <MiniTable caption={t("Dock appointments")} head={["ID", "Door", "Carrier", "Plate", "Window", "Source", "Status", { label: "Actions", right: true }]}>
+          {rows.map((a) => (
+            <tr key={a.id}>
+              <td className="px-3 py-2 font-mono">{a.number}</td>
+              <td className="px-3 py-2">{a.door} <span className="text-xs text-muted-foreground">{t(a.direction)}</span></td>
+              <td className="px-3 py-2">{a.carrier}</td>
+              <td className="px-3 py-2">{a.plate || "—"}</td>
+              <td className="px-3 py-2 tabular">{when_(a)}</td>
+              <td className="px-3 py-2 text-xs">{a.bookedBy === "carrier" ? t("carrier page") : t("staff")}</td>
+              <td className="px-3 py-2"><Badge tone={TONE[a.status]}>{t(a.status.replace("_", " "))}</Badge></td>
+              <td className="px-3 py-2 text-right">
+                <span className="inline-flex gap-1">
+                  {a.status === "scheduled" && <Button size="sm" variant="outline" disabled={!allowed} onClick={() => setMoving(moving?.id === a.id ? null : a)}>{t("Move")}</Button>}
+                  {(a.status === "scheduled" || a.status === "checked_in") && <Button size="sm" variant="outline" disabled={!allowed} onClick={() => act(() => api.dockStatus(siteId, a.id, "cancelled"), t("Cancelled"))}>{t("Cancel")}</Button>}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </MiniTable>
+      )}
+      {moving && <MoveSlot siteId={siteId} appt={moving} zone={zone} onDone={() => { setMoving(null); void load(); }} onClose={() => setMoving(null)} />}
+    </div>
+  );
+}
+
+function MoveSlot({ siteId, appt, zone, onDone, onClose }: { siteId: string; appt: DockAppt; zone: string; onDone: () => void; onClose: () => void }) {
+  const [date, setDate] = React.useState(appt.start.slice(0, 10));
+  const [slots, setSlots] = React.useState<DockSlot[]>([]);
+  const [n, setN] = React.useState(1); // how many slot lengths the booking spans, kept when it moves
+  const minutes = Math.max(1, Math.round((new Date(appt.end).getTime() - new Date(appt.start).getTime()) / 60000));
+  React.useEffect(() => {
+    api.dockSlots(siteId, date, 1, appt.direction as "inbound" | "outbound").then(async (first) => {
+      const k = Math.max(1, Math.min(4, Math.round(minutes / first.slotMinutes)));
+      setN(k);
+      setSlots(k === 1 ? first.slots : (await api.dockSlots(siteId, date, k, appt.direction as "inbound" | "outbound")).slots);
+    }).catch(() => setSlots([]));
+  }, [siteId, date, appt.direction, minutes]);
+  return (
+    <div className="space-y-2 rounded-lg border bg-surface p-4 shadow-card">
+      <div className="flex items-center justify-between"><h4 className="text-sm font-semibold">{t("Move {n}", { n: appt.number })}</h4><Button size="sm" variant="ghost" onClick={onClose}>×</Button></div>
+      <Field label={t("New day")}><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" /></Field>
+      <ul className="flex flex-wrap gap-2" aria-label={t("Available slots")}>
+        {slots.map((s) => <li key={s.start}><button type="button" disabled={s.freeDoors === 0} onClick={async () => { try { await api.dockReschedule(siteId, appt.id, { start: s.start, slots: n }); toast.success(t("Moved")); onDone(); } catch (e) { toast.error((e as Error).message); } }} className={`h-9 rounded-md border bg-surface px-3 text-sm tabular ${s.freeDoors ? "" : "cursor-not-allowed opacity-40 line-through"}`}>{hm(s.start, zone)}</button></li>)}
+      </ul>
+      {slots.length === 0 && <p className="text-sm text-muted-foreground">{t("No slots on this day. The warehouse is closed or the day is outside the booking window.")}</p>}
+    </div>
   );
 }

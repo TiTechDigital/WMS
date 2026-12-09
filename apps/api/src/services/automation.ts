@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { promises as dns } from "node:dns";
 import { listTenantIds, runAsTenant, type Db, type Tx } from "../db.js";
 
-export const EVENTS = ["pick_task.created", "pick_line.confirmed", "order.shipped", "test"] as const;
+export const EVENTS = ["pick_task.created", "pick_line.confirmed", "order.shipped", "dock.booked", "dock.no_show", "dock.detention", "test"] as const;
 export type AutomationEvent = (typeof EVENTS)[number];
 /** Wait before attempt 2, 3, ...; after the last one the delivery is marked failed. */
 export const BACKOFF_SECONDS = [30, 120, 600, 3600, 21600];

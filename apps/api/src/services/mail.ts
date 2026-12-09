@@ -87,3 +87,17 @@ export function dockBookingMail(opts: { kind: "booked" | "cancelled"; number: st
   const body = opts.kind === "booked" ? `${fill(DOCK.when, l, v)}\n\n${fill(DOCK.code, l, v)}` : fill(DOCK.bye, l, v);
   return { subject: fill(DOCK[opts.kind], l, v), text: `${fill(DOCK.hi, l, v)}\n\n${body}\n` };
 }
+
+const STAFF = {
+  booked: T("{carrier} booked dock appointment {number}", "{carrier} ha prenotato l'appuntamento in baia {number}", "{carrier} rezervoi takimin në rampë {number}"),
+  cancelled: T("{carrier} cancelled dock appointment {number}", "{carrier} ha annullato l'appuntamento in baia {number}", "{carrier} anuloi takimin në rampë {number}"),
+  no_show: T("No-show: {carrier}, appointment {number}", "Mancato arrivo: {carrier}, appuntamento {number}", "Mosardhje: {carrier}, takimi {number}"),
+  detention: T("{carrier} ({plate}) has been on site {minutes} minutes: over the {free} free minutes", "{carrier} ({plate}) è in sede da {minutes} minuti: oltre i {free} minuti gratuiti", "{carrier} ({plate}) është në vend prej {minutes} minutash: mbi {free} minutat falas"),
+  when: T("Slot: {when}.", "Slot: {when}.", "Koha: {when}."),
+};
+export function dockStaffMail(o: { kind: "booked" | "cancelled" | "no_show" | "detention"; number: string; carrier: string; plate?: string; minutes?: number; free?: number; when?: string; locale?: Locale }): Pick<Mail, "subject" | "text"> {
+  const l = o.locale ?? "en";
+  const v = { number: o.number, carrier: o.carrier, plate: o.plate || "–", minutes: o.minutes ?? 0, free: o.free ?? 0, when: o.when ?? "" };
+  const subject = fill(STAFF[o.kind], l, v);
+  return { subject, text: `${subject}\n${o.when ? "\n" + fill(STAFF.when, l, v) + "\n" : ""}` };
+}

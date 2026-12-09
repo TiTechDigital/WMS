@@ -19,13 +19,22 @@ const Record = z.object({ defects: z.number().int().min(0).max(1_000_000), criti
 const STATUS_NEXT: Record<string, string[]> = { scheduled: ["checked_in", "completed", "cancelled", "no_show"], checked_in: ["completed", "cancelled"], completed: [], cancelled: [], no_show: [] };
 
 export function dockQualityRoutes(app: FastifyInstance, db: Db) {
+  /** Newest first. `when` = upcoming (not yet finished or in progress), today, past or all; `status` narrows further; `q` matches number, carrier or plate. */
   app.get("/sites/:siteId/dock-appointments", async (req) => {
     const u = requireAuth(req);
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
+    const q = z.object({ when: z.enum(["upcoming", "today", "past", "all"]).default("all"), status: z.enum(["scheduled", "checked_in", "completed", "cancelled", "no_show"]).optional(), q: z.string().trim().max(60).optional() }).parse(req.query);
+    const where = ["a.tenant_id = $1", "a.site_id = $2"];
+    const args: unknown[] = [u.tenantId, siteId];
+    if (q.when === "upcoming") where.push("a.status IN ('scheduled','checked_in') AND (a.end_at >= now() OR a.status = 'checked_in')");
+    if (q.when === "today") where.push("a.start_at::date = current_date");
+    if (q.when === "past") where.push("a.end_at < now()");
+    if (q.status) { args.push(q.status); where.push(`a.status = $${args.length}`); }
+    if (q.q) { args.push("%" + q.q.toLowerCase().replace(/[%_]/g, (c) => "\\" + c) + "%"); where.push(`(lower(a.number) LIKE $${args.length} OR lower(a.carrier) LIKE $${args.length} OR lower(a.plate) LIKE $${args.length})`); }
     const { rows } = await db.query(
       `SELECT a.id, a.number, l.code AS door, a.direction, a.carrier, a.ref, a.start_at AS start, a.end_at AS "end", a.status, a.plate, a.driver, a.pallets, a.contact_name AS "contactName", a.booked_by AS "bookedBy", a.checked_in_at AS "checkedInAt", a.docked_at AS "dockedAt", a.completed_at AS "completedAt"
-         FROM dock_appointments a JOIN locations l ON l.id = a.door_id WHERE a.tenant_id = $1 AND a.site_id = $2 ORDER BY a.start_at DESC LIMIT 500`, [u.tenantId, siteId]);
+         FROM dock_appointments a JOIN locations l ON l.id = a.door_id WHERE ${where.join(" AND ")} ORDER BY a.start_at ${q.when === "upcoming" ? "ASC" : "DESC"} LIMIT 500`, args);
     return { appointments: rows };
   });
 

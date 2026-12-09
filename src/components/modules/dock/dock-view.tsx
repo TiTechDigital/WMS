@@ -15,7 +15,7 @@ import { REFERENCE_NOW } from "@/lib/constants";
 import { crossDockMatches, suggestDoor } from "@/lib/domain/dock";
 import type { AppointmentStatus } from "@/types";
 import { API_MODE } from "@/lib/api-session";
-import { DockYard } from "./dock-yard";
+import { DockList, DockYard } from "./dock-yard";
 import { t } from "@/lib/i18n";
 
 const TONE: Record<AppointmentStatus, BadgeTone> = { scheduled: "primary", checked_in: "warning", completed: "success", cancelled: "neutral", no_show: "danger" };
@@ -48,13 +48,14 @@ export function DockView() {
     <div className="space-y-4">
       <PageHeader title={t("Dock & Cross-dock")} description={t("Door appointments and direct-to-order opportunities · {name}", { name: warehouse.name })} />
       <Kpis items={[["Open appointments", appointments.filter((a) => a.status === "scheduled" || a.status === "checked_in").length], ["Checked in", appointments.filter((a) => a.status === "checked_in").length], ["Dock doors", doors.length], ["Cross-dock matches", matches.length]]} />
-      <Tabs defaultValue="appointments">
+      <Tabs defaultValue={API_MODE ? "yard" : "appointments"}>
         <TabsList>
-          <TabsTrigger value="appointments">{t("Appointments")}</TabsTrigger>
           {API_MODE && <TabsTrigger value="yard">{t("Yard & booking")}</TabsTrigger>}
+          <TabsTrigger value="appointments">{t("Appointments")}</TabsTrigger>
           <TabsTrigger value="crossdock">{t("Cross-dock")}</TabsTrigger>
         </TabsList>
         <TabsContent value="appointments" className="space-y-3">
+          {API_MODE ? <DockList /> : <>
           <form onSubmit={book} aria-label={t("Book appointment")} className="flex flex-wrap items-end gap-3 rounded-lg border bg-surface p-4 shadow-card">
             <label className="text-xs">{t("Carrier")}<Input value={carrier} onChange={(e) => setCarrier(e.target.value)} required className="mt-1 w-40" /></label>
             <label className="text-xs">{t("Start (UTC)")}<Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} required className="mt-1" /></label>
@@ -90,6 +91,7 @@ export function DockView() {
               ))}
             </MiniTable>
           )}
+          </>}
         </TabsContent>
         {API_MODE && <TabsContent value="yard"><DockYard /></TabsContent>}
         <TabsContent value="crossdock">
