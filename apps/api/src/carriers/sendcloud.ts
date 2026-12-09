@@ -25,6 +25,11 @@ async function methods(ctx: AdapterContext, req: ShipmentRequest): Promise<Metho
     return [{ id: Number(get(m, "id")), name: str(get(m, "name")), carrier: str(get(m, "carrier")), min, max, price: money(get(country, "price") ?? get(m, "price")), days: Number.isFinite(lead) && lead > 0 ? Math.ceil(lead / 24) : null, point: str(get(m, "service_point_input")) === "required" }];
   });
 }
+/** Poste sends "VIA ROMA 12 IT" plus house number "12": drop the country tag and do not repeat the number. */
+const tidyStreet = (street: string, houseNo: string) => {
+  const st = street.replace(/\s+IT$/i, "").trim(), no = houseNo.replace(/\s+IT$/i, "").trim();
+  return no && !st.toUpperCase().endsWith(` ${no.toUpperCase()}`) ? `${st} ${no}` : st;
+};
 const houseNo = (street: string) => street.match(/^(.*?)[\s,]+(\d+\s?[A-Za-z]?)$/);
 
 export const sendcloud: CarrierAdapter = {
@@ -45,8 +50,8 @@ export const sendcloud: CarrierAdapter = {
     if (r.status === 400 && /not activated/i.test(r.text)) throw new CarrierError("Pickup points are switched off for this Sendcloud integration. Turn on \"Enable service point delivery\" in the Sendcloud panel.", 422);
     ensureOk(r, "looking up Sendcloud pickup points");
     return arr(r.json).slice(0, 25).map((p) => {
-      const d = Number(get(p, "distance"));
-      return { id: str(get(p, "id")), name: str(get(p, "name")), street: [str(get(p, "street")), str(get(p, "house_number"))].filter(Boolean).join(" "), postalCode: str(get(p, "postal_code")), city: str(get(p, "city")), distanceM: Number.isFinite(d) ? Math.round(d) : null };
+      const raw = get(p, "distance"), d = raw === null || raw === undefined || raw === "" ? NaN : Number(raw);
+      return { id: str(get(p, "id")), name: str(get(p, "name")), street: tidyStreet(str(get(p, "street")), str(get(p, "house_number"))), postalCode: str(get(p, "postal_code")), city: str(get(p, "city")), distanceM: Number.isFinite(d) ? Math.round(d) : null };
     }).filter((p) => p.id);
   },
   async create(ctx, req) {
