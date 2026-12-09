@@ -16,6 +16,8 @@ import { formatDateTime, formatNumber } from "@/lib/format";
 import { proposeWaves, replenishmentNeeds, slottingSuggestions, type ReplenSuggestion, type SlotSuggestion } from "@/lib/domain/planning";
 import type { StockTransfer } from "@/types";
 import { OptimiserPanel } from "./optimiser-panel";
+import { SlottingPanel } from "./slotting-panel";
+import { API_MODE } from "@/lib/api-mode";
 import { t, t as tr, tx } from "@/lib/i18n";
 
 const mkTransfer = (warehouseId: StockTransfer["warehouseId"], type: StockTransfer["type"], s: { productId: string; sku: string; productName: string; from: string; to: string; quantity: number }, reason: string): StockTransfer => ({
@@ -107,7 +109,7 @@ export function PlanningView() {
         </TabsContent>
 
         <TabsContent value="slotting" className="mt-4">
-          {slots.length === 0 ? <EmptyState title={tr("Slotting looks right")} description={tr("No fast movers are stuck in reserve and no slow movers hold a pick face.")} /> : (
+          {API_MODE ? <SlottingPanel /> : slots.length === 0 ? <EmptyState title={tr("Slotting looks right")} description={tr("No fast movers are stuck in reserve and no slow movers hold a pick face.")} /> : (
             <MiniTable caption={tr("Slotting suggestions")} head={["Action", "Product", "From", "To", "Why", ""]}>
               {slots.map((s) => (
                 <tr key={s.to}>

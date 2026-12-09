@@ -65,6 +65,10 @@ export interface PickWaveRow { id: string; number: string; kind: "batch" | "putw
 export interface PickWaveLine { inventoryId: string; productId: string; sku: string; barcode: string | null; name: string; uom: string; location: string; zone: string; step: number; quantity: number; picked: number; parts: { order: string; slot: number | null; quantity: number; picked: number }[] }
 export interface PickWaveOrder { taskId: string; order: string; customer: string; slot: number | null; status: string; lines: { productId: string; sku: string; barcode: string | null; name: string; quantity: number; picked: number; sorted: number }[] }
 export interface PickWaveDetail { wave: { id: string; number: string; kind: "batch" | "putwall"; status: string }; lines: PickWaveLine[]; orders: PickWaveOrder[]; zones: { zone: string; units: number; picked: number; assigneeKey: string | null; assigneeName: string | null }[] }
+export interface SlotMove { productId: string; sku: string; name: string; abc: string; fromLocationId: string; from: string; toLocationId: string; to: string; quantity: number; fromCost: number; toCost: number }
+export interface SlotProposal { id: string; kind: "promote" | "improve" | "swap" | "demote"; savingM: number; reason: string; moves: SlotMove[] }
+export interface SlotClass { productId: string; sku: string; name: string; abc: "A" | "B" | "C" | "D"; picks: number; units: number; share: number; locationId: string | null; location: string | null; cost: number | null }
+export interface SlottingPlan { days: number; basis: "floor_plan" | "location_codes"; classes: SlotClass[]; proposals: SlotProposal[]; currentM: number; savedM: number; proposedM: number; savedPerDay: number }
 export interface ServicePoint { id: string; name: string; street: string; postalCode: string; city: string; distanceM: number | null }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
@@ -285,6 +289,8 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     sortPickWave: (siteId: string, id: string, b: { taskId: string; productId: string; quantity?: number }) => call<{ slot: number | null; orderComplete: boolean }>("POST", `${site(siteId)}/pick-waves/${id}/sort`, b),
     claimPickWaveZone: (siteId: string, id: string, b: { zone: string; key: string; name: string }) => call("POST", `${site(siteId)}/pick-waves/${id}/zones`, b),
     cancelPickWave: (siteId: string, id: string) => call("POST", `${site(siteId)}/pick-waves/${id}/cancel`),
+    slotting: (siteId: string, q: { days: number; maxMoves: number; minSaving: number }) => call<SlottingPlan>("GET", `${site(siteId)}/slotting?days=${q.days}&maxMoves=${q.maxMoves}&minSaving=${q.minSaving}`),
+    applySlotting: (siteId: string, b: { days: number; maxMoves: number; minSaving: number; ids: string[] }) => call<{ created: number; numbers: string[]; savedM: number }>("POST", `${site(siteId)}/slotting/apply`, b),
     pickTasks: (siteId: string) => call<{ tasks: Record<string, unknown>[] }>("GET", `${site(siteId)}/pick-tasks`),
     labelTemplates: () => call<{ templates: Record<string, unknown> }>("GET", "/label-templates"),
     saveLabelTemplate: (kind: string, t: unknown) => call<{ ok: boolean }>("PUT", `/label-templates/${kind}`, t),
