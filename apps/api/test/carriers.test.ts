@@ -22,7 +22,7 @@ const fake: Fetch = async (url, init) => {
 
 let owner: Db, app: FastifyInstance, w: World;
 const box = createSecretBox(randomBytes(32).toString("hex"));
-beforeAll(async () => { owner = createPool(); app = buildApp(runtimeDb(), { carriers: { secretBox: box, fetch: fake } }); await app.ready(); });
+beforeAll(async () => { owner = createPool(); app = buildApp(runtimeDb(), { carriers: { secretBox: box, fetch: fake }, platformReviewers: ["staff@stokka.test"] }); await app.ready(); });
 afterAll(async () => { await app.close(); await owner.end(); });
 beforeEach(async () => { await resetDb(owner); w = await seedWorld(owner); calls.length = 0; script = () => undefined; });
 
@@ -40,8 +40,10 @@ async function order(qty = 6) {
   return id;
 }
 const parcels = (qty = 6) => [{ cartonCode: "BX-M", weightKg: 2.4, lengthCm: 30, widthCm: 20, heightCm: 15, items: [{ productId: w.productId, quantity: qty }] }];
-async function connect(kind: string, extra: Record<string, unknown> = {}, credentials: Record<string, string> = {}, name = kind.toUpperCase()) {
+/** Custom connections wait for Stokka's review; most tests approve them straight away, the review tests pass `pending`. */
+async function connect(kind: string, extra: Record<string, unknown> = {}, credentials: Record<string, string> = {}, name = kind.toUpperCase(), pending = false) {
   const r = await req("POST", "/carriers/accounts", await as("Admin"), { kind, name, testMode: true, sender, config: {}, credentials, ...extra });
+  if (kind === "custom" && !pending && r.statusCode === 201) await owner.query("UPDATE carrier_accounts SET review_status = 'approved', active = true WHERE id = $1", [r.json().id]);
   return r;
 }
 const customCfg = { trackingPrefix: "TT", trackingUrlTemplate: "https://courier.example/track?no={tracking}", labelFormat: "svg",
@@ -69,7 +71,7 @@ describe("code 128", () => {
 describe("carrier accounts", () => {
   it("lists the carrier types with the settings each one needs", async () => {
     const k = (await req("GET", "/carriers/kinds", await as("Viewer"))).json().kinds;
-    expect(k.map((x: { kind: string }) => x.kind).sort()).toEqual(["brt", "custom", "dhl", "gls", "ups"]);
+    expect(k.map((x: { kind: string }) => x.kind).sort()).toEqual(["brt", "custom", "dhl", "fedex", "gls", "ups"]);
     expect(k.find((x: { kind: string }) => x.kind === "ups").fields.map((f: { key: string }) => f.key)).toContain("clientSecret");
   });
   it("stores secrets encrypted and never returns them", async () => {
@@ -352,5 +354,100 @@ describe("sign-in failures", () => {
     expect(r.ok).toBe(false);
     expect(r.message).toMatch(/refused the login/);
     expect(r.message).not.toContain("hunter2");
+  });
+});
+
+describe("FedEx", () => {
+  it("quotes, ships, tracks and cancels through the FedEx API", async () => {
+    script = (c) => {
+      if (c.url.endsWith("/oauth/token")) return { status: 200, body: { access_token: "fx" } };
+      if (c.url.endsWith("/rate/v1/rates/quotes")) return { status: 200, body: { output: { rateReplyDetails: [{ serviceType: "INTERNATIONAL_PRIORITY", serviceName: "FedEx International Priority", ratedShipmentDetails: [{ totalNetCharge: 31.5, currency: "EUR" }] }] } } };
+      if (c.url.endsWith("/ship/v1/shipments")) return { status: 200, body: { output: { transactionShipments: [{ masterTrackingNumber: "794600000001", pieceResponses: [{ trackingNumber: "794600000001", packageDocuments: [{ encodedLabel: Buffer.from("%PDF-fx").toString("base64") }] }] }] } } };
+      if (c.url.endsWith("/ship/v1/shipments/cancel")) return { status: 200, body: { output: { cancelledShipment: true } } };
+      if (c.url.endsWith("/track/v1/trackingnumbers")) return { status: 200, body: { output: { completeTrackResults: [{ trackResults: [{ scanEvents: [{ date: "2026-12-10T08:00:00+01:00", eventDescription: "Picked up", scanLocation: { city: "MILANO", countryCode: "IT" } }, { date: "2026-12-11T14:00:00+01:00", eventDescription: "Delivered", scanLocation: { city: "TORINO", countryCode: "IT" } }] }] }] } } };
+      return undefined;
+    };
+    const acc = (await connect("fedex", { config: { accountNumber: "510087020" } }, { clientId: "k", clientSecret: "s" })).json().id;
+    const oid = await order();
+    const cookie = await as("Operator");
+    const rates = (await req("POST", site("/carriers/rates"), cookie, { orderId: oid, parcels: parcels(), shipTo: dest })).json().results[0].rates;
+    expect(rates[0]).toMatchObject({ service: "INTERNATIONAL_PRIORITY", cost: 31.5, currency: "EUR" });
+    expect(calls[0].url).toBe("https://apis-sandbox.fedex.com/oauth/token");
+    expect((await req("POST", site("/shipments/live"), cookie, { orderId: oid, accountId: acc, service: "INTERNATIONAL_PRIORITY", parcels: parcels(), shipTo: dest })).statusCode).toBe(201);
+    const sh = (await req("GET", site("/shipments"), cookie)).json().shipments[0];
+    expect(sh.cartons[0].tracking).toBe("794600000001");
+    expect(sh.cartons[0].trackingUrl).toBe("https://www.fedex.com/fedextrack/?trknbr=794600000001");
+    expect((await app.inject({ method: "GET", url: site(`/shipments/${sh.id}/label`), headers: { cookie } })).body).toBe("%PDF-fx");
+    expect((await req("POST", site(`/shipments/${sh.id}/track`), cookie)).json().trackingStatus).toBe("delivered");
+    expect((await req("POST", site(`/shipments/${sh.id}/void`), cookie, {})).json().status).toBe("voided");
+    expect(calls.some((c) => c.method === "PUT" && c.url.endsWith("/cancel"))).toBe(true);
+  });
+});
+
+describe("custom connections need Stokka's review", () => {
+  const staff = async () => {
+    const id = (await owner.query("INSERT INTO users(tenant_id, email, name, role, password_hash) SELECT $1, 'staff@stokka.test', 'Stokka Staff', 'Viewer', password_hash FROM users WHERE id = $2 RETURNING id", [w.tenantId, w.users.Viewer.id])).rows[0].id;
+    await owner.query("INSERT INTO user_sites(user_id, site_id) VALUES ($1,$2)", [id, w.siteId]);
+    return (await login(app, "staff@stokka.test")).cookie;
+  };
+  const pendingOne = async (name = "Corriere Rapido") => (await connect("custom", { name, catalogId: "sda", config: customCfg }, {}, name, true)).json().id as string;
+
+  it("starts pending and switched off, and cannot quote or buy labels until approved", async () => {
+    const id = await pendingOne();
+    const a = (await req("GET", "/carriers/accounts", await as("Admin"))).json().accounts[0];
+    expect(a).toMatchObject({ reviewStatus: "pending", active: false, connected: false, catalogId: "sda" });
+    const oid = await order();
+    const op = await as("Operator");
+    expect((await req("POST", site("/carriers/rates"), op, { orderId: oid, parcels: parcels(), shipTo: dest })).json().results).toEqual([]);
+    expect((await req("POST", site("/shipments/live"), op, { orderId: oid, accountId: id, service: "STD", parcels: parcels(), shipTo: dest })).json().error).toBe("carrier_not_approved");
+    // the owner cannot switch it on or approve it themselves
+    await req("PUT", `/carriers/accounts/${id}`, await as("Admin"), { kind: "custom", name: "Corriere Rapido", catalogId: "sda", active: true, sender, config: customCfg });
+    expect((await req("GET", "/carriers/accounts", await as("Admin"))).json().accounts[0]).toMatchObject({ reviewStatus: "pending", active: false });
+  });
+  it("only a named reviewer can list or decide, across companies", async () => {
+    const id = await pendingOne();
+    const other = await seedWorld(owner, "other");
+    const oc = (await login(app, other.users.Admin.email, "other")).cookie;
+    await req("POST", "/carriers/accounts", oc, { kind: "custom", name: "Their Courier", sender, config: customCfg });
+    expect((await req("GET", "/platform/carrier-requests", await as("Admin"))).statusCode).toBe(403);
+    expect((await req("POST", `/platform/carrier-requests/${id}/review`, await as("Admin"), { decision: "approve" })).statusCode).toBe(403);
+    const s = await staff();
+    expect((await req("GET", "/platform/me", s)).json()).toEqual({ reviewer: true });
+    expect((await req("GET", "/platform/me", await as("Admin"))).json()).toEqual({ reviewer: false });
+    const list = (await req("GET", "/platform/carrier-requests?status=pending", s)).json().requests;
+    expect(list.map((r: { name: string; company: string }) => [r.name, r.company]).sort()).toEqual([["Corriere Rapido", "acme Ltd"], ["Their Courier", "other Ltd"]]);
+    expect(JSON.stringify(list)).not.toMatch(/credentials|secret/i);
+  });
+  it("approving connects it automatically; rejecting needs a reason the customer can read", async () => {
+    const a = await pendingOne("Approve Me");
+    const b = await pendingOne("Reject Me");
+    const s = await staff();
+    expect((await req("POST", `/platform/carrier-requests/${b}/review`, s, { decision: "reject" })).json().error).toBe("note_required");
+    expect((await req("POST", `/platform/carrier-requests/${b}/review`, s, { decision: "reject", note: "Please add a tracking link" })).json().status).toBe("rejected");
+    expect((await req("POST", `/platform/carrier-requests/${a}/review`, s, { decision: "approve" })).json().status).toBe("approved");
+    expect((await req("POST", `/platform/carrier-requests/${a}/review`, s, { decision: "approve" })).statusCode).toBe(404);
+    const accounts = (await req("GET", "/carriers/accounts", await as("Admin"))).json().accounts;
+    expect(accounts.find((x: { id: string }) => x.id === a)).toMatchObject({ reviewStatus: "approved", active: true, connected: true });
+    expect(accounts.find((x: { id: string }) => x.id === b)).toMatchObject({ reviewStatus: "rejected", active: false, reviewNote: "Please add a tracking link" });
+    const oid = await order();
+    const q = (await req("POST", site("/carriers/rates"), await as("Operator"), { orderId: oid, parcels: parcels(), shipTo: dest })).json().results;
+    expect(q.map((r: { accountId: string }) => r.accountId)).toEqual([a]);
+  });
+  it("sends an approved connection back to review when it is changed", async () => {
+    const id = await pendingOne();
+    await req("POST", `/platform/carrier-requests/${id}/review`, await staff(), { decision: "approve" });
+    const same = await req("PUT", `/carriers/accounts/${id}`, await as("Admin"), { kind: "custom", name: "Corriere Rapido", catalogId: "sda", active: true, sender, config: customCfg });
+    expect(same.json().reviewStatus).toBe("approved");
+    const edited = { ...customCfg, services: [{ ...customCfg.services[0], perKg: 0.01 }] };
+    const changed = await req("PUT", `/carriers/accounts/${id}`, await as("Admin"), { kind: "custom", name: "Corriere Rapido", catalogId: "sda", active: true, sender, config: edited });
+    expect(changed.json().reviewStatus).toBe("pending");
+    expect((await req("GET", "/carriers/accounts", await as("Admin"))).json().accounts[0]).toMatchObject({ reviewStatus: "pending", active: false });
+  });
+  it("built-in carriers need no review, and an unknown catalog carrier is refused", async () => {
+    script = (c) => (c.url.endsWith("/oauth/token") ? { status: 200, body: { access_token: "t" } } : undefined);
+    const r = await connect("fedex", { catalogId: "fedex", config: { accountNumber: "1" } }, { clientId: "a", clientSecret: "b" });
+    expect(r.json().reviewStatus).toBe("approved");
+    expect((await req("GET", "/carriers/accounts", await as("Admin"))).json().accounts[0]).toMatchObject({ reviewStatus: "approved", active: true, connected: true });
+    expect((await connect("custom", { catalogId: "no-such-carrier", config: customCfg }, {}, "Z", true)).statusCode).toBe(422);
   });
 });

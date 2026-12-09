@@ -20,6 +20,8 @@ services:
       - { key: ALLOWED_ORIGINS, sync: false }       # the Vercel address of the web app, e.g. https://stokka.vercel.app
       # Email (Resend). The key is a secret: set it in Render, never in this file.
       - { key: RESEND_API_KEY, sync: false }
+      - { key: CARRIER_ENCRYPTION_KEY, sync: false }                  # 64 hex chars; encrypts carrier passwords (falls back to MFA_ENCRYPTION_KEY if unset)
+      - { key: PLATFORM_REVIEWER_EMAILS, sync: false }                # comma-separated emails of Stokka staff who approve custom carrier connections; empty = nobody can
       - { key: GROQ_API_KEY, sync: false }                            # Stokka AI; without it the assistant stays hidden. Admins switch it on per company.
       - { key: MAIL_FROM, sync: false }                               # an address on your verified Resend domain, e.g. Stokka <noreply@yourdomain>
       - { key: APP_URL, sync: false }                                 # e.g. https://wms.titechdigital.it (used in links inside emails)

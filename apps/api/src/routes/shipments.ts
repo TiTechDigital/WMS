@@ -120,7 +120,7 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
     const b = Rates.parse(req.body);
     const { order, accounts } = await withTx(db, async (tx) => ({
       order: await checkOrder(tx, u.tenantId, siteId, b.orderId, b.parcels, false),
-      accounts: (await tx.query("SELECT id FROM carrier_accounts WHERE tenant_id = $1 AND active ORDER BY name", [u.tenantId])).rows as { id: string }[],
+      accounts: (await tx.query("SELECT id FROM carrier_accounts WHERE tenant_id = $1 AND active AND review_status = 'approved' ORDER BY name", [u.tenantId])).rows as { id: string }[],
     }));
     const to = b.shipTo ?? order.shipTo;
     if (!to) throw new HttpError(422, "no_destination", "This order has no delivery address yet. Enter it to get prices.");
@@ -197,7 +197,7 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
     const s = (await db.query("SELECT id, carrier_account_id AS \"accountId\", status FROM shipments WHERE id = $1 AND tenant_id = $2 AND site_id = $3", [id, u.tenantId, siteId])).rows[0];
     if (!s) throw notFound("Shipment");
     if (!s.accountId) return { trackingStatus: "created", events: [], note: "This shipment was labelled by hand; there is no carrier connection to ask." };
-    const { adapter, ctx } = await carriers.account(db, u.tenantId, s.accountId);
+    const { adapter, ctx } = await carriers.account(db, u.tenantId, s.accountId, true);
     const cartons = (await db.query("SELECT tracking FROM shipment_cartons WHERE shipment_id = $1 ORDER BY seq", [id])).rows as { tracking: string }[];
     const last: TrackStatus[] = [];
     try {
@@ -224,7 +224,7 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
     if (s.order_status === "shipped") throw conflict("already_shipped", "The order has shipped; labels cannot be voided.");
     let carrierNote: string | null = null;
     if (s.accountId && s.cid && !localOnly) {
-      const { adapter, ctx } = await carriers.account(db, u.tenantId, s.accountId);
+      const { adapter, ctx } = await carriers.account(db, u.tenantId, s.accountId, true);
       if (adapter.canVoid) {
         const trackings = (await db.query("SELECT tracking FROM shipment_cartons WHERE shipment_id = $1 ORDER BY seq", [id])).rows.map((r) => r.tracking as string);
         try { await adapter.void(ctx, { carrierShipmentId: s.cid, trackings, reference: s.orderNumber }); } catch (e) { return asHttp(e); }

@@ -12,6 +12,8 @@ import { Switch } from "@/components/ui/switch";
 import { Field } from "@/components/shared/form-field";
 import { api } from "@/lib/api-session";
 import type { CarrierAccount, CarrierAddress, CarrierKind } from "@/lib/api-client";
+import { CarrierLogo } from "@/components/shared/carrier-logo";
+import { CARRIER_CATALOG, type CatalogCarrier } from "@/lib/domain/carrier-catalog";
 import { t } from "@/lib/i18n";
 
 interface Service { code: string; name: string; transitDays: string; baseFee: string; perKg: string; maxWeightKg: string; countries: string }
@@ -26,6 +28,9 @@ export function CarriersCard() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<CarrierAccount | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [catalogId, setCatalogId] = useState<string | undefined>(undefined);
   const [kind, setKind] = useState("custom");
   const [name, setName] = useState("");
   const [testMode, setTestMode] = useState(true);
@@ -35,16 +40,17 @@ export function CarriersCard() {
   const [services, setServices] = useState<Service[]>([blankService()]);
   const [result, setResult] = useState<string | null>(null);
   const fail = (e: unknown) => toast.error((e as Error).message);
-  const load = useCallback(async () => { const [k, a] = await Promise.all([api.carrierKinds(), api.carrierAccounts()]); setKinds(k.kinds); setAccounts(a.accounts); }, []);
+  const load = useCallback(async () => { const [k, a] = await Promise.all([api.carrierKinds(), api.carrierAccounts()]); setKinds(k.kinds); setAccounts(a.accounts); window.dispatchEvent(new Event("wms:carriers-changed")); }, []);
   useEffect(() => { void load().catch(fail); }, [load]);
   const def = kinds.find((k) => k.kind === kind);
 
-  function openFor(a: CarrierAccount | null) {
-    setEditing(a); setResult(null);
-    setKind(a?.kind ?? "custom"); setName(a?.name ?? ""); setTestMode(a?.testMode ?? true); setActive(a?.active ?? true);
+  function openFor(a: CarrierAccount | null, entry?: CatalogCarrier) {
+    setEditing(a); setResult(null); setPickerOpen(false);
+    setCatalogId(a ? a.catalogId ?? undefined : entry?.id);
+    setKind(a?.kind ?? entry?.integration ?? "custom"); setName(a?.name ?? entry?.name ?? ""); setTestMode(a?.testMode ?? true); setActive(a?.active ?? true);
     setSender(a?.config.sender ?? blankSender);
     const cfg = a?.config ?? {};
-    setValues(Object.fromEntries(Object.entries(cfg).filter(([k, v]) => k !== "sender" && k !== "services" && typeof v !== "object").map(([k, v]) => [k, String(v)])));
+    setValues({ ...(!a && entry?.track && !entry.integration ? { trackingUrlTemplate: entry.track } : {}), ...Object.fromEntries(Object.entries(cfg).filter(([k, v]) => k !== "sender" && k !== "services" && typeof v !== "object").map(([k, v]) => [k, String(v)])) });
     setServices(Array.isArray(cfg.services) && cfg.services.length ? (cfg.services as Record<string, unknown>[]).map(toService) : [blankService()]);
     setOpen(true);
   }
@@ -56,8 +62,8 @@ export function CarriersCard() {
       for (const f of def?.fields ?? []) { const v = (values[f.key] ?? "").trim(); if (f.secret) { if (v) credentials[f.key] = v; } else if (v) config[f.key] = v; }
       if (kind === "custom") config.services = services.filter((s) => s.code.trim()).map((s) => ({ code: s.code.trim(), name: s.name.trim() || s.code.trim(), transitDays: Number(s.transitDays) || 0, baseFee: Number(s.baseFee) || 0, perKg: Number(s.perKg) || 0,
         ...(s.maxWeightKg.trim() ? { maxWeightKg: Number(s.maxWeightKg) } : {}), ...(s.countries.trim() ? { countries: s.countries.split(",").map((c) => c.trim().toUpperCase()).filter(Boolean) } : {}) }));
-      await api.saveCarrierAccount(editing?.id ?? null, { kind, name: name.trim(), active, testMode, sender: { ...sender, country: sender.country.toUpperCase() }, config, credentials });
-      toast.success(t("Carrier saved"));
+      const saved = await api.saveCarrierAccount(editing?.id ?? null, { kind, catalogId, name: name.trim(), active, testMode, sender: { ...sender, country: sender.country.toUpperCase() }, config, credentials });
+      toast.success(saved.reviewStatus === "pending" ? t("Sent for review. It connects automatically once Stokka approves it.") : t("Carrier saved"));
       setOpen(false);
       await load();
     } catch (e) { fail(e); } finally { setBusy(false); }
@@ -72,15 +78,20 @@ export function CarriersCard() {
   return (
     <Card>
       <CardHeader title={t("Carriers")} description={t("Connect your own GLS, BRT, DHL or UPS contract, or add any other carrier with its own price table. Prices, labels and tracking then come straight into Shipping.")}
-        actions={<Button size="sm" onClick={() => openFor(null)}>{t("Add carrier")}</Button>} />
+        actions={<Button size="sm" onClick={() => { setSearch(""); setPickerOpen(true); }}>{t("Add carrier")}</Button>} />
       <CardContent className="space-y-2">
         {accounts.length === 0 && <p className="text-sm text-muted-foreground">{t("No carrier connected yet.")}</p>}
         {accounts.map((a) => (
           <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
             <span className="flex flex-wrap items-center gap-2">
-              <strong>{a.name}</strong><Badge tone="neutral">{kinds.find((k) => k.kind === a.kind)?.label ?? a.kind}</Badge>
+              <CarrierLogo id={a.catalogId ?? a.kind} name={a.name} />
+              <strong>{a.name}</strong><Badge tone="neutral">{a.kind === "custom" ? t("Custom connection") : t("Direct connection")}</Badge>
               {a.kind !== "custom" && <Badge tone={a.testMode ? "warning" : "success"}>{a.testMode ? t("Test mode") : t("Live")}</Badge>}
-              {!a.active && <Badge tone="neutral">{t("Off")}</Badge>}
+              {a.kind === "custom" && a.reviewStatus === "pending" && <Badge tone="warning">{t("Waiting for Stokka's review")}</Badge>}
+              {a.kind === "custom" && a.reviewStatus === "approved" && <Badge tone="success">{t("Approved")}</Badge>}
+              {a.kind === "custom" && a.reviewStatus === "rejected" && <Badge tone="danger">{t("Rejected")}</Badge>}
+              {a.reviewStatus === "approved" && !a.active && <Badge tone="neutral">{t("Off")}</Badge>}
+              {a.reviewNote && a.reviewStatus === "rejected" && <span className="basis-full text-xs text-muted-foreground">{t("Reviewer's note:")} {a.reviewNote}</span>}
             </span>
             <span className="flex gap-2">
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => test(a)}>{t("Test connection")}</Button>
@@ -101,9 +112,10 @@ export function CarriersCard() {
             <DialogDescription>{t("Passwords are stored encrypted and are never shown again. Leave a password blank to keep the saved one.")}</DialogDescription>
           </DialogHeader>
           <DialogBody className="max-h-[70vh] space-y-3 overflow-y-auto">
+            {kind === "custom" && <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{t("Custom connections are checked by Stokka before they go live. You will see the status here, and the connection switches on automatically once it is approved. Changing it later sends it for review again.")}</p>}
             <div className="grid gap-3 md:grid-cols-2">
               <Field label={t("Carrier")} required>
-                <Select value={kind} onValueChange={setKind} disabled={!!editing}>
+                <Select value={kind} onValueChange={setKind} disabled={!!editing || !!catalogId}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{kinds.map((k) => <SelectItem key={k.kind} value={k.kind}>{k.label}</SelectItem>)}</SelectContent>
                 </Select>
@@ -112,7 +124,7 @@ export function CarriersCard() {
             </div>
             <div className="flex flex-wrap gap-6 text-sm">
               {kind !== "custom" && <label className="flex items-center gap-2"><Switch checked={testMode} onCheckedChange={setTestMode} />{t("Test mode (use the carrier's sandbox)")}</label>}
-              <label className="flex items-center gap-2"><Switch checked={active} onCheckedChange={setActive} />{t("Switched on")}</label>
+              <label className="flex items-center gap-2"><Switch checked={active} onCheckedChange={setActive} disabled={kind === "custom" && (!editing || editing.reviewStatus !== "approved")} />{t("Switched on")}</label>
             </div>
             {def?.fields.length ? <div className="grid gap-3 md:grid-cols-2">{def.fields.map((f) => (
               <Field key={f.key} label={f.label} required={f.required} hint={f.help}>
@@ -155,6 +167,36 @@ export function CarriersCard() {
             <Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>{t("Cancel")}</Button>
             <Button disabled={busy || !name.trim()} onClick={save}>{t("Save")}</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
+        <DialogContent size="lg">
+          <DialogHeader>
+            <DialogTitle>{t("Choose your carrier")}</DialogTitle>
+            <DialogDescription>{t("Direct connections talk to the carrier's own system. Every other carrier can be connected as a custom connection with your own prices; Stokka checks it, then it connects automatically.")}</DialogDescription>
+          </DialogHeader>
+          <DialogBody className="max-h-[70vh] space-y-4 overflow-y-auto">
+            <Input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Search carriers or countries")} aria-label={t("Search carriers or countries")} />
+            {[{ title: t("Direct connection · ready now"), list: CARRIER_CATALOG.filter((c) => c.integration) }, { title: t("Custom connection · reviewed by Stokka"), list: CARRIER_CATALOG.filter((c) => !c.integration) }].map((g) => {
+              const q = search.trim().toLowerCase();
+              const list = g.list.filter((c) => !q || `${c.name} ${c.regions}`.toLowerCase().includes(q));
+              return list.length ? (
+                <div key={g.title} className="space-y-2">
+                  <h3 className="text-xs font-semibold uppercase text-muted-foreground">{g.title}</h3>
+                  <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+                    {list.map((c) => (
+                      <button key={c.id} type="button" onClick={() => openFor(null, c)} className="flex items-center gap-3 rounded-md border p-2 text-left text-sm hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                        <CarrierLogo id={c.id} name={c.name} size={36} /><span><span className="block font-medium">{c.name}</span><span className="block text-xs text-muted-foreground">{c.regions}</span></span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null;
+            })}
+            <button type="button" onClick={() => openFor(null)} className="flex w-full items-center gap-3 rounded-md border border-dashed p-2 text-left text-sm hover:bg-subtle">
+              <CarrierLogo id={null} size={36} /><span><span className="block font-medium">{t("Other carrier (not in the list)")}</span><span className="block text-xs text-muted-foreground">{t("Custom connection · reviewed by Stokka")}</span></span>
+            </button>
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </Card>

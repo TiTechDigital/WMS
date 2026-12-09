@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { api } from "@/lib/api-session";
 import type { CarrierAccount, CarrierAddress, CarrierRateResult } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
+import { CarrierLogo } from "@/components/shared/carrier-logo";
 import { t } from "@/lib/i18n";
 
 interface Line { productId: string; sku: string; name: string; quantity: number }
@@ -93,7 +94,7 @@ export function LiveCarriers({ allowed }: { allowed: boolean }) {
   const setC = (i: number, p: Partial<Carton>) => setCartons((all) => all.map((c, j) => (j === i ? { ...c, ...p } : c)));
   const upd = (p: Partial<CarrierAddress>) => setTo((a) => ({ ...a, ...p }));
 
-  if (accounts.filter((a) => a.active).length === 0) return <EmptyState title={t("No carrier connected")} description={t("Connect GLS, BRT, DHL, UPS or your own carrier in Settings → Integrations → Carriers.")} />;
+  if (accounts.filter((a) => a.active && a.reviewStatus === "approved").length === 0) return <EmptyState title={t("No carrier connected")} description={t("Connect GLS, BRT, DHL, UPS or your own carrier in Settings → Integrations → Carriers.")} />;
   return (
     <div className="space-y-4">
       {sites.length > 1 && <Field label={t("Warehouse")}><Select value={siteId} onValueChange={(v) => { setSiteId(v); setOrderId(""); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></Field>}
@@ -139,7 +140,7 @@ export function LiveCarriers({ allowed }: { allowed: boolean }) {
         )}
         {results && results.map((r) => (
           <div key={r.accountId} className="space-y-1 rounded-md border p-2 text-sm">
-            <strong>{r.carrier || t("Carrier")}</strong>
+            <span className="flex items-center gap-2"><CarrierLogo id={accounts.find((a) => a.id === r.accountId)?.catalogId ?? r.kind} name={r.carrier} size={24} /><strong>{r.carrier || t("Carrier")}</strong></span>
             {r.error && <p role="alert" className="text-destructive">{r.error}</p>}
             {r.rates.map((x) => (
               <div key={x.service} className="flex flex-wrap items-center justify-between gap-2 border-t pt-1">
@@ -156,7 +157,7 @@ export function LiveCarriers({ allowed }: { allowed: boolean }) {
         {ships.filter((s) => s.carrierAccountId).length === 0 ? <p className="text-sm text-muted-foreground">{t("No labels bought from a carrier yet.")}</p> : ships.filter((s) => s.carrierAccountId).map((s) => (
           <div key={s.id} className="space-y-2 rounded-lg border bg-surface p-3 text-sm shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span><strong>{s.number}</strong> · {s.orderNumber} · {s.carrier} {s.service} · {s.cost.toFixed(2)} {s.currency}
+              <span className="flex flex-wrap items-center gap-2"><CarrierLogo id={accounts.find((a) => a.id === s.carrierAccountId)?.catalogId ?? accounts.find((a) => a.id === s.carrierAccountId)?.kind} name={s.carrier} size={24} /><strong>{s.number}</strong> · {s.orderNumber} · {s.carrier} {s.service} · {s.cost.toFixed(2)} {s.currency}
                 <Badge tone={s.status === "voided" ? "neutral" : tone(s.trackingStatus)} className="ml-2">{s.status === "voided" ? t("voided") : s.trackingStatus.replace(/_/g, " ")}</Badge></span>
               <span className="text-xs text-muted-foreground">{formatDateTime(s.createdAt)}</span>
             </div>

@@ -24,11 +24,12 @@ export function createCarrierService(opts: CarrierOptions = {}) {
       if (!box) throw new HttpError(503, "encryption_key_missing", "No encryption key is set on the server, so carrier passwords cannot be read.");
       return JSON.parse(box.decrypt(boxed)) as Record<string, string>;
     },
-    async account(db: Q, tenantId: string, id: string): Promise<{ adapter: CarrierAdapter; ctx: AdapterContext; row: { id: string; kind: string; name: string; active: boolean } }> {
-      const row = (await db.query("SELECT id, kind, name, active, test_mode AS \"testMode\", config, credentials FROM carrier_accounts WHERE id = $1 AND tenant_id = $2", [id, tenantId])).rows[0];
+    async account(db: Q, tenantId: string, id: string, anyStatus = false): Promise<{ adapter: CarrierAdapter; ctx: AdapterContext; row: { id: string; kind: string; name: string; active: boolean } }> {
+      const row = (await db.query("SELECT id, kind, name, active, review_status AS \"reviewStatus\", test_mode AS \"testMode\", config, credentials FROM carrier_accounts WHERE id = $1 AND tenant_id = $2", [id, tenantId])).rows[0];
       if (!row) throw notFound("Carrier account");
       const adapter = adapterFor(row.kind);
       if (!adapter) throw new HttpError(422, "unknown_carrier", "This carrier type is not supported.");
+      if (!anyStatus && row.reviewStatus !== "approved") throw new HttpError(409, "carrier_not_approved", "This carrier connection has not been approved yet.");
       return { adapter, row, ctx: { config: { ...row.config, name: row.name }, credentials: this.open(row.credentials), testMode: row.testMode, fetch: f } };
     },
   };

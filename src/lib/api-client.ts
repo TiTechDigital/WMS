@@ -51,9 +51,10 @@ export interface MovementRow { key: string; receipts: number; issues: number; ne
 export interface CarrierAddress { name: string; company?: string; street1: string; street2?: string; city: string; postalCode: string; province?: string; country: string; phone?: string; email?: string }
 export interface CarrierField { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; help?: string }
 export interface CarrierKind { kind: string; label: string; fields: CarrierField[]; canVoid: boolean }
-export interface CarrierAccount { id: string; kind: string; name: string; active: boolean; testMode: boolean; connected: boolean; secretKeys: string[]; config: Record<string, unknown> & { sender?: CarrierAddress } }
-export interface CarrierAccountInput { kind: string; name: string; active: boolean; testMode: boolean; sender: CarrierAddress; config: Record<string, unknown>; credentials: Record<string, string> }
+export interface CarrierAccount { id: string; kind: string; name: string; active: boolean; testMode: boolean; connected: boolean; secretKeys: string[]; catalogId: string | null; reviewStatus: "pending" | "approved" | "rejected"; reviewNote: string | null; config: Record<string, unknown> & { sender?: CarrierAddress } }
+export interface CarrierAccountInput { kind: string; catalogId?: string; name: string; active: boolean; testMode: boolean; sender: CarrierAddress; config: Record<string, unknown>; credentials: Record<string, string> }
 export interface LiveRequest { orderId: string; parcels: { cartonCode: string; weightKg: number; lengthCm?: number; widthCm?: number; heightCm?: number; items: { productId: string; quantity: number }[] }[]; shipTo?: CarrierAddress }
+export interface CarrierRequest { id: string; company: string; companySlug: string; name: string; catalogId: string | null; config: Record<string, unknown> & { sender?: CarrierAddress }; status: "pending" | "approved" | "rejected"; note: string | null; submittedAt: string | null; reviewedAt: string | null; reviewedBy: string | null }
 export interface CarrierRateResult { accountId: string; carrier: string; kind: string; error: string | null; rates: { service: string; serviceName: string; cost: number; currency: string; transitDays: number | null; estimated: boolean }[] }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
@@ -212,9 +213,12 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     shipments: (siteId: string) => call<{ shipments: Record<string, unknown>[] }>("GET", `${site(siteId)}/shipments`),
     createShipment: (siteId: string, b: { number: string; orderId: string; carrier: string; service: string; cost: number; transitDays: number; cartons: { cartonCode: string; weightKg: number; tracking: string; items: { productId: string; quantity: number }[] }[] }) => call<{ id: string }>("POST", `${site(siteId)}/shipments`, b),
     voidShipment: (siteId: string, id: string, localOnly = false) => call<{ status: string; carrierNote: string | null }>("POST", `${site(siteId)}/shipments/${id}/void`, { localOnly }),
+    platformMe: () => call<{ reviewer: boolean }>("GET", "/platform/me"),
+    platformCarrierRequests: (status?: string) => call<{ requests: CarrierRequest[] }>("GET", `/platform/carrier-requests${status ? `?status=${status}` : ""}`),
+    reviewCarrierRequest: (id: string, decision: "approve" | "reject", note?: string) => call<{ status: string }>("POST", `/platform/carrier-requests/${id}/review`, { decision, note }),
     carrierKinds: () => call<{ kinds: CarrierKind[] }>("GET", "/carriers/kinds"),
     carrierAccounts: () => call<{ accounts: CarrierAccount[] }>("GET", "/carriers/accounts"),
-    saveCarrierAccount: (id: string | null, body: CarrierAccountInput) => (id ? call<{ ok: boolean }>("PUT", `/carriers/accounts/${id}`, body) : call<{ id: string }>("POST", "/carriers/accounts", body)),
+    saveCarrierAccount: (id: string | null, body: CarrierAccountInput) => (id ? call<{ ok: boolean; reviewStatus: string }>("PUT", `/carriers/accounts/${id}`, body) : call<{ id: string; reviewStatus: string }>("POST", "/carriers/accounts", body)),
     deleteCarrierAccount: (id: string) => call<{ ok: boolean }>("DELETE", `/carriers/accounts/${id}`),
     testCarrierAccount: (id: string) => call<{ ok: boolean; message: string }>("POST", `/carriers/accounts/${id}/test`),
     carrierRates: (siteId: string, body: LiveRequest) => call<{ shipTo: CarrierAddress; results: CarrierRateResult[] }>("POST", `${site(siteId)}/carriers/rates`, body),

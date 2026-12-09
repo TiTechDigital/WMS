@@ -7,20 +7,31 @@ import { conflict, HttpError, notFound } from "../errors.js";
 import { ADAPTERS, adapterFor, CarrierError } from "../carriers/index.js";
 import { asHttp, type CarrierService } from "../carriers/service.js";
 import { AddressSchema } from "./shipments.js";
+import { catalogById } from "@/lib/domain/carrier-catalog";
+import { sendMail } from "../services/mail.js";
+
+const canon = (v: unknown): string => (Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v as object).sort().map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`).join(",")}}` : JSON.stringify(v));
+export interface CarrierRouteOptions { reviewers?: string[] }
 
 const Id = z.string().uuid();
 const Config = z.record(z.string(), z.unknown()).refine((c) => JSON.stringify(c).length < 20_000, "The settings are too large.");
 const Creds = z.record(z.string().max(40), z.string().max(500));
 const Body = z.object({
-  kind: z.enum(["gls", "brt", "dhl", "ups", "custom"]), name: z.string().trim().min(1).max(60), testMode: z.boolean().default(true), active: z.boolean().default(true),
+  kind: z.enum(["gls", "brt", "dhl", "ups", "fedex", "custom"]), catalogId: z.string().max(40).optional(), name: z.string().trim().min(1).max(60), testMode: z.boolean().default(true), active: z.boolean().default(true),
   config: Config.default({}), sender: AddressSchema, credentials: Creds.default({}),
 });
 
 /** What the browser may see of an account: everything except the secrets. */
-const present = (r: { id: string; kind: string; name: string; active: boolean; testMode: boolean; config: Record<string, unknown>; secretKeys: string[] }) =>
-  ({ id: r.id, kind: r.kind, name: r.name, active: r.active, testMode: r.testMode, config: r.config, connected: r.secretKeys.length > 0 || r.kind === "custom", secretKeys: r.secretKeys });
+const present = (r: { id: string; kind: string; name: string; active: boolean; testMode: boolean; config: Record<string, unknown>; secretKeys: string[]; catalogId: string | null; reviewStatus: string; reviewNote: string | null }) =>
+  ({ id: r.id, kind: r.kind, name: r.name, active: r.active, testMode: r.testMode, config: r.config, connected: r.kind === "custom" ? r.reviewStatus === "approved" : r.secretKeys.length > 0, secretKeys: r.secretKeys, catalogId: r.catalogId, reviewStatus: r.reviewStatus, reviewNote: r.reviewNote });
 
-export function carrierRoutes(app: FastifyInstance, db: Db, carriers: CarrierService) {
+export function carrierRoutes(app: FastifyInstance, db: Db, carriers: CarrierService, opts: CarrierRouteOptions = {}) {
+  /** Tells the reviewers a custom connection is waiting. Best effort: a missing mail setup never blocks the customer. */
+  const notifyReviewers = async (tenantId: string, name: string) => {
+    const company = ((await db.query("SELECT name FROM tenants WHERE id = $1", [tenantId])).rows[0]?.name as string | undefined) ?? "A company";
+    for (const to of opts.reviewers ?? []) void sendMail({ to, subject: `Stokka: custom carrier waiting for review (${name})`, text: `${company} asked to connect "${name}" as a custom carrier. Review it in Stokka under Platform → Carrier reviews.` }).catch(() => undefined);
+  };
+  const checkCatalog = (id?: string) => { if (id && !catalogById(id)) throw new HttpError(422, "unknown_carrier", "That carrier is not in the list."); };
   /** The carriers that can be connected and the settings each one needs (the screen builds its form from this). */
   app.get("/carriers/kinds", async (req) => {
     requireAuth(req);
@@ -29,7 +40,7 @@ export function carrierRoutes(app: FastifyInstance, db: Db, carriers: CarrierSer
 
   app.get("/carriers/accounts", async (req) => {
     const u = requireAuth(req);
-    const rows = (await db.query("SELECT id, kind, name, active, test_mode AS \"testMode\", config, credentials FROM carrier_accounts WHERE tenant_id = $1 ORDER BY name", [u.tenantId])).rows;
+    const rows = (await db.query("SELECT id, kind, name, active, test_mode AS \"testMode\", config, credentials, catalog_id AS \"catalogId\", review_status AS \"reviewStatus\", review_note AS \"reviewNote\" FROM carrier_accounts WHERE tenant_id = $1 ORDER BY name", [u.tenantId])).rows;
     return { accounts: rows.map((r) => present({ ...r, secretKeys: r.credentials ? Object.keys(carriers.open(r.credentials)) : [] })) };
   });
 
@@ -44,11 +55,15 @@ export function carrierRoutes(app: FastifyInstance, db: Db, carriers: CarrierSer
     const u = requirePermission(req, "settings.edit");
     const b = Body.parse(req.body);
     const config = validated(b, b.credentials);
+    checkCatalog(b.catalogId);
     const sealed = carriers.seal(b.kind === "custom" ? {} : b.credentials);
+    const custom = b.kind === "custom"; // a custom connection waits for Stokka's review and cannot be used (or switched on) until it is approved
     try {
-      const r = await db.query("INSERT INTO carrier_accounts(tenant_id, kind, name, active, test_mode, config, credentials) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id", [u.tenantId, b.kind, b.name, b.active, b.testMode, JSON.stringify(config), sealed]);
-      await audit(db, { tenantId: u.tenantId, userId: u.id, action: "carrier.connected", entity: b.name, details: { kind: b.kind } });
-      return reply.code(201).send({ id: r.rows[0].id });
+      const r = await db.query("INSERT INTO carrier_accounts(tenant_id, kind, name, active, test_mode, config, credentials, catalog_id, review_status, submitted_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
+        [u.tenantId, b.kind, b.name, custom ? false : b.active, b.testMode, JSON.stringify(config), sealed, b.catalogId ?? null, custom ? "pending" : "approved", custom ? new Date() : null]);
+      await audit(db, { tenantId: u.tenantId, userId: u.id, action: custom ? "carrier.review_requested" : "carrier.connected", entity: b.name, details: { kind: b.kind } });
+      if (custom) void notifyReviewers(u.tenantId, b.name).catch(() => undefined);
+      return reply.code(201).send({ id: r.rows[0].id, reviewStatus: custom ? "pending" : "approved" });
     } catch (e) { if ((e as { code?: string }).code === "23505") throw conflict("duplicate_name", "A carrier account with that name already exists."); throw e; }
   });
 
@@ -57,16 +72,22 @@ export function carrierRoutes(app: FastifyInstance, db: Db, carriers: CarrierSer
     const u = requirePermission(req, "settings.edit");
     const { id } = z.object({ id: Id }).parse(req.params);
     const b = Body.parse(req.body);
-    const old = (await db.query("SELECT kind, credentials FROM carrier_accounts WHERE id = $1 AND tenant_id = $2", [id, u.tenantId])).rows[0];
+    checkCatalog(b.catalogId);
+    const old = (await db.query("SELECT kind, name, credentials, config, catalog_id AS \"catalogId\", review_status AS \"reviewStatus\" FROM carrier_accounts WHERE id = $1 AND tenant_id = $2", [id, u.tenantId])).rows[0];
     if (!old) throw notFound("Carrier account");
     if (old.kind !== b.kind) throw conflict("kind_locked", "A carrier account cannot change its carrier. Add a new one.");
     const merged = { ...carriers.open(old.credentials), ...Object.fromEntries(Object.entries(b.credentials).filter(([, v]) => v.trim() !== "")) };
     const config = validated(b, merged);
+    // Any change to a custom connection (its name, prices, links, sender) goes back to review, so an approved one cannot be turned into something else.
+    const changed = b.kind === "custom" && (old.name !== b.name || canon(old.config) !== canon(config) || (old.catalogId ?? null) !== (b.catalogId ?? null));
+    const status = b.kind !== "custom" ? "approved" : changed ? "pending" : old.reviewStatus;
     try {
-      await db.query("UPDATE carrier_accounts SET name = $1, active = $2, test_mode = $3, config = $4, credentials = $5 WHERE id = $6 AND tenant_id = $7", [b.name, b.active, b.testMode, JSON.stringify(config), carriers.seal(b.kind === "custom" ? {} : merged), id, u.tenantId]);
+      await db.query("UPDATE carrier_accounts SET name = $1, active = $2, test_mode = $3, config = $4, credentials = $5, catalog_id = $6, review_status = $7, review_note = CASE WHEN $8 THEN NULL ELSE review_note END, submitted_at = CASE WHEN $8 THEN now() ELSE submitted_at END WHERE id = $9 AND tenant_id = $10",
+        [b.name, status === "approved" ? b.active : false, b.testMode, JSON.stringify(config), carriers.seal(b.kind === "custom" ? {} : merged), b.catalogId ?? null, status, changed, id, u.tenantId]);
+      if (changed) void notifyReviewers(u.tenantId, b.name).catch(() => undefined);
     } catch (e) { if ((e as { code?: string }).code === "23505") throw conflict("duplicate_name", "A carrier account with that name already exists."); throw e; }
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: "carrier.updated", entity: b.name });
-    return { ok: true };
+    return { ok: true, reviewStatus: status };
   });
 
   app.delete("/carriers/accounts/:id", async (req) => {
@@ -84,7 +105,7 @@ export function carrierRoutes(app: FastifyInstance, db: Db, carriers: CarrierSer
   app.post("/carriers/accounts/:id/test", async (req) => {
     const u = requirePermission(req, "settings.edit");
     const { id } = z.object({ id: Id }).parse(req.params);
-    const { adapter, ctx } = await carriers.account(db, u.tenantId, id);
+    const { adapter, ctx } = await carriers.account(db, u.tenantId, id, true);
     try { return await adapter.test(ctx); }
     catch (e) { if (e instanceof CarrierError) return { ok: false, message: e.message }; return asHttp(e); }
   });
