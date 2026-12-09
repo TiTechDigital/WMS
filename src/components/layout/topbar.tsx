@@ -18,9 +18,12 @@ import {
   Settings,
   SlidersHorizontal,
   UserRound,
+  Building2,
   Wifi,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CompaniesDialog } from "@/components/modules/network/company-switcher";
+import { API_MODE } from "@/lib/api-mode";
 import { Kbd } from "@/components/ui/kbd";
 import { Avatar } from "@/components/ui/avatar";
 import {
@@ -64,6 +67,7 @@ export function Topbar({
   const crumbs = useCrumbs();
   const router = useRouter();
   const { warehouse } = useWms();
+  const [companiesOpen, setCompaniesOpen] = React.useState(false);
 
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b bg-surface/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-surface/85 lg:px-6">
@@ -161,6 +165,11 @@ export function Topbar({
                 <Settings /> {t("Settings")}
               </Link>
             </DropdownMenuItem>
+            {API_MODE && (
+              <DropdownMenuItem onSelect={() => setCompaniesOpen(true)} data-testid="open-companies">
+                <Building2 /> {t("My companies")}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={onOpenShortcuts}>
               <Keyboard /> {t("Keyboard shortcuts")} <DropdownMenuShortcut>?</DropdownMenuShortcut>
             </DropdownMenuItem>
@@ -171,6 +180,7 @@ export function Topbar({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {API_MODE && <CompaniesDialog open={companiesOpen} onOpenChange={setCompaniesOpen} />}
     </header>
   );
 }

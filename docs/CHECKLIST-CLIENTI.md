@@ -158,3 +158,9 @@ Fai un giro completo con dati reali del cliente, con le persone del cliente:
 - AS2 in uscita richiede ricevuta sincrona.
 - Proxy `<sito>/api/...` su Vercel e `openssl` su Render da verificare al primo collegamento.
 - I 7 test `rls.test.ts` falliscono nell'ambiente locale: vanno eseguiti sul database reale.
+
+## Più siti / più aziende
+- [ ] Creare, spedire e ricevere un trasferimento tra due siti reali; controllare giacenza, lotti, scadenze e differenze.
+- [ ] Annullare un trasferimento in viaggio e verificare che la merce torni all'origine.
+- [ ] Collegare due aziende dello stesso utente (con e senza MFA), cambiare azienda e scollegare.
+- [ ] Verificare che un utente senza accesso al sito di destinazione non possa ricevere.

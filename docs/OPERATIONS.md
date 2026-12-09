@@ -148,3 +148,20 @@ L'intera lista stock in una richiesta: 432 ms, 29,6 MB.
 **Intestazioni e CSP** (`next.config.ts`, frontend). Se un print agent o Zebra Browser Print non è su `localhost`, aggiungere la sua origine in fase di build: `CSP_EXTRA_CONNECT_SRC="http://192.168.1.20:9100"`. Una violazione CSP compare in console come `violates the following Content Security Policy directive`.
 
 **Rollback.** Tutte le modifiche sono nel codice: tornare al commit precedente su `main` e ridistribuire ripristina il comportamento di prima (inclusa la lettura di `TRUST_PROXY=1` come «fidati di tutto», che è la parte non sicura).
+
+## Più siti e più aziende (migrazione 057)
+
+**Trasferimenti tra siti** (`/site-transfers`): richiesto → in viaggio → ricevuto (o annullato).
+- Alla spedizione la merce esce dall'origine con FEFO, mai quella bloccata o riservata; i lotti sono registrati e viaggiano con la merce (movimento "Inter-site out").
+- Alla ricezione entra nella destinazione con lotto e scadenza (movimento "Inter-site in"); mancanti e danneggiati restano come differenza sul trasferimento.
+- L'annullamento di un trasferimento in viaggio rimette la merce sugli scaffali di origine.
+- Permessi: `transfer.create` (crea/spedisce/annulla, sito di origine) e `inbound.receive` (riceve, sito di destinazione). Chiavi di idempotenza come per le altre scritture. Eventi `transfer.shipped` / `transfer.received` per automazioni e webhook.
+
+**Vista di rete** (`/network`): schede per sito, giacenza per sito (con merce in arrivo), suggerimenti di riequilibrio (minimo del prodotto contro disponibile + in arrivo per sito; donatore solo se ha più del minimo), riepilogo tra aziende.
+
+**Più aziende, un solo accesso**: un account appartiene a una sola azienda; il collegamento (`account_links`, tabella senza accesso diretto, solo funzioni SECURITY DEFINER) unisce più account della stessa persona.
+- Per collegare servono password dell'altro account (e codice TOTP se ha MFA) più la conferma di identità di chi collega. Una sola azienda per gruppo; account portale esclusi.
+- Il cambio azienda crea una nuova sessione nell'altra azienda e chiude la vecchia. Rifiutato su sessioni legate a un dispositivo; se l'altro account ha MFA, la sessione corrente deve averlo superato.
+- Ogni azienda mantiene dati e permessi propri.
+
+**Limiti noti**: i trasferimenti tra siti non si mettono in coda offline; il palmare non ha ancora il flusso di ricezione tra siti; il vecchio trasferimento tra magazzini del negozio demo resta "non supportato" (si usa la pagina Rete).

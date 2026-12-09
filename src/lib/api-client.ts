@@ -100,6 +100,16 @@ export interface PublicDockInfo { company: string; site: string; carrier: string
 export interface PublicBooking { start: string; slots?: number; direction?: "inbound" | "outbound"; carrier?: string; contactName?: string; contactEmail?: string; contactPhone?: string; plate?: string; driver?: string; pallets?: number; ref?: string; notes?: string }
 export interface ServicePoint { id: string; name: string; street: string; postalCode: string; city: string; distanceM: number | null }
 
+
+export interface NetSite { id: string; code: string; name: string; skus: number; units: number; reserved: number; held: number; capacity: number; locations: number; openOrders: number; openInbound: number; belowMin: number; incoming: number; outgoing: number; toShip: number; value: number | null }
+export interface NetCell { siteId: string; onHand: number; reserved: number; free: number; held: number; inTransitIn: number }
+export interface NetProduct { id: string; sku: string; name: string; minStock: number; maxStock: number; unitCost: number; total: number; sites: NetCell[] }
+export interface NetSuggestion { productId: string; sku: string; name: string; fromSiteId: string; toSiteId: string; quantity: number; shortBy: number }
+export interface SiteTransferLine { id: string; productId: string; sku: string; name: string; quantity: number; shipped: number; received: number; damaged: number; missing: number; lots: { lot: string; expiresAt: string | null; quantity: number }[] }
+export interface SiteTransfer { id: string; number: string; status: "requested" | "in_transit" | "received" | "cancelled"; reason: string; carrier: string; tracking: string; createdAt: string; shippedAt: string | null; receivedAt: string | null; cancelledAt: string | null; fromSiteId: string; fromCode: string; fromName: string; toSiteId: string; toCode: string; toName: string; requestedBy: string | null; shippedBy: string | null; receivedBy: string | null; lines: SiteTransferLine[] }
+export interface CompanyAccount { userId: string; tenantId: string; slug: string; company: string; email?: string; name?: string; role: string; current: boolean }
+export interface CompanySummary extends CompanyAccount { sites: number; skus: number; units: number; openOrders: number; openInbound: number; belowMin: number; inTransit: number; value: number | null }
+
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
   async function send(method: string, path: string, body: unknown, locale: string, accountKey?: string): Promise<Response> {
     // On the handheld screens the request says so, and carries this device's key, so the server can refuse a switched-off device.
@@ -431,6 +441,20 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     kitBuilds: (siteId: string) => call<{ builds: Record<string, unknown>[] }>("GET", `${site(siteId)}/kit-builds`),
     buildKit: (siteId: string, kitId: string, b: { number: string; quantity: number }, idempotencyKey = newKey()) => call("POST", `${site(siteId)}/kits/${kitId}/build`, { idempotencyKey, ...b }),
     adjustments: (siteId: string) => call<{ adjustments: Record<string, unknown>[] }>("GET", `${site(siteId)}/adjustments`),
+    netSites: () => call<{ sites: NetSite[] }>("GET", "/network/sites"),
+    netStock: (q = "") => call<{ sites: { id: string; code: string; name: string }[]; products: NetProduct[] }>("GET", `/network/stock${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+    netSuggestions: () => call<{ suggestions: NetSuggestion[] }>("GET", "/network/suggestions"),
+    netCompanies: () => call<{ companies: CompanySummary[] }>("GET", "/network/companies"),
+    siteTransfers: () => call<{ transfers: SiteTransfer[] }>("GET", "/site-transfers"),
+    siteTransferDestinations: () => call<{ sites: { id: string; code: string; name: string }[] }>("GET", "/site-transfers/destinations"),
+    createSiteTransfer: (b: { fromSiteId: string; toSiteId: string; reason?: string; carrier?: string; lines: { productId: string; quantity: number }[] }, idempotencyKey = newKey()) => call<{ id: string; number: string }>("POST", "/site-transfers", { idempotencyKey, ...b }),
+    shipSiteTransfer: (id: string, b: { carrier?: string; tracking?: string } = {}, idempotencyKey = newKey()) => call<{ status: string }>("POST", `/site-transfers/${id}/ship`, { idempotencyKey, ...b }),
+    receiveSiteTransfer: (id: string, lines: { lineId: string; locationId?: string; received: number; damaged: number }[], idempotencyKey = newKey()) => call<{ status: string; received: number; damaged: number; missing: number }>("POST", `/site-transfers/${id}/receive`, { idempotencyKey, lines }),
+    cancelSiteTransfer: (id: string, idempotencyKey = newKey()) => call<{ status: string; returned: number }>("POST", `/site-transfers/${id}/cancel`, { idempotencyKey }),
+    companies: () => call<{ companies: CompanyAccount[] }>("GET", "/auth/companies"),
+    linkCompany: (b: { tenant: string; email: string; password: string; code?: string }) => call<{ companies: CompanyAccount[] }>("POST", "/auth/companies/link", b),
+    unlinkCompany: (userId: string) => call<{ ok: boolean }>("POST", `/auth/companies/${userId}/unlink`, {}),
+    switchCompany: (userId: string) => call<{ ok: boolean }>("POST", "/auth/companies/switch", { userId }),
     decideAdjustment: (siteId: string, id: string, approve: boolean) => call("POST", `${site(siteId)}/adjustments/${id}/${approve ? "approve" : "reject"}`),
   };
 }

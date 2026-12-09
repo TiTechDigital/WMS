@@ -8,7 +8,7 @@ import type { AppRole } from "./permissions";
 export const MODULES = [
   "dashboard", "analytics",
   "inventory", "products", "locations", "inbound", "outbound", "picking", "shipping", "dock", "quality", "kitting", "planning",
-  "transfers", "lpns", "traceability", "serials", "cycle-counts", "returns", "ledger", "adjustments",
+  "transfers", "network", "lpns", "traceability", "serials", "cycle-counts", "returns", "ledger", "adjustments",
   "orders", "suppliers", "customers", "simulation", "labor", "employees",
   "insights", "billing", "documents", "designer", "import", "reports", "activity", "rules", "settings", "users",
 ] as const;
@@ -18,7 +18,7 @@ export const isModule = (s: string): s is ModuleKey => (MODULES as readonly stri
 /** Everything is visible to someone who only looks: nothing can be changed (permissions), and managing people stays with the Admin. */
 const VIEWER: ModuleKey[] = MODULES.filter((m) => m !== "users");
 /** The floor: what someone who picks, receives and moves stock needs, and nothing about money or rules. Settings is for everyone: their own profile and notifications; company settings stay read-only below Admin. */
-const OPERATOR: ModuleKey[] = ["settings", "picking", "inbound", "inventory", "products", "locations", "shipping", "transfers", "lpns", "returns", "quality", "kitting", "serials", "adjustments", "cycle-counts", "documents"];
+const OPERATOR: ModuleKey[] = ["settings", "picking", "inbound", "inventory", "products", "locations", "shipping", "transfers", "network", "lpns", "returns", "quality", "kitting", "serials", "adjustments", "cycle-counts", "documents"];
 const SUPERVISOR: ModuleKey[] = [...OPERATOR, "dashboard", "outbound", "orders", "dock", "planning", "traceability", "ledger", "suppliers", "customers", "labor", "employees", "insights", "reports"];
 const MANAGER: ModuleKey[] = [...SUPERVISOR, "analytics", "simulation", "billing", "import", "activity", "rules", "designer"];
 
