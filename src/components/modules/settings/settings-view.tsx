@@ -22,6 +22,8 @@ import { CarrierReviewCard } from "./carrier-review-card";
 import { StokkaShippingCard } from "./stokka-shipping-card";
 import { ShippingTermsCard } from "./shipping-terms-card";
 import { AutomationCard } from "./automation-card";
+import { ApiKeysCard } from "./api-keys-card";
+import { EdiCard } from "./edi-card";
 import { WorkflowCard } from "./workflow-card";
 import { API_MODE } from "@/lib/api-session";
 import { Field } from "@/components/shared/form-field";
@@ -255,6 +257,8 @@ export function SettingsView() {
         {API_MODE && <TabsContent value="automation" className="mt-4 max-w-4xl space-y-4"><AutomationCard /><WorkflowCard /></TabsContent>}
 
         <TabsContent value="integrations" className="mt-4 space-y-4">
+          {API_MODE && canEdit && <ApiKeysCard />}
+          {API_MODE && canEdit && <EdiCard />}
           {API_MODE && canEdit && <TitechErpCard />}
           {API_MODE && canEdit && <ChannelsCard />}
           {API_MODE && canEdit && <CarriersCard />}

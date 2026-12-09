@@ -17,7 +17,7 @@ import { t } from "@/lib/i18n";
 import { useAuth } from "@/store/auth";
 
 const KINDS: Record<AutomationEndpoint["kind"], () => string> = { conveyor: () => t("Conveyor or sorter"), robot: () => t("Robot"), pick_to_light: () => t("Pick-to-light"), generic: () => t("Other system") };
-const EVENT_NAME: Record<string, () => string> = { "pick_task.created": () => t("A pick task is created"), "pick_line.confirmed": () => t("A pick line is confirmed"), "order.shipped": () => t("An order ships") };
+const EVENT_NAME: Record<string, () => string> = { "pick_task.created": () => t("A pick task is created"), "pick_line.confirmed": () => t("A pick line is confirmed"), "order.shipped": () => t("An order ships"), "order.created": () => t("An order is created"), "order.cancelled": () => t("An order is cancelled"), "inbound.created": () => t("An inbound delivery is announced"), "dock.booked": () => t("A dock appointment is booked"), "dock.no_show": () => t("A truck does not show up"), "dock.detention": () => t("A truck overstays its free time") };
 
 /** Connect conveyors, sorters, robots and pick-to-light controllers: Stokka sends them signed events and accepts pick confirmations back. */
 export function AutomationCard() {
@@ -54,6 +54,7 @@ export function AutomationCard() {
             <span className="font-mono text-xs text-muted-foreground">{e.url}</span>
             <span className="ml-auto flex gap-1">
               <Button size="sm" variant="ghost" onClick={() => api.testAutomationEndpoint(e.id).then((r) => { (r.status === "delivered" ? toast.success : toast.error)(r.status === "delivered" ? t("Test event delivered") : (r.error ?? t("Test event not delivered"))); load(); }).catch(fail)}>{t("Send test")}</Button>
+              <Button size="sm" variant="ghost" onClick={() => api.rotateEndpointSecret(e.id).then((r) => { setSecrets({ secret: r.secret, inboundKey: "" }); setOpen(true); }).catch(fail)}>{t("New secret")}</Button>
               <Button size="sm" variant="ghost" onClick={() => api.updateAutomationEndpoint(e.id, { active: !e.active }).then(load).catch(fail)}>{e.active ? t("Switch off") : t("Switch on")}</Button>
               <Button size="sm" variant="ghost" onClick={() => api.deleteAutomationEndpoint(e.id).then(load).catch(fail)}>{t("Remove")}</Button>
             </span>
@@ -64,7 +65,7 @@ export function AutomationCard() {
             <h3 className="mb-1 text-sm font-semibold">{t("Recent events")}</h3>
             <ul className="space-y-1 text-sm" data-testid="automation-log">
               {log.slice(0, 6).map((d) => (
-                <li key={d.id} className="flex flex-wrap items-center gap-2"><span className="font-medium">{d.endpoint}</span><span className="font-mono text-xs">{d.event}</span><Badge tone={d.status === "delivered" ? "success" : d.status === "failed" ? "danger" : "warning"}>{d.status === "delivered" ? t("Delivered") : d.status === "failed" ? t("Failed") : t("Waiting")}</Badge><span className="text-xs text-muted-foreground">{formatRelative(d.createdAt)}{d.error ? ` · ${d.error}` : ""}</span></li>
+                <li key={d.id} className="flex flex-wrap items-center gap-2"><span className="font-medium">{d.endpoint}</span><span className="font-mono text-xs">{d.event}</span><Badge tone={d.status === "delivered" ? "success" : d.status === "failed" ? "danger" : "warning"}>{d.status === "delivered" ? t("Delivered") : d.status === "failed" ? t("Failed") : t("Waiting")}</Badge><span className="text-xs text-muted-foreground">{formatRelative(d.createdAt)}{d.error ? ` · ${d.error}` : ""}</span>{d.status === "failed" && <Button size="sm" variant="ghost" onClick={() => api.replayDelivery(d.id).then(() => { toast.success(t("Queued again")); load(); }).catch(fail)}>{t("Send again")}</Button>}</li>
               ))}
             </ul>
           </div>
@@ -80,7 +81,7 @@ export function AutomationCard() {
             {secrets ? (
               <>
                 <Field label={t("Signing secret")}><Input readOnly value={secrets.secret} className="font-mono" data-testid="automation-secret" onFocus={(e) => e.currentTarget.select()} /></Field>
-                <Field label={t("Key for confirming picks")}><Input readOnly value={secrets.inboundKey} className="font-mono" onFocus={(e) => e.currentTarget.select()} /></Field>
+                {secrets.inboundKey && <Field label={t("Key for confirming picks")}><Input readOnly value={secrets.inboundKey} className="font-mono" onFocus={(e) => e.currentTarget.select()} /></Field>}
               </>
             ) : (
               <>

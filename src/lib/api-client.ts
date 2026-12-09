@@ -32,6 +32,9 @@ export interface AiChatBody { conversationId?: string; message: string; siteId?:
 export interface WorkflowRow { id: string; name: string; event: string; active: boolean; conditions: { field: string; op: string; value: string | number | (string | number)[] }[]; action: { type: "require_role"; role: string } | { type: "block"; message: string } | { type: "flag"; label: string } }
 export interface WorkflowMeta { [event: string]: { label: string; fields: Record<string, "number" | "text"> } }
 export interface AutomationEndpoint { id: string; name: string; kind: "conveyor" | "robot" | "pick_to_light" | "generic"; url: string; events: string[]; active: boolean; pending: number; failed: number }
+export interface ApiKeyRow { id: string; name: string; prefix: string; scopes: string[]; siteId: string | null; expiresAt: string | null; lastUsedAt: string | null; revokedAt: string | null; createdAt: string }
+export interface EdiPartner { id: string; name: string; partnerId: string; partnerQualifier: string; ourId: string; ourQualifier: string; siteId: string; customer: string; sendDesadv: boolean; active: boolean }
+export interface EdiMessageRow { id: string; partner: string | null; direction: "in" | "out"; type: string; reference: string; status: "processed" | "error" | "pending" | "sent"; orderNumber: string | null; error: string | null; createdAt: string }
 export interface AutomationDelivery { id: string; endpoint: string; event: string; status: "pending" | "delivered" | "failed"; attempts: number; error: string | null; createdAt: string }
 export interface PrintJobRow { id: string; printer: string; status: "queued" | "printing" | "printed" | "failed"; error: string | null; createdAt: string; finishedAt: string | null }
 export interface DeviceHealth { battery?: number; charging?: boolean; network?: string; version?: string; online?: boolean }
@@ -383,6 +386,17 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     updateAutomationEndpoint: (id: string, b: { active?: boolean; events?: string[]; url?: string; name?: string }) => call<{ ok: boolean }>("PATCH", `/automation/endpoints/${id}`, b),
     deleteAutomationEndpoint: (id: string) => call<{ ok: boolean }>("DELETE", `/automation/endpoints/${id}`),
     testAutomationEndpoint: (id: string) => call<{ status: string; attempts: number; error: string | null }>("POST", `/automation/endpoints/${id}/test`),
+    apiKeys: () => call<{ keys: ApiKeyRow[]; scopes: string[] }>("GET", "/api-keys"),
+    createApiKey: (b: { name: string; scopes: string[]; siteId: string | null; expiresAt: string | null }) => call<{ id: string; key: string; prefix: string }>("POST", "/api-keys", b),
+    revokeApiKey: (id: string) => call<{ ok: boolean }>("POST", `/api-keys/${id}/revoke`),
+    ediPartners: () => call<{ partners: EdiPartner[] }>("GET", "/edi/partners"),
+    saveEdiPartner: (b: Omit<EdiPartner, "id">, id?: string) => (id ? call<{ ok: boolean }>("PUT", `/edi/partners/${id}`, b) : call<{ id: string }>("POST", "/edi/partners", b)),
+    deleteEdiPartner: (id: string) => call<{ ok: boolean }>("DELETE", `/edi/partners/${id}`),
+    ediMessages: () => call<{ messages: EdiMessageRow[] }>("GET", "/edi/messages"),
+    ediMessage: (id: string) => call<{ id: string; raw: string; error: string | null }>("GET", `/edi/messages/${id}`),
+    uploadEdi: (text: string) => call<{ duplicate: boolean; orders: string[]; partner: string }>("POST", "/edi/messages", { text }),
+    replayDelivery: (id: string) => call<{ id: string }>("POST", `/automation/deliveries/${id}/replay`),
+    rotateEndpointSecret: (id: string) => call<{ secret: string }>("POST", `/automation/endpoints/${id}/rotate-secret`),
     automationDeliveries: () => call<{ deliveries: AutomationDelivery[] }>("GET", "/automation/deliveries"),
     claimPickTask: (siteId: string, id: string, b: { key: string; name: string }) => call("POST", `${site(siteId)}/pick-tasks/${id}/claim`, b),
     assignPickTask: (siteId: string, id: string, b: { key: string; name: string }) => call("POST", `${site(siteId)}/pick-tasks/${id}/assign`, b),
