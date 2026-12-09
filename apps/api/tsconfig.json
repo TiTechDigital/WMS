@@ -10,7 +10,7 @@
     "esModuleInterop": true,
     "isolatedModules": true,
     "types": ["node"],
-    "paths": { "@/*": ["../../src/*"] }
+    "paths": { "@/*": ["../../src/*"], "bwip-js/browser": ["./node_modules/bwip-js/dist/bwip-js.js"] }
   },
   "include": ["src", "test", "vitest.config.ts", "../../src/lib/domain/**/*.ts", "../../src/types/**/*.ts", "../../src/lib/constants.ts", "../../src/data/**/*.ts", "../../src/lib/random.ts"]
 }
