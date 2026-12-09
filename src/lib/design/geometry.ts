@@ -93,3 +93,32 @@ export function distributeElements(els: DesignElement[], axis: "h" | "v"): Recor
   }
   return out;
 }
+
+/** An element's own x/y/w/h from a new on-page box (the inverse of boundsOf): a rotated element swaps width and height. */
+export function fromBounds(e: DesignElement, nb: Rect): { x: number; y: number; w: number; h: number } {
+  const r = (e.rotation ?? 0) as Rotation;
+  const cx = nb.x + nb.w / 2, cy = nb.y + nb.h / 2;
+  const w = r === 90 || r === 270 ? nb.h : nb.w, h = r === 90 || r === 270 ? nb.w : nb.h;
+  return { x: round(cx - w / 2), y: round(cy - h / 2), w: round(w), h: round(h) };
+}
+
+export interface Guide { axis: "x" | "y"; at: number }
+/**
+ * Snap a box that is being dragged to the page edges and centre and to the edges and centres of the other elements, within `tol` millimetres.
+ * Returns the correction to add to the move and the guide lines to draw.
+ */
+export function snapToGuides(box: Rect, others: Rect[], page: { w: number; h: number }, tol: number): { dx: number; dy: number; guides: Guide[] } {
+  const xs = [0, page.w / 2, page.w], ys = [0, page.h / 2, page.h];
+  for (const o of others) { xs.push(o.x, o.x + o.w / 2, o.x + o.w); ys.push(o.y, o.y + o.h / 2, o.y + o.h); }
+  const mine = (a: number, size: number) => [a, a + size / 2, a + size];
+  const best = (vals: number[], targets: number[]) => {
+    let d = Infinity, at = 0;
+    for (const v of vals) for (const t of targets) { const k = t - v; if (Math.abs(k) < Math.abs(d)) { d = k; at = t; } }
+    return Math.abs(d) <= tol ? { d, at } : null;
+  };
+  const bx = best(mine(box.x, box.w), xs), by = best(mine(box.y, box.h), ys);
+  const guides: Guide[] = [];
+  if (bx) guides.push({ axis: "x", at: bx.at });
+  if (by) guides.push({ axis: "y", at: by.at });
+  return { dx: bx?.d ?? 0, dy: by?.d ?? 0, guides };
+}

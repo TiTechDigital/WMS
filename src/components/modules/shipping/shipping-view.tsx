@@ -3,6 +3,7 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { usePrint } from "@/hooks/use-print";
+import { useOrderDocument } from "@/hooks/use-order-document";
 import { useWms } from "@/store/wms-store";
 import { useAuth } from "@/store/auth";
 import { PageHeader } from "@/components/shared/page-header";
@@ -13,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/format";
 import { code128Bars } from "@/lib/barcode";
-import { ORIGIN_STATE, bolHtml, cartonize, labelZpl, manifestHtml, packItemsFor, packingSlipHtml, rateShop } from "@/lib/domain/shipping";
+import { ORIGIN_STATE, bolHtml, cartonize, labelZpl, manifestHtml, packItemsFor, rateShop } from "@/lib/domain/shipping";
 import type { Order, Shipment } from "@/types";
 import { API_MODE } from "@/lib/api-mode";
 import { LiveCarriers } from "./live-carriers";
@@ -75,7 +76,7 @@ export function ShippingView() {
     const text = sh.cartons.map((c) => labelZpl({ from: { name: warehouse.name, city: warehouse.city.split(",")[0], state: ORIGIN_STATE[warehouse.id] ?? "" }, to: { ...o.shippingAddress, name: o.customerName }, carrier: sh.carrier, service: sh.service, tracking: c.tracking, seq: c.seq, of: sh.cartons.length, orderId: o.id, weightKg: c.weightKg })).join("\n");
     void print(text, `${sh.id}.zpl`);
   };
-  const slip = (sh: Shipment) => { const o = orders.find((x) => x.id === sh.orderId); if (o) download(`${sh.id}-packing-slip.html`, packingSlipHtml(o, sh), "text/html"); };
+  const printDoc = useOrderDocument();
   const manifest = (carrier: string) => download(`${carrier}-manifest.html`, manifestHtml(carrier, warehouse.name, live.filter((s) => s.carrier === carrier), new Date().toISOString().slice(0, 10)), "text/html");
   const bol = (sh: Shipment) => {
     const o = orders.find((x) => x.id === sh.orderId);
@@ -161,7 +162,8 @@ export function ShippingView() {
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => printLabels(sh)} aria-label={tr("Print labels for {id}", { id: sh.id })}>{tr("Print labels")}</Button>
                   <Button size="sm" variant="outline" onClick={() => zpl(sh)} aria-label={tr("Download ZPL labels for {id}", { id: sh.id })}>{tr("ZPL labels")}</Button>
-                  <Button size="sm" variant="outline" onClick={() => slip(sh)} aria-label={tr("Download packing slip for {id}", { id: sh.id })}>{tr("Packing slip")}</Button>
+                  <Button size="sm" variant="outline" onClick={() => void printDoc("packing_slip", sh.orderId)} aria-label={tr("Print packing slip for {id}", { id: sh.id })}>{tr("Packing slip")}</Button>
+                  <Button size="sm" variant="outline" onClick={() => void printDoc("delivery_note", sh.orderId)} aria-label={tr("Print delivery note for {id}", { id: sh.id })}>{tr("Delivery note")}</Button>
                   <Button size="sm" variant="outline" onClick={() => bol(sh)} aria-label={tr("Download BOL for {id}", { id: sh.id })}>{tr("BOL")}</Button>
                   <Button size="sm" variant="outline" disabled={!allowed} onClick={() => (actions.voidShipment(sh.id) ? toast.success(tr("{id} voided", { id: sh.id })) : toast.error(tr("Cannot void a shipped order")))} aria-label={tr("Void {id}", { id: sh.id })}>{tr("Void")}</Button>
                 </div>

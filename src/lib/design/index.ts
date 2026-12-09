@@ -7,5 +7,7 @@ export * from "./barcode";
 export * from "./validate";
 export * from "./raster";
 export * from "./zpl";
-export { renderSvg, renderDocumentHtml, pageCount, wrapText, tableCapacity, type SvgOptions } from "./svg";
+export { renderSvg, renderDocumentHtml, pageCount, tableCapacity, type SvgOptions } from "./svg";
+export { wrapText, fitSize, charWidth, LINE } from "./text";
 export * from "./defaults";
+export * from "./edit";

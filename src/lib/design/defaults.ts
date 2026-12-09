@@ -1,13 +1,11 @@
 import type { Design, DesignElement, DesignKind, LabelKind, TableColumn } from "./types";
 import type { LabelTemplate } from "../label-template";
 
-let seq = 0;
 /** A short id that is not used by any element of the design yet. */
 export function newId(existing: DesignElement[], prefix = "e"): string {
   const used = new Set(existing.map((e) => e.id));
   let n = existing.length + 1;
   while (used.has(`${prefix}${n}`)) n++;
-  seq++;
   return `${prefix}${n}`;
 }
 

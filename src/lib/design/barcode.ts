@@ -56,10 +56,10 @@ export interface Dim { modules: number; rows: number; cols: number }
 /** The size of a barcode in modules, from the encoder itself. */
 export function dimensions(symbology: Symbology, data: string, ec: "L" | "M" | "Q" | "H" = "M"): Dim | null {
   try {
-    const r = bwipjs.raw(BCID[symbology], data, (symbology === "qr" ? { eclevel: ec } : {}) as any) as any[];
+    const r = bwipjs.raw(BCID[symbology], data, (symbology === "qr" ? { eclevel: ec } : {}) as never) as unknown as { sbs?: number[]; pixs?: number[]; pixx: number; pixy: number }[];
     const f = r[0];
     if (f.pixs) return { modules: f.pixx, cols: f.pixx, rows: f.pixy };
-    const m = (f.sbs as number[]).reduce((a, b) => a + b, 0);
+    const m = (f.sbs ?? []).reduce((a, b) => a + b, 0);
     return { modules: m, cols: m, rows: 1 };
   } catch { return null; }
 }
@@ -69,7 +69,7 @@ export function barcodeSvg(symbology: Symbology, data: string, opts: { readable?
   const o: Record<string, unknown> = { bcid: BCID[symbology], text: data, includetext: !!opts.readable && !is2D(symbology), textxalign: "center", paddingwidth: 0, paddingheight: 0 };
   if (symbology === "qr") o.eclevel = opts.ec ?? "M";
   if (symbology === "gs1-128") o.parsefnc = false;
-  return (bwipjs as any).toSVG(o) as string;
+  return (bwipjs as unknown as { toSVG: (o: Record<string, unknown>) => string }).toSVG(o);
 }
 
 /** Characters shown under a GS1-128 / the plain data otherwise. */

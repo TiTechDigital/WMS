@@ -35,6 +35,7 @@ import {
   FlaskConical,
   BellRing,
   UserCog,
+  PenTool,
   type LucideIcon,
 } from "lucide-react";
 import { moduleOfPath, type ModuleKey } from "@/lib/domain/modules";
@@ -103,6 +104,7 @@ export const NAVIGATION: NavSection[] = [
       { title: "Insights & Alerts", href: "/insights", icon: BellRing, description: "Exceptions, shelf-life value and cycle times" },
       { title: "Billing", href: "/billing", icon: Receipt, description: "Rate card and customer invoices", keywords: "invoices invoice rates money" },
       { title: "Documents", href: "/documents", icon: FolderOpen, description: "POD, certificates and photos linked to orders" },
+      { title: "Label & Document Designer", href: "/designer", icon: PenTool, description: "Design pallet labels, packing slips and barcode formats", keywords: "label labels designer template zpl packing slip delivery note ddt barcode print layout sscc" },
       { title: "Bulk Import", href: "/import", icon: Upload, description: "CSV import with validated preview" },
       { title: "Reports", href: "/reports", icon: FileBarChart, description: "Scheduled and on-demand reports" },
       { title: "Activity Logs", href: "/activity", icon: History, description: "Audit trail of every transaction", keywords: "audit log history logs" },

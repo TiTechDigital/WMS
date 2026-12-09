@@ -126,11 +126,12 @@ export function printDesignRoutes(app: FastifyInstance, db: Db) {
    */
   app.get("/orders/:id/print-data", async (req) => {
     const u = requireAuth(req);
-    const { id } = z.object({ id: Id }).parse(req.params);
+    const { id: ref } = z.object({ id: z.string().trim().min(1).max(60) }).parse(req.params);
     const o = (await db.query(`SELECT o.id, o.number, o.customer, o.status, o.carrier, o.ship_to AS "shipTo", o.created_at AS "createdAt", o.site_id AS "siteId", s.name AS "siteName", t.name AS company
-      FROM orders o JOIN sites s ON s.id = o.site_id JOIN tenants t ON t.id = o.tenant_id WHERE o.id = $1 AND o.tenant_id = $2`, [id, u.tenantId])).rows[0];
+      FROM orders o JOIN sites s ON s.id = o.site_id JOIN tenants t ON t.id = o.tenant_id WHERE (o.number = $1 OR o.id::text = $1) AND o.tenant_id = $2`, [ref, u.tenantId])).rows[0];
     if (!o) throw notFound("Order");
     requireSite(u, o.siteId);
+    const id = o.id as string;
     const lines = (await db.query(`SELECT l.id, l.quantity, p.sku, p.name, p.barcode, p.uom,
         COALESCE((SELECT sum(r.quantity) FILTER (WHERE r.picked)::int FROM reservations r WHERE r.order_line_id = l.id), 0) AS picked,
         COALESCE((SELECT string_agg(DISTINCT NULLIF(i.lot, ''), ', ') FROM reservations r JOIN inventory i ON i.id = r.inventory_id WHERE r.order_line_id = l.id), '') AS lot,

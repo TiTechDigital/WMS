@@ -10,7 +10,7 @@ export const MODULES = [
   "inventory", "products", "locations", "inbound", "outbound", "picking", "shipping", "dock", "quality", "kitting", "planning",
   "transfers", "lpns", "traceability", "serials", "cycle-counts", "returns", "ledger", "adjustments",
   "orders", "suppliers", "customers", "simulation", "labor", "employees",
-  "insights", "billing", "documents", "import", "reports", "activity", "rules", "settings", "users",
+  "insights", "billing", "documents", "designer", "import", "reports", "activity", "rules", "settings", "users",
 ] as const;
 export type ModuleKey = (typeof MODULES)[number];
 export const isModule = (s: string): s is ModuleKey => (MODULES as readonly string[]).includes(s);
@@ -20,7 +20,7 @@ const VIEWER: ModuleKey[] = MODULES.filter((m) => m !== "users");
 /** The floor: what someone who picks, receives and moves stock needs, and nothing about money or rules. Settings is for everyone: their own profile and notifications; company settings stay read-only below Admin. */
 const OPERATOR: ModuleKey[] = ["settings", "picking", "inbound", "inventory", "products", "locations", "shipping", "transfers", "lpns", "returns", "quality", "kitting", "serials", "adjustments", "cycle-counts", "documents"];
 const SUPERVISOR: ModuleKey[] = [...OPERATOR, "dashboard", "outbound", "orders", "dock", "planning", "traceability", "ledger", "suppliers", "customers", "labor", "employees", "insights", "reports"];
-const MANAGER: ModuleKey[] = [...SUPERVISOR, "analytics", "simulation", "billing", "import", "activity", "rules"];
+const MANAGER: ModuleKey[] = [...SUPERVISOR, "analytics", "simulation", "billing", "import", "activity", "rules", "designer"];
 
 export const ROLE_MODULES: Record<AppRole, readonly ModuleKey[]> = {
   Viewer: VIEWER,

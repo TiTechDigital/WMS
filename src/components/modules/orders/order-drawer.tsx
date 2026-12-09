@@ -17,6 +17,7 @@ import { ORDER_STAGES, type Priority } from "@/types";
 import { ORDER_NEXT_ACTION, orderTotals } from "./order-shared";
 import { cn } from "@/lib/utils";
 import { OrderEditor } from "./order-editor";
+import { useOrderDocument } from "@/hooks/use-order-document";
 import { useConfirm } from "@/components/shared/confirm-dialog";
 import { t as tr, tx } from "@/lib/i18n";
 
@@ -26,6 +27,7 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
   const customer = customers.find((c) => c.id === o?.customerId);
   const task = pickTasks.find((t) => t.orderId === id);
   const { confirm, dialog } = useConfirm();
+  const printDoc = useOrderDocument();
 
   const advance = () => {
     if (!o) return;
@@ -181,11 +183,19 @@ export function OrderDrawer({ id, onOpenChange }: { id: string | null; onOpenCha
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         onSelect={() => {
-                          actions.log({ module: "Outbound", action: "Packing slip printed", entity: o.id, details: "Sent to ZB-PACK-02", severity: "info" });
-                          toast.success(tr("Packing slip sent to ZB-PACK-02"));
+                          actions.log({ module: "Outbound", action: "Packing slip printed", entity: o.id, details: "Opened the print dialog", severity: "info" });
+                          void printDoc("packing_slip", o.id);
                         }}
                       >
                         <Printer /> {tr("Print packing slip")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          actions.log({ module: "Outbound", action: "Delivery note printed", entity: o.id, details: "Opened the print dialog", severity: "info" });
+                          void printDoc("delivery_note", o.id);
+                        }}
+                      >
+                        <Printer /> {tr("Print delivery note")}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onSelect={() => {

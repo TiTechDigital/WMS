@@ -1,6 +1,7 @@
 import type { BarcodeEl, BoxEl, Data, Design, DesignElement, ImageEl, RfidEl, Rotation, TextEl } from "./types";
 import { isDocKind } from "./types";
 import { fill } from "./fill";
+import { fitSize, LINE } from "./text";
 import { boundsOf } from "./geometry";
 import { validateBarcodeData, zplBarcode } from "./barcode";
 import { designError } from "./validate";
@@ -10,9 +11,6 @@ import { encodeSgtin96, rfidWriteZpl } from "../rfid";
 export const mmToDots = (mm: number, dpi: number) => Math.round((mm * dpi) / 25.4);
 const ORIENT: Record<Rotation, "N" | "R" | "I" | "B"> = { 0: "N", 90: "R", 180: "I", 270: "B" };
 const safe = (s: string) => s.replace(/[\^~\\]/g, " ");
-/** Line pitch as a multiple of the text size, shared with the picture so both break lines alike. */
-export const LINE = 1.15;
-
 export const imageDots = (e: ImageEl, dpi: number) => ({ w: Math.max(1, mmToDots(e.w, dpi)), h: Math.max(1, mmToDots(e.h, dpi)) });
 
 /** Pictures that must be turned into dots before renderZpl can print them (needs a browser; call once, then renderZpl is synchronous). */
@@ -51,11 +49,13 @@ function textZpl(e: TextEl, fo: string, o: string, data: Data, dpi: number): str
   const dots = (mm: number) => mmToDots(mm, dpi);
   const text = fill(e.text, data);
   if (!text.trim()) return [];
-  const size = Math.max(6, dots(e.size)), w = dots(e.w), h = dots(e.h);
+  const w = dots(e.w), h = dots(e.h);
+  const mmSize = e.wrap ? e.size : fitSize(text.replace(/\r?\n/g, " "), e.w, e.size, e.font, e.bold);
+  const size = Math.max(6, dots(mmSize));
   const pitch = Math.round(size * LINE), spacing = pitch - size;
   const lines = e.wrap ? Math.max(1, Math.floor(h / pitch)) : 1;
   const just = e.align === "center" ? "C" : e.align === "right" ? "R" : "L";
-  const font = `^A0${o},${size},${size}`;
+  const font = `^A0${o},${size},${Math.round(size * 0.8)}`;
   // ^FB wraps inside the box; the field is the width of the box before rotation.
   const body = text.split(/\r?\n/).map(safe).join(e.wrap ? "\\&" : " ");
   const field = `${font}^FB${w},${lines},${spacing},${just},0^FD${body}^FS`;

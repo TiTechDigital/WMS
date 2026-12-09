@@ -79,6 +79,7 @@ describe("print designs", () => {
     expect(fields.company).toEqual(expect.any(String));
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ line: 1, quantity: 3 });
+    expect((await call("GET", `/orders/SO-PD1/print-data`, sup)).json().fields.order).toBe("SO-PD1"); // the app knows orders by number
     expect((await call("GET", `/orders/00000000-0000-4000-8000-000000000000/print-data`, sup)).statusCode).toBe(404);
   });
 });

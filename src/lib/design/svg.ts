@@ -3,34 +3,12 @@ import { isDocKind } from "./types";
 import { fill } from "./fill";
 import { barcodeSvg, layoutBarcode, validateBarcodeData } from "./barcode";
 import { boundsOf } from "./geometry";
-import { LINE } from "./zpl";
+import { LINE } from "./text";
+import { fitSize, wrapText } from "./text";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const num = (n: number) => String(Math.round(n * 1000) / 1000);
 const FONT: Record<string, string> = { sans: "Helvetica, Arial, sans-serif", serif: "Georgia, 'Times New Roman', serif", mono: "'Courier New', monospace" };
-
-/** Average character width as a share of the font size; good enough to wrap lines the same way on screen and on paper. */
-export function charWidth(font: string | undefined, bold: boolean | undefined): number {
-  const base = font === "mono" ? 0.6 : font === "serif" ? 0.47 : 0.5;
-  return base * (bold ? 1.07 : 1);
-}
-export function wrapText(text: string, maxW: number, size: number, font?: string, bold?: boolean, wrap = true): string[] {
-  const cw = size * charWidth(font, bold);
-  const max = Math.max(1, Math.floor(maxW / cw));
-  const out: string[] = [];
-  for (const para of text.split(/\r?\n/)) {
-    if (!wrap) { out.push(para); continue; }
-    let line = "";
-    for (const word of para.split(/ +/)) {
-      if (!line) line = word;
-      else if ((line + " " + word).length <= max) line += " " + word;
-      else { out.push(line); line = word; }
-      while (line.length > max) { out.push(line.slice(0, max)); line = line.slice(max); }
-    }
-    out.push(line);
-  }
-  return out;
-}
 
 const showOn = (e: DesignElement, page: number, pages: number) => {
   const p = e.pages ?? "all";
@@ -55,14 +33,15 @@ export function pageCount(d: Design, rows: Row[] = []): number {
 
 function textSvg(e: TextEl, data: Data): string {
   const text = fill(e.text, data);
-  const lines = wrapText(text, e.w - 0.6, e.size, e.font, e.bold, !!e.wrap);
-  const pitch = e.size * LINE;
+  const size = e.wrap ? e.size : fitSize(text.replace(/\r?\n/g, " "), e.w, e.size, e.font, e.bold);
+  const lines = wrapText(e.wrap ? text : text.replace(/\r?\n/g, " "), e.w - 0.6, size, e.font, e.bold, !!e.wrap);
+  const pitch = size * LINE;
   const maxLines = e.wrap ? Math.max(1, Math.floor(e.h / pitch + 0.01)) : 1;
   const anchor = e.align === "center" ? "middle" : e.align === "right" ? "end" : "start";
   const tx = e.align === "center" ? e.x + e.w / 2 : e.align === "right" ? e.x + e.w - 0.3 : e.x + 0.3;
-  const tspans = lines.slice(0, maxLines).map((l, i) => `<tspan x="${num(tx)}" y="${num(e.y + e.size * 0.82 + i * pitch)}">${esc(l) || "&#160;"}</tspan>`).join("");
+  const tspans = lines.slice(0, maxLines).map((l, i) => `<tspan x="${num(tx)}" y="${num(e.y + size * 0.82 + i * pitch)}">${esc(l) || "&#160;"}</tspan>`).join("");
   const bg = e.invert ? `<rect x="${num(e.x)}" y="${num(e.y)}" width="${num(e.w)}" height="${num(e.h)}" fill="#000"/>` : "";
-  return `${bg}<text font-family="${FONT[e.font ?? "sans"]}" font-size="${num(e.size)}" ${e.bold ? 'font-weight="700" ' : ""}${e.italic ? 'font-style="italic" ' : ""}fill="${e.invert ? "#fff" : "#000"}" text-anchor="${anchor}" xml:space="preserve">${tspans}</text>`;
+  return `${bg}<text font-family="${FONT[e.font ?? "sans"]}" font-size="${num(size)}" ${e.bold ? 'font-weight="700" ' : ""}${e.italic ? 'font-style="italic" ' : ""}fill="${e.invert ? "#fff" : "#000"}" text-anchor="${anchor}" xml:space="preserve">${tspans}</text>`;
 }
 
 /** A barcode exactly as the printer will draw it: whole-dot bars, left/top at the corner of its on-page box, rotated like ZPL does. */

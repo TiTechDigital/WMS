@@ -40,6 +40,7 @@ export const putRaster = (src: string, w: number, h: number, level: number, r: R
 export async function rasterizeImage(src: string, w: number, h: number, level = 128): Promise<Raster> {
   const hit = getRaster(src, w, h, level);
   if (hit) return hit;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const g0 = globalThis as any;
   const img = new g0.Image();
   await new Promise<void>((ok, err) => { img.onload = () => ok(); img.onerror = () => err(new Error("image could not be read")); img.src = src; });
