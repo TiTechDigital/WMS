@@ -9,8 +9,27 @@ const endpoint = (ctx: ChannelContext) => {
   if (!SHOP.test(shop)) throw new ChannelError("The shop address must look like your-store.myshopify.com.", 422);
   return `https://${shop}/admin/api/${VERSION}/graphql.json`;
 };
+const shopHost = (ctx: ChannelContext) => new URL(endpoint(ctx)).host;
+const tokens = new WeakMap<ChannelContext, Promise<string>>();
+/** Apps made in the Dev Dashboard have no permanent token: the client id and secret are exchanged for one that lasts 24 hours. Older custom apps give the token directly. */
+function accessToken(ctx: ChannelContext): Promise<string> {
+  if (ctx.credentials.accessToken?.trim()) return Promise.resolve(ctx.credentials.accessToken.trim());
+  let t = tokens.get(ctx);
+  if (!t) {
+    t = (async () => {
+      const r = await call(ctx.fetch, `https://${shopHost(ctx)}/admin/oauth/access_token`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ grant_type: "client_credentials", client_id: ctx.credentials.clientId, client_secret: ctx.credentials.clientSecret }) });
+      ensureOk(r, "getting a Shopify access token");
+      const tok = str(get(r.json, "access_token"));
+      if (!tok) throw new ChannelError("Shopify did not give an access token. Check that the app is installed on this shop.");
+      return tok;
+    })();
+    tokens.set(ctx, t);
+  }
+  return t;
+}
 async function gql(ctx: ChannelContext, query: string, variables: Record<string, unknown> = {}): Promise<unknown> {
-  const r = await call(ctx.fetch, endpoint(ctx), { method: "POST", headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": ctx.credentials.accessToken }, body: JSON.stringify({ query, variables }) });
+  const r = await call(ctx.fetch, endpoint(ctx), { method: "POST", headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": await accessToken(ctx) }, body: JSON.stringify({ query, variables }) });
   ensureOk(r, "talking to Shopify");
   const errors = arr(get(r.json, "errors"));
   if (errors.length) throw new ChannelError(`Shopify said: ${str(get(errors[0], "message")).slice(0, 200)}`);
@@ -23,10 +42,14 @@ export const shopify: ChannelAdapter = {
   kind: "shopify", label: "Shopify",
   fields: [
     { key: "shop", label: "Shop address", required: true, placeholder: "your-store.myshopify.com" },
-    { key: "accessToken", label: "Admin API access token", secret: true, required: true, help: "Shopify admin → Settings → Apps → Develop apps → your app → API credentials. Allow read_orders, read_inventory, write_inventory and read_locations." },
+    { key: "clientId", label: "App client ID", secret: true, help: "Dev Dashboard → your app → Settings. Give the app read_orders, read_inventory, write_inventory and read_locations and install it on the shop." },
+    { key: "clientSecret", label: "App client secret", secret: true },
+    { key: "accessToken", label: "Or: Admin API access token", secret: true, help: "Only for older custom apps that already have a permanent token (shpat_...). Leave empty when you use the client ID and secret." },
     { key: "locationId", label: "Stock location ID (optional)", help: "Which Shopify location receives the stock. Empty uses your first location." },
   ],
-  validate(config, credentials) { needFields(config, credentials, ["shop"], ["accessToken"]); endpoint({ config, credentials, testMode: false, fetch: undefined as never }); },
+  validate(config, credentials) {
+    needFields(config, credentials, ["shop"], []);
+    if (!credentials.accessToken?.trim() && !(credentials.clientId?.trim() && credentials.clientSecret?.trim())) throw new ChannelError("Enter the app client ID and secret, or an access token.", 422); endpoint({ config, credentials, testMode: false, fetch: undefined as never }); },
   async test(ctx) {
     const d = await gql(ctx, "{ shop { name } }");
     return { ok: true, message: `Connected to ${str(get(d, "shop", "name")) || "your Shopify shop"}.` };

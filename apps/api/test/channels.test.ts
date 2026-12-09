@@ -95,6 +95,22 @@ describe("Shopify", () => {
   });
 });
 
+describe("Shopify with a Dev Dashboard app", () => {
+  it("exchanges the client id and secret for a token once, then uses it", async () => {
+    script = (c) => {
+      if (c.url === "https://demo-store.myshopify.com/admin/oauth/access_token") return { status: 200, body: { access_token: "shpat_24h", expires_in: 86399 } };
+      const q = String((c.body as { query?: string })?.query ?? "");
+      if (q.includes("orders(")) return { status: 200, body: { data: { orders: { pageInfo: { hasNextPage: false }, nodes: [shopifyOrder("3001")] } } } };
+      return undefined;
+    };
+    const id = (await connect("shopify", { clientId: "cid", clientSecret: "csec" }, { shop: "demo-store.myshopify.com" })).json().id;
+    expect(await sync(id)).toMatchObject({ imported: 1 });
+    expect(calls[0].body).toEqual({ grant_type: "client_credentials", client_id: "cid", client_secret: "csec" });
+    expect(calls.filter((c) => c.url.endsWith("/graphql.json")).every((c) => c.headers["X-Shopify-Access-Token"] === "shpat_24h")).toBe(true);
+    expect((await connect("shopify", {}, { shop: "demo-store.myshopify.com" }, { name: "none" })).statusCode).toBe(422);
+  });
+});
+
 describe("WooCommerce", () => {
   it("imports processing orders, refuses a private store address, and updates stock by SKU", async () => {
     script = (c) => {
