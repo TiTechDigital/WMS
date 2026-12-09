@@ -72,9 +72,29 @@ export function automationRoutes(app: FastifyInstance, db: Db, opts: { post?: Po
     return r;
   });
 
+  /** Sends a failed (or any past) delivery again, as a new queued delivery with the same payload. */
+  app.post("/automation/deliveries/:id/replay", async (req) => {
+    const u = requirePermission(req, "settings.edit");
+    const { id } = z.object({ id: Id }).parse(req.params);
+    const r = await db.query("INSERT INTO automation_deliveries(tenant_id, endpoint_id, event, payload) SELECT tenant_id, endpoint_id, event, payload FROM automation_deliveries WHERE id = $1 AND tenant_id = $2 RETURNING id", [id, u.tenantId]);
+    if (!r.rowCount) throw notFound("Delivery");
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "automation.delivery.replayed", entity: id, details: {} });
+    return { id: r.rows[0].id };
+  });
+
+  /** A new signing secret, shown once; the old one stops working at once. */
+  app.post("/automation/endpoints/:id/rotate-secret", async (req) => {
+    const u = requirePermission(req, "settings.edit");
+    const { id } = z.object({ id: Id }).parse(req.params);
+    const secret = randomBytes(32).toString("base64url");
+    if (!(await db.query("UPDATE automation_endpoints SET secret = $3 WHERE id = $1 AND tenant_id = $2", [id, u.tenantId, secret])).rowCount) throw notFound("Endpoint");
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "automation.endpoint.secret_rotated", entity: id, details: {} });
+    return { secret };
+  });
+
   app.get("/automation/deliveries", async (req) => {
     const u = requirePermission(req, "settings.edit");
-    return { deliveries: (await db.query(`SELECT d.id, e.name AS endpoint, d.event, d.status, d.attempts, d.last_error AS error, d.created_at AS "createdAt", d.delivered_at AS "deliveredAt" FROM automation_deliveries d JOIN automation_endpoints e ON e.id = d.endpoint_id WHERE d.tenant_id = $1 ORDER BY d.created_at DESC LIMIT 20`, [u.tenantId])).rows };
+    return { deliveries: (await db.query(`SELECT d.id, e.name AS endpoint, d.event, d.status, d.attempts, d.last_error AS error, d.created_at AS "createdAt", d.delivered_at AS "deliveredAt" FROM automation_deliveries d JOIN automation_endpoints e ON e.id = d.endpoint_id WHERE d.tenant_id = $1 ORDER BY d.created_at DESC LIMIT 50`, [u.tenantId])).rows };
   });
 
   /**

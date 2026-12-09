@@ -1,6 +1,7 @@
 import { AddressSchema } from "./shipments.js";
 import { allocateOrder, orderFacts } from "../services/allocation.js";
 import { emit } from "../services/automation.js";
+import { queueDesadv } from "./edi.js";
 import { enforceWorkflows } from "../services/workflow.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -83,6 +84,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
         await tx.query("INSERT INTO order_lines(tenant_id, order_id, product_id, quantity) VALUES ($1,$2,$3,$4)", [u.tenantId, o.rows[0].id, l.productId, l.quantity]);
       }
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.created", entity: b.number });
+      await emit(tx, u.tenantId, "order.created", { order: b.number, customer: b.customer, source: "app" });
       return o.rows[0].id as string;
     });
     return reply.code(201).send({ id });
@@ -147,6 +149,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
       );
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.shipped", entity: o.number });
       await emit(tx, u.tenantId, "order.shipped", { order: o.number });
+      await queueDesadv(tx, u.tenantId, o.number, rs.map((r) => ({ sku: r.sku as string, quantity: r.quantity as number })));
       if (o.titecherp_connection_id) {
         await tx.query(
           `INSERT INTO automation_deliveries(tenant_id, endpoint_id, event, payload)
@@ -216,6 +219,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
       await tx.query("DELETE FROM pick_tasks WHERE order_id = $1", [id]);
       await tx.query("UPDATE orders SET status = 'cancelled' WHERE id = $1", [id]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.cancelled", entity: o.number });
+      await emit(tx, u.tenantId, "order.cancelled", { order: o.number });
       return { status: "cancelled" };
     });
   });

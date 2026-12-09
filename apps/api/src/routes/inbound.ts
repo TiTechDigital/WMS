@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { emit } from "../services/automation.js";
 import { withTx, type Db, type Tx } from "../db.js";
 import { audit } from "../audit.js";
 import { postMovement } from "../services/ledger.js";
@@ -85,6 +86,7 @@ export function inboundRoutes(app: FastifyInstance, db: Db) {
         await tx.query("INSERT INTO inbound_lines(tenant_id, inbound_id, product_id, expected_qty) VALUES ($1,$2,$3,$4)", [u.tenantId, o.rows[0].id, l.productId, l.quantity]);
       }
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "inbound.created", entity: b.number });
+      await emit(tx, u.tenantId, "inbound.created", { inbound: b.number, supplier: b.supplier, source: "app" });
       return o.rows[0].id as string;
     });
     return reply.code(201).send({ id });
