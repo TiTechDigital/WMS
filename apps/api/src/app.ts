@@ -8,6 +8,7 @@ import { createHub } from "./realtime.js";
 import { createLimiter } from "./rate-limit.js";
 import { localeOf, translate } from "./i18n.js";
 import { deviceRoutes } from "./routes/devices.js";
+import { printDesignRoutes } from "./routes/print-designs.js";
 import { HttpError } from "./errors.js";
 import { resolveEdge } from "./edge.js";
 import { authPlugin } from "./plugins/auth.js";
@@ -215,6 +216,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     layoutRoutes(scope, db);
     userRoutes(scope, db);
     deviceRoutes(scope, db, { send: opts.printerSend, printPolicy: opts.printPolicy });
+    printDesignRoutes(scope, db);
     automationRoutes(scope, db, { post: opts.automationPost, lookup: opts.automationLookup });
     workflowRoutes(scope, db);
     reportRoutes(scope, db);

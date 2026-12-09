@@ -40,9 +40,10 @@ export const putRaster = (src: string, w: number, h: number, level: number, r: R
 export async function rasterizeImage(src: string, w: number, h: number, level = 128): Promise<Raster> {
   const hit = getRaster(src, w, h, level);
   if (hit) return hit;
-  const img = new Image();
+  const g0 = globalThis as any;
+  const img = new g0.Image();
   await new Promise<void>((ok, err) => { img.onload = () => ok(); img.onerror = () => err(new Error("image could not be read")); img.src = src; });
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const c = g0.document.createElement("canvas"); c.width = w; c.height = h;
   const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
   const px = g.getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) gray[i] = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]);
