@@ -17,7 +17,7 @@ export interface ShipmentRequest {
 export interface Rate { service: string; serviceName: string; cost: number; currency: string; transitDays: number | null; estimated: boolean }
 export type LabelFormat = "pdf" | "zpl" | "png" | "gif" | "svg";
 export interface CreatedParcel { code: string; tracking: string; carrierParcelId?: string; label: { format: LabelFormat; data: string } | null }
-export interface CreatedShipment { carrierShipmentId: string; parcels: CreatedParcel[]; cost: number | null; currency: string }
+export interface CreatedShipment { carrierShipmentId: string; parcels: CreatedParcel[]; cost: number | null; currency: string; /** Stokka Shipping only: what Stokka paid the aggregator (in the same currency), for the usage ledger. */ providerCost?: number; provider?: string }
 export type TrackStatus = "created" | "in_transit" | "out_for_delivery" | "delivered" | "exception" | "returned";
 export interface TrackEvent { status: TrackStatus; description: string; location?: string; occurredAt: string }
 

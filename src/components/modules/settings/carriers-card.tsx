@@ -85,8 +85,8 @@ export function CarriersCard() {
           <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm">
             <span className="flex flex-wrap items-center gap-2">
               <CarrierLogo id={a.catalogId ?? a.kind} name={a.name} />
-              <strong>{a.name}</strong><Badge tone="neutral">{a.kind === "custom" ? t("Custom connection") : t("Direct connection")}</Badge>
-              {a.kind !== "custom" && <Badge tone={a.testMode ? "warning" : "success"}>{a.testMode ? t("Test mode") : t("Live")}</Badge>}
+              <strong>{a.name}</strong><Badge tone="neutral">{a.kind === "custom" ? t("Custom connection") : a.kind === "stokka" ? t("Billed by Stokka") : t("Direct connection")}</Badge>
+              {a.kind !== "custom" && a.kind !== "stokka" && <Badge tone={a.testMode ? "warning" : "success"}>{a.testMode ? t("Test mode") : t("Live")}</Badge>}
               {a.kind === "custom" && a.reviewStatus === "pending" && <Badge tone="warning">{t("Waiting for Stokka's review")}</Badge>}
               {a.kind === "custom" && a.reviewStatus === "approved" && <Badge tone="success">{t("Approved")}</Badge>}
               {a.kind === "custom" && a.reviewStatus === "rejected" && <Badge tone="danger">{t("Rejected")}</Badge>}
@@ -112,6 +112,7 @@ export function CarriersCard() {
             <DialogDescription>{t("Passwords are stored encrypted and are never shown again. Leave a password blank to keep the saved one.")}</DialogDescription>
           </DialogHeader>
           <DialogBody className="max-h-[70vh] space-y-3 overflow-y-auto">
+            {kind === "stokka" && <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{t("Stokka Shipping needs no keys. You pay Stokka for each label, at the prices shown in Stokka Shipping prices. Enter your sender address and switch it on.")}</p>}
             {kind === "custom" && <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{t("Custom connections are checked by Stokka before they go live. You will see the status here, and the connection switches on automatically once it is approved. Changing it later sends it for review again.")}</p>}
             <div className="grid gap-3 md:grid-cols-2">
               <Field label={t("Carrier")} required>
@@ -123,7 +124,7 @@ export function CarriersCard() {
               <Field label={t("Name shown in Shipping")} required><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={kind === "custom" ? "Corriere Rapido" : def?.label} /></Field>
             </div>
             <div className="flex flex-wrap gap-6 text-sm">
-              {kind !== "custom" && kind !== "easypost" && kind !== "sendcloud" && <label className="flex items-center gap-2"><Switch checked={testMode} onCheckedChange={setTestMode} />{t("Test mode (use the carrier's sandbox)")}</label>}
+              {kind !== "custom" && kind !== "easypost" && kind !== "sendcloud" && kind !== "stokka" && <label className="flex items-center gap-2"><Switch checked={testMode} onCheckedChange={setTestMode} />{t("Test mode (use the carrier's sandbox)")}</label>}
               <label className="flex items-center gap-2"><Switch checked={active} onCheckedChange={setActive} disabled={kind === "custom" && (!editing || editing.reviewStatus !== "approved")} />{t("Switched on")}</label>
             </div>
             {def?.fields.length ? <div className="grid gap-3 md:grid-cols-2">{def.fields.map((f) => (
@@ -189,7 +190,7 @@ export function CarriersCard() {
                       <button type="button" onClick={() => openFor(null, c)} className="flex items-center gap-3 rounded-md border p-2 text-left text-sm hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
                         <CarrierLogo id={c.id} name={c.name} size={36} /><span><span className="block font-medium">{c.name}</span><span className="block text-xs text-muted-foreground">{c.regions}</span>{c.aka && <span className="block text-xs text-muted-foreground">{t("TNT is now part of FedEx")}</span>}</span>
                       </button>
-                      {!c.integration && c.via && <p className="px-1 text-xs text-muted-foreground">{t("Live prices and labels, no review:")} {c.via.map((v, i) => <span key={v}>{i > 0 && ", "}<button type="button" className="underline" onClick={() => openFor(null, CARRIER_CATALOG.find((x) => x.id === v))}>{v === "easypost" ? "EasyPost" : "Sendcloud"}</button></span>)}</p>}
+                      {!c.integration && c.via && <p className="px-1 text-xs text-muted-foreground">{t("Live prices and labels, no review:")} {(["stokka", ...c.via] as const).map((v, i) => <span key={v}>{i > 0 && ", "}<button type="button" className="underline" onClick={() => openFor(null, CARRIER_CATALOG.find((x) => x.id === v))}>{v === "easypost" ? "EasyPost" : v === "sendcloud" ? "Sendcloud" : "Stokka Shipping"}</button></span>)}</p>}
                       </div>
                     ))}
                   </div>

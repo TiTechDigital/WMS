@@ -18,6 +18,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TitechErpCard } from "./titecherp-card";
 import { CarriersCard } from "./carriers-card";
 import { CarrierReviewCard } from "./carrier-review-card";
+import { StokkaShippingCard } from "./stokka-shipping-card";
+import { ShippingTermsCard } from "./shipping-terms-card";
 import { AutomationCard } from "./automation-card";
 import { WorkflowCard } from "./workflow-card";
 import { API_MODE } from "@/lib/api-session";
@@ -254,7 +256,9 @@ export function SettingsView() {
         <TabsContent value="integrations" className="mt-4 space-y-4">
           {API_MODE && canEdit && <TitechErpCard />}
           {API_MODE && canEdit && <CarriersCard />}
+          {API_MODE && <StokkaShippingCard />}
           {API_MODE && <CarrierReviewCard />}
+          {API_MODE && <ShippingTermsCard />}
 <fieldset disabled={!canEdit} className="contents">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {INTEGRATIONS.map((i) => {

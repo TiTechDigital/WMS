@@ -50,6 +50,8 @@ export interface MovementRow { key: string; receipts: number; issues: number; ne
 
 export interface CarrierAddress { name: string; company?: string; street1: string; street2?: string; city: string; postalCode: string; province?: string; country: string; phone?: string; email?: string }
 export interface CarrierField { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; help?: string }
+export interface StokkaShipping { available: boolean; owed: number; terms: { markupPct: number; labelFee: number; monthlyFee: number; creditLimit: number }; usage: { id: string; kind: "label" | "refund"; description: string; price: number; currency: string; invoicedAt: string | null; createdAt: string }[] }
+export interface ShippingCompany { tenantId: string; company: string; slug: string; markupPct: number; labelFee: number; monthlyFee: number; creditLimit: number; labelsThisMonth: number; owedUnbilled: number; costUnbilled: number; billedThisMonth: number; costThisMonth: number }
 export interface CarrierKind { kind: string; label: string; fields: CarrierField[]; canVoid: boolean }
 export interface CarrierAccount { id: string; kind: string; name: string; active: boolean; testMode: boolean; connected: boolean; secretKeys: string[]; catalogId: string | null; reviewStatus: "pending" | "approved" | "rejected"; reviewNote: string | null; config: Record<string, unknown> & { sender?: CarrierAddress } }
 export interface CarrierAccountInput { kind: string; catalogId?: string; name: string; active: boolean; testMode: boolean; sender: CarrierAddress; config: Record<string, unknown>; credentials: Record<string, string> }
@@ -216,6 +218,10 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     platformMe: () => call<{ reviewer: boolean }>("GET", "/platform/me"),
     platformCarrierRequests: (status?: string) => call<{ requests: CarrierRequest[] }>("GET", `/platform/carrier-requests${status ? `?status=${status}` : ""}`),
     reviewCarrierRequest: (id: string, decision: "approve" | "reject", note?: string) => call<{ status: string }>("POST", `/platform/carrier-requests/${id}/review`, { decision, note }),
+    stokkaShipping: () => call<StokkaShipping>("GET", "/shipping/stokka"),
+    platformShipping: () => call<{ companies: ShippingCompany[] }>("GET", "/platform/shipping"),
+    setShippingTerms: (tenantId: string, b: { markupPct: number; labelFee: number; monthlyFee: number; creditLimit: number }) => call<{ ok: boolean }>("PUT", `/platform/shipping/${tenantId}/terms`, b),
+    markShippingInvoiced: (tenantId: string) => call<{ marked: number }>("POST", `/platform/shipping/${tenantId}/invoiced`, {}),
     carrierKinds: () => call<{ kinds: CarrierKind[] }>("GET", "/carriers/kinds"),
     carrierAccounts: () => call<{ accounts: CarrierAccount[] }>("GET", "/carriers/accounts"),
     saveCarrierAccount: (id: string | null, body: CarrierAccountInput) => (id ? call<{ ok: boolean; reviewStatus: string }>("PUT", `/carriers/accounts/${id}`, body) : call<{ id: string; reviewStatus: string }>("POST", "/carriers/accounts", body)),

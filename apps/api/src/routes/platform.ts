@@ -35,4 +35,27 @@ export function platformRoutes(app: FastifyInstance, db: Db, reviewers: string[]
     if (!ok) throw notFound("Pending carrier request");
     return { status: b.decision === "approve" ? "approved" : "rejected" };
   });
+
+  /** What every company pays, owes and costs Stokka (staff only: this is where Stokka's own cost and margin are visible). */
+  app.get("/platform/shipping", async (req) => {
+    reviewer(req);
+    const rows = (await db.query("SELECT * FROM platform_shipping_overview()")).rows;
+    return { companies: rows.map((r) => ({ tenantId: r.tenant_id, company: r.company, slug: r.slug, markupPct: Number(r.markup_pct), labelFee: Number(r.label_fee), monthlyFee: Number(r.monthly_fee), creditLimit: Number(r.credit_limit),
+      labelsThisMonth: Number(r.labels), owedUnbilled: Number(r.price_unbilled), costUnbilled: Number(r.cost_unbilled), billedThisMonth: Number(r.price_month), costThisMonth: Number(r.cost_month) })) };
+  });
+  app.put("/platform/shipping/:tenantId/terms", async (req) => {
+    const u = reviewer(req);
+    requireStepUp(req);
+    const { tenantId } = z.object({ tenantId: z.string().uuid() }).parse(req.params);
+    const b = z.object({ markupPct: z.number().min(0).max(500), labelFee: z.number().min(0).max(1000), monthlyFee: z.number().min(0).max(100000), creditLimit: z.number().min(0).max(10_000_000) }).parse(req.body);
+    if (!(await db.query("SELECT platform_set_shipping_terms($1,$2,$3,$4,$5) AS ok", [tenantId, b.markupPct, b.labelFee, b.monthlyFee, b.creditLimit])).rows[0].ok) throw notFound("Company on Stokka Shipping");
+    void u;
+    return { ok: true };
+  });
+  app.post("/platform/shipping/:tenantId/invoiced", async (req) => {
+    reviewer(req);
+    requireStepUp(req);
+    const { tenantId } = z.object({ tenantId: z.string().uuid() }).parse(req.params);
+    return { marked: (await db.query("SELECT platform_mark_invoiced($1) AS n", [tenantId])).rows[0].n as number };
+  });
 }

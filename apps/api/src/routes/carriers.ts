@@ -17,13 +17,13 @@ const Id = z.string().uuid();
 const Config = z.record(z.string(), z.unknown()).refine((c) => JSON.stringify(c).length < 20_000, "The settings are too large.");
 const Creds = z.record(z.string().max(40), z.string().max(500));
 const Body = z.object({
-  kind: z.enum(["gls", "brt", "dhl", "ups", "fedex", "easypost", "sendcloud", "custom"]), catalogId: z.string().max(40).optional(), name: z.string().trim().min(1).max(60), testMode: z.boolean().default(true), active: z.boolean().default(true),
+  kind: z.enum(["gls", "brt", "dhl", "ups", "fedex", "easypost", "sendcloud", "stokka", "custom"]), catalogId: z.string().max(40).optional(), name: z.string().trim().min(1).max(60), testMode: z.boolean().default(true), active: z.boolean().default(true),
   config: Config.default({}), sender: AddressSchema, credentials: Creds.default({}),
 });
 
 /** What the browser may see of an account: everything except the secrets. */
 const present = (r: { id: string; kind: string; name: string; active: boolean; testMode: boolean; config: Record<string, unknown>; secretKeys: string[]; catalogId: string | null; reviewStatus: string; reviewNote: string | null }) =>
-  ({ id: r.id, kind: r.kind, name: r.name, active: r.active, testMode: r.testMode, config: r.config, connected: r.kind === "custom" ? r.reviewStatus === "approved" : r.secretKeys.length > 0, secretKeys: r.secretKeys, catalogId: r.catalogId, reviewStatus: r.reviewStatus, reviewNote: r.reviewNote });
+  ({ id: r.id, kind: r.kind, name: r.name, active: r.active, testMode: r.testMode, config: r.config, connected: r.kind === "custom" ? r.reviewStatus === "approved" : r.kind === "stokka" ? true : r.secretKeys.length > 0, secretKeys: r.secretKeys, catalogId: r.catalogId, reviewStatus: r.reviewStatus, reviewNote: r.reviewNote });
 
 export function carrierRoutes(app: FastifyInstance, db: Db, carriers: CarrierService, opts: CarrierRouteOptions = {}) {
   /** Tells the reviewers a custom connection is waiting. Best effort: a missing mail setup never blocks the customer. */
@@ -57,10 +57,12 @@ export function carrierRoutes(app: FastifyInstance, db: Db, carriers: CarrierSer
     const config = validated(b, b.credentials);
     checkCatalog(b.catalogId);
     const sealed = carriers.seal(b.kind === "custom" ? {} : b.credentials);
+    if (b.kind === "stokka" && !carriers.platformReady()) throw new HttpError(503, "shipping_not_configured", "Stokka Shipping is not switched on yet. Please contact Stokka.");
     const custom = b.kind === "custom"; // a custom connection waits for Stokka's review and cannot be used (or switched on) until it is approved
     try {
       const r = await db.query("INSERT INTO carrier_accounts(tenant_id, kind, name, active, test_mode, config, credentials, catalog_id, review_status, submitted_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
         [u.tenantId, b.kind, b.name, custom ? false : b.active, b.testMode, JSON.stringify(config), sealed, b.catalogId ?? null, custom ? "pending" : "approved", custom ? new Date() : null]);
+      if (b.kind === "stokka") await db.query("INSERT INTO shipping_terms(tenant_id) VALUES ($1) ON CONFLICT DO NOTHING", [u.tenantId]);
       await audit(db, { tenantId: u.tenantId, userId: u.id, action: custom ? "carrier.review_requested" : "carrier.connected", entity: b.name, details: { kind: b.kind } });
       if (custom) void notifyReviewers(u.tenantId, b.name).catch(() => undefined);
       return reply.code(201).send({ id: r.rows[0].id, reviewStatus: custom ? "pending" : "approved" });
@@ -99,6 +101,15 @@ export function carrierRoutes(app: FastifyInstance, db: Db, carriers: CarrierSer
     catch (e) { if ((e as { code?: string }).code === "23503") throw conflict("in_use", "Shipments were made with this account, so it cannot be deleted. Switch it off instead."); throw e; }
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: "carrier.removed", entity: a.name });
     return { ok: true };
+  });
+
+  /** What this company pays through Stokka Shipping, and what it has used. The company never sees Stokka's own costs. */
+  app.get("/shipping/stokka", async (req) => {
+    const u = requireAuth(req);
+    const terms = (await db.query("SELECT markup_pct::float8 AS \"markupPct\", label_fee::float8 AS \"labelFee\", monthly_fee::float8 AS \"monthlyFee\", credit_limit::float8 AS \"creditLimit\" FROM shipping_terms WHERE tenant_id = $1", [u.tenantId])).rows[0] ?? { markupPct: 15, labelFee: 0.25, monthlyFee: 0, creditLimit: 200 };
+    const usage = (await db.query("SELECT id, kind, description, price::float8 AS price, currency, invoiced_at AS \"invoicedAt\", created_at AS \"createdAt\" FROM shipping_usage WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 200", [u.tenantId])).rows;
+    const owed = (await db.query("SELECT COALESCE(sum(price),0)::float8 AS v FROM shipping_usage WHERE tenant_id = $1 AND invoiced_at IS NULL", [u.tenantId])).rows[0].v as number;
+    return { available: carriers.platformReady(), terms, owed, usage };
   });
 
   /** Proves the saved settings work, without creating a shipment. */

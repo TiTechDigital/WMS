@@ -21,6 +21,9 @@ services:
       # Email (Resend). The key is a secret: set it in Render, never in this file.
       - { key: RESEND_API_KEY, sync: false }
       - { key: CARRIER_ENCRYPTION_KEY, sync: false }                  # 64 hex chars; encrypts carrier passwords (falls back to MFA_ENCRYPTION_KEY if unset)
+      - { key: STOKKA_EASYPOST_KEY, sync: false }                     # Stokka's own EasyPost API key for Stokka Shipping (empty = that option is off)
+      - { key: STOKKA_SENDCLOUD_PUBLIC, sync: false }                 # Stokka's own Sendcloud integration keys
+      - { key: STOKKA_SENDCLOUD_SECRET, sync: false }
       - { key: PLATFORM_REVIEWER_EMAILS, sync: false }                # comma-separated emails of Stokka staff who approve custom carrier connections; empty = nobody can
       - { key: GROQ_API_KEY, sync: false }                            # Stokka AI; without it the assistant stays hidden. Admins switch it on per company.
       - { key: MAIL_FROM, sync: false }                               # an address on your verified Resend domain, e.g. Stokka <noreply@yourdomain>

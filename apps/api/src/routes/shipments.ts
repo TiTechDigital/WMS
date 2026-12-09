@@ -151,6 +151,10 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
     if (!row.active) throw conflict("carrier_inactive", "This carrier account is switched off.");
     const reqBody: ShipmentRequest = { reference: order.number, from: (ctx.config.sender ?? {}) as Address, to, service: b.service, codAmount: b.codAmount, contents: b.contents,
       parcels: b.parcels.map((p) => ({ code: p.cartonCode, weightKg: p.weightKg, lengthCm: p.lengthCm, widthCm: p.widthCm, heightCm: p.heightCm })) };
+    if (row.kind === "stokka") {
+      const lim = (await db.query("SELECT credit_limit::float8 AS lim, (SELECT COALESCE(sum(price),0)::float8 FROM shipping_usage WHERE tenant_id = $1 AND invoiced_at IS NULL) AS owed FROM shipping_terms WHERE tenant_id = $1", [u.tenantId])).rows[0];
+      if (lim && lim.owed >= lim.lim) throw new HttpError(402, "credit_limit", "The Stokka Shipping credit limit is reached. Please settle the open balance or ask Stokka to raise the limit.");
+    }
     let created: CreatedShipment;
     try { created = await adapter.create(ctx, reqBody); } catch (e) { return asHttp(e); }
     const rates = await adapter.rates(ctx, reqBody).catch(() => []);
@@ -162,8 +166,11 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
           id = await withTx(db, async (tx) => {
             await checkOrder(tx, u.tenantId, siteId, b.orderId, b.parcels, true);
             if (b.shipTo && !order.shipTo) await tx.query("UPDATE orders SET ship_to = $1 WHERE id = $2", [JSON.stringify(b.shipTo), b.orderId]);
-            return insertShipment(tx, u, siteId, b.orderId, order.number, stamp(), { carrier: row.name, service: rate?.serviceName ?? b.service, cost: created.cost ?? rate?.cost ?? 0, transitDays: rate?.transitDays ?? 0, currency: created.currency, accountId: b.accountId, carrierShipmentId: created.carrierShipmentId },
+            const sid = await insertShipment(tx, u, siteId, b.orderId, order.number, stamp(), { carrier: row.name, service: rate?.serviceName ?? b.service, cost: created.cost ?? rate?.cost ?? 0, transitDays: rate?.transitDays ?? 0, currency: created.currency, accountId: b.accountId, carrierShipmentId: created.carrierShipmentId },
               created.parcels.map((p, i) => ({ cartonCode: p.code, weightKg: b.parcels[i].weightKg, tracking: p.tracking, items: b.parcels[i].items, label: p.label })));
+            if (created.providerCost !== undefined) await tx.query("INSERT INTO shipping_usage(tenant_id, shipment_id, kind, provider, description, cost, price, currency) VALUES ($1,$2,'label',$3,$4,$5,$6,$7)",
+              [u.tenantId, sid, created.provider ?? "stokka", `${rate?.serviceName ?? b.service} · ${order.number}`, created.providerCost, created.cost ?? 0, created.currency]);
+            return sid;
           });
         } catch (e) { if (!(e instanceof HttpError && e.code === "duplicate_number" && attempt < 2)) throw e; }
       }
@@ -233,6 +240,8 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
     return withTx(db, async (tx) => {
       const r = await tx.query("UPDATE shipments SET status = 'voided' WHERE id = $1 AND tenant_id = $2 AND status = 'labelled' RETURNING id", [id, u.tenantId]);
       if (!r.rows.length) throw conflict("wrong_status", "These labels are already voided.");
+      // Stokka Shipping: a cancelled label is credited back, once.
+      if (!localOnly) await tx.query("INSERT INTO shipping_usage(tenant_id, shipment_id, kind, provider, description, cost, price, currency) SELECT tenant_id, shipment_id, 'refund', provider, 'Refund · ' || description, -cost, -price, currency FROM shipping_usage WHERE shipment_id = $1 AND tenant_id = $2 AND kind = 'label'", [id, u.tenantId]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "shipment.voided", entity: s.number });
       return { status: "voided", carrierNote };
     });

@@ -3,7 +3,7 @@
  * connected as a "custom connection": the company enters the carrier's services and prices, and the connection goes live once Stokka has reviewed it.
  * `track` is the carrier's public tracking page ({tracking} is replaced); it is the default the customer can edit.
  */
-export interface CatalogCarrier { id: string; name: string; regions: string; color: string; integration: "gls" | "brt" | "dhl" | "ups" | "fedex" | "easypost" | "sendcloud" | null; track: string | null; icon: string | null; aggregator?: boolean; aka?: string; via?: ("easypost" | "sendcloud")[] }
+export interface CatalogCarrier { id: string; name: string; regions: string; color: string; integration: "gls" | "brt" | "dhl" | "ups" | "fedex" | "easypost" | "sendcloud" | "stokka" | null; track: string | null; icon: string | null; aggregator?: boolean; aka?: string; via?: ("easypost" | "sendcloud")[] }
 
 const c = (id: string, name: string, regions: string, color: string, track: string | null, integration: CatalogCarrier["integration"] = null, icon: string | null = null, extra: Partial<CatalogCarrier> = {}): CatalogCarrier => ({ id, name, regions, color, track, integration, icon, ...extra });
 
@@ -14,6 +14,8 @@ export const CARRIER_CATALOG: CatalogCarrier[] = [
   c("dhl", "DHL Express", "Worldwide", "#FFCC00", "https://www.dhl.com/global-en/home/tracking.html?tracking-id={tracking}", "dhl", "dhl"),
   c("ups", "UPS", "Worldwide", "#351C15", "https://www.ups.com/track?tracknum={tracking}", "ups", "ups"),
   c("fedex", "FedEx (includes TNT)", "Worldwide", "#4D148C", "https://www.fedex.com/fedextrack/?trknbr={tracking}", "fedex", "fedex", { aka: "TNT TNT Express TNT Italia" }),
+  // Stokka Shipping: no setup, no keys; Stokka's own accounts, billed by Stokka per label.
+  c("stokka", "Stokka Shipping", "No setup, no keys. DPD, GLS, BRT, USPS, Royal Mail and more, billed per label by Stokka", "#2563EB", null, "stokka", null, { aggregator: true }),
   // Aggregators: one account reaches many carriers, with live prices and labels.
   c("easypost", "EasyPost", "Worldwide (USPS, Canada Post, Royal Mail, DPD UK and more)", "#0E5BDB", null, "easypost", null, { aggregator: true }),
   c("sendcloud", "Sendcloud", "Europe (DPD, PostNL, bpost, Colissimo, InPost, SDA and more)", "#0B6BFF", null, "sendcloud", null, { aggregator: true }),

@@ -22,7 +22,7 @@ const fake: Fetch = async (url, init) => {
 
 let owner: Db, app: FastifyInstance, w: World;
 const box = createSecretBox(randomBytes(32).toString("hex"));
-beforeAll(async () => { owner = createPool(); app = buildApp(runtimeDb(), { carriers: { secretBox: box, fetch: fake }, platformReviewers: ["staff@stokka.test"] }); await app.ready(); });
+beforeAll(async () => { owner = createPool(); app = buildApp(runtimeDb(), { carriers: { secretBox: box, fetch: fake, platform: { easypostKey: "EZAKplatform", sendcloudPublic: "pub", sendcloudSecret: "sec", usdToEur: 0.9 } }, platformReviewers: ["staff@stokka.test"] }); await app.ready(); });
 afterAll(async () => { await app.close(); await owner.end(); });
 beforeEach(async () => { await resetDb(owner); w = await seedWorld(owner); calls.length = 0; script = () => undefined; });
 
@@ -71,7 +71,7 @@ describe("code 128", () => {
 describe("carrier accounts", () => {
   it("lists the carrier types with the settings each one needs", async () => {
     const k = (await req("GET", "/carriers/kinds", await as("Viewer"))).json().kinds;
-    expect(k.map((x: { kind: string }) => x.kind).sort()).toEqual(["brt", "custom", "dhl", "easypost", "fedex", "gls", "sendcloud", "ups"]);
+    expect(k.map((x: { kind: string }) => x.kind).sort()).toEqual(["brt", "custom", "dhl", "easypost", "fedex", "gls", "sendcloud", "stokka", "ups"]);
     expect(k.find((x: { kind: string }) => x.kind === "ups").fields.map((f: { key: string }) => f.key)).toContain("clientSecret");
   });
   it("stores secrets encrypted and never returns them", async () => {
@@ -452,6 +452,67 @@ describe("Sendcloud", () => {
     expect((await app.inject({ method: "GET", url: site(`/shipments/${sh.id}/label`), headers: { cookie } })).body).toBe("%PDF-sc");
     expect((await req("POST", site(`/shipments/${sh.id}/track`), cookie)).json().trackingStatus).toBe("delivered");
     expect((await req("POST", site(`/shipments/${sh.id}/void`), cookie, {})).json().status).toBe("voided");
+  });
+});
+
+describe("Stokka Shipping", () => {
+  const happy = () => {
+    script = (c) => {
+      if (c.url.endsWith("/v2/shipments")) return { status: 200, body: { id: "shp_1", rates: [{ id: "r1", carrier: "USPS", service: "Priority", rate: "10.00", currency: "USD", delivery_days: 3 }] } };
+      if (/\/shipments\/shp_1\/buy$/.test(c.url)) return { status: 200, body: { tracking_code: "EP1", postage_label: { label_pdf_url: "https://easypost-files.s3.us-west-2.amazonaws.com/l.pdf" } } };
+      if (c.url.startsWith("https://easypost-files")) return { status: 200, body: "%PDF-ep" };
+      if (c.url.endsWith("/refund")) return { status: 200, body: {} };
+      if (c.url.includes("/shipping_methods")) return { status: 200, body: { shipping_methods: [{ id: 11, name: "Home", carrier: "dpd", min_weight: "0.001", max_weight: "5", countries: [{ iso_2: "IT", price: 6 }] }] } };
+      if (c.url.endsWith("/api/v2/parcels")) return { status: 200, body: { parcel: { id: 5, tracking_number: "SC5", label: { label_printer: "https://panel.sendcloud.sc/api/v2/labels/5" } } } };
+      if (c.url.endsWith("/labels/5")) return { status: 200, body: "%PDF-sc" };
+      if (c.url.endsWith("/parcels/5/cancel")) return { status: 200, body: {} };
+      return undefined;
+    };
+  };
+  const connectStokka = async () => (await req("POST", "/carriers/accounts", await as("Admin"), { kind: "stokka", name: "Stokka Shipping", sender, config: {}, credentials: {} })).json().id as string;
+
+  it("needs no keys, adds the company's markup and fee, and sorts both aggregators together", async () => {
+    happy();
+    await connectStokka();
+    const oid = await order();
+    const rates = (await req("POST", site("/carriers/rates"), await as("Operator"), { orderId: oid, parcels: parcels(), shipTo: { ...dest, country: "IT" } })).json().results[0].rates;
+    // default terms: +15% and 0.25 per parcel. Sendcloud 6.00 -> 7.15; EasyPost 10 USD = 9.00 EUR -> 10.60
+    expect(rates.map((r: { service: string; cost: number; currency: string }) => [r.service, r.cost, r.currency])).toEqual([["sc:11", 7.15, "EUR"], ["ep:USPS|Priority", 10.6, "EUR"]]);
+    expect(JSON.stringify(rates)).not.toMatch(/providerCost|"cost":6|"cost":9/);
+  });
+  it("records cost and price per label, credits a cancelled label, and hides Stokka's cost from the company", async () => {
+    happy();
+    const acc = await connectStokka();
+    const oid = await order();
+    const op = await as("Operator");
+    expect((await req("POST", site("/shipments/live"), op, { orderId: oid, accountId: acc, service: "sc:11", parcels: parcels(), shipTo: { ...dest, country: "IT" } })).statusCode).toBe(201);
+    const rows = (await owner.query("SELECT kind, provider, cost::float8, price::float8 FROM shipping_usage ORDER BY created_at")).rows;
+    expect(rows).toEqual([{ kind: "label", provider: "sendcloud", cost: 6, price: 7.15 }]);
+    const sh = (await req("GET", site("/shipments"), op)).json().shipments[0];
+    expect(sh.cost).toBe(7.15);
+    const mine = (await req("GET", "/shipping/stokka", await as("Admin"))).json();
+    expect(mine.owed).toBe(7.15);
+    expect(JSON.stringify(mine)).not.toMatch(/"cost"/);
+    expect((await req("POST", site(`/shipments/${sh.id}/void`), op, {})).json().status).toBe("voided");
+    expect((await req("GET", "/shipping/stokka", await as("Admin"))).json().owed).toBe(0);
+  });
+  it("blocks new labels at the credit limit, and only Stokka staff can change terms or see margins", async () => {
+    happy();
+    const acc = await connectStokka();
+    await owner.query("UPDATE shipping_terms SET credit_limit = 5 WHERE tenant_id = $1", [w.tenantId]);
+    await owner.query("INSERT INTO shipping_usage(tenant_id, kind, provider, description, cost, price) VALUES ($1,'label','easypost','old',5,6)", [w.tenantId]);
+    const oid = await order();
+    expect((await req("POST", site("/shipments/live"), await as("Operator"), { orderId: oid, accountId: acc, service: "sc:11", parcels: parcels(), shipTo: { ...dest, country: "IT" } })).json().error).toBe("credit_limit");
+    expect((await req("GET", "/platform/shipping", await as("Admin"))).statusCode).toBe(403);
+    expect((await req("PUT", `/platform/shipping/${w.tenantId}/terms`, await as("Admin"), { markupPct: 0, labelFee: 0, monthlyFee: 0, creditLimit: 9999 })).statusCode).toBe(403);
+  });
+  it("is refused when the server has no Stokka accounts configured", async () => {
+    const bare = buildApp(runtimeDb(), { carriers: { secretBox: box, fetch: fake, platform: {} } });
+    await bare.ready();
+    const c = (await login(bare, w.users.Admin.email)).cookie;
+    const r = await bare.inject({ method: "POST", url: "/carriers/accounts", headers: { cookie: c }, payload: { kind: "stokka", name: "Stokka Shipping", sender, config: {}, credentials: {} } });
+    expect(r.statusCode).toBe(503);
+    await bare.close();
   });
 });
 
