@@ -3,7 +3,7 @@
  * pack screen does not care which one it talks to. Adapters never touch the database: they get the account's settings and secrets, make
  * the carrier's HTTP calls through the injected `fetch`, and return plain data.
  */
-export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ status: number; text(): Promise<string> }>;
+export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ status: number; text(): Promise<string>; arrayBuffer?(): Promise<ArrayBuffer> }>;
 
 export interface Address {
   name: string; company?: string; street1: string; street2?: string;

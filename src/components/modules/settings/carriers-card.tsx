@@ -123,7 +123,7 @@ export function CarriersCard() {
               <Field label={t("Name shown in Shipping")} required><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={kind === "custom" ? "Corriere Rapido" : def?.label} /></Field>
             </div>
             <div className="flex flex-wrap gap-6 text-sm">
-              {kind !== "custom" && <label className="flex items-center gap-2"><Switch checked={testMode} onCheckedChange={setTestMode} />{t("Test mode (use the carrier's sandbox)")}</label>}
+              {kind !== "custom" && kind !== "easypost" && kind !== "sendcloud" && <label className="flex items-center gap-2"><Switch checked={testMode} onCheckedChange={setTestMode} />{t("Test mode (use the carrier's sandbox)")}</label>}
               <label className="flex items-center gap-2"><Switch checked={active} onCheckedChange={setActive} disabled={kind === "custom" && (!editing || editing.reviewStatus !== "approved")} />{t("Switched on")}</label>
             </div>
             {def?.fields.length ? <div className="grid gap-3 md:grid-cols-2">{def.fields.map((f) => (
@@ -177,17 +177,20 @@ export function CarriersCard() {
           </DialogHeader>
           <DialogBody className="max-h-[70vh] space-y-4 overflow-y-auto">
             <Input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Search carriers or countries")} aria-label={t("Search carriers or countries")} />
-            {[{ title: t("Direct connection · ready now"), list: CARRIER_CATALOG.filter((c) => c.integration) }, { title: t("Custom connection · reviewed by Stokka"), list: CARRIER_CATALOG.filter((c) => !c.integration) }].map((g) => {
+            {[{ title: t("One account, many carriers"), list: CARRIER_CATALOG.filter((c) => c.aggregator) }, { title: t("Direct connection · ready now"), list: CARRIER_CATALOG.filter((c) => c.integration && !c.aggregator) }, { title: t("Custom connection · reviewed by Stokka"), list: CARRIER_CATALOG.filter((c) => !c.integration) }].map((g) => {
               const q = search.trim().toLowerCase();
-              const list = g.list.filter((c) => !q || `${c.name} ${c.regions}`.toLowerCase().includes(q));
+              const list = g.list.filter((c) => !q || `${c.name} ${c.regions} ${c.aka ?? ""}`.toLowerCase().includes(q));
               return list.length ? (
                 <div key={g.title} className="space-y-2">
                   <h3 className="text-xs font-semibold uppercase text-muted-foreground">{g.title}</h3>
                   <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
                     {list.map((c) => (
-                      <button key={c.id} type="button" onClick={() => openFor(null, c)} className="flex items-center gap-3 rounded-md border p-2 text-left text-sm hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
-                        <CarrierLogo id={c.id} name={c.name} size={36} /><span><span className="block font-medium">{c.name}</span><span className="block text-xs text-muted-foreground">{c.regions}</span></span>
+                      <div key={c.id} className="space-y-1">
+                      <button type="button" onClick={() => openFor(null, c)} className="flex items-center gap-3 rounded-md border p-2 text-left text-sm hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                        <CarrierLogo id={c.id} name={c.name} size={36} /><span><span className="block font-medium">{c.name}</span><span className="block text-xs text-muted-foreground">{c.regions}</span>{c.aka && <span className="block text-xs text-muted-foreground">{t("TNT is now part of FedEx")}</span>}</span>
                       </button>
+                      {!c.integration && c.via && <p className="px-1 text-xs text-muted-foreground">{t("Live prices and labels, no review:")} {c.via.map((v, i) => <span key={v}>{i > 0 && ", "}<button type="button" className="underline" onClick={() => openFor(null, CARRIER_CATALOG.find((x) => x.id === v))}>{v === "easypost" ? "EasyPost" : "Sendcloud"}</button></span>)}</p>}
+                      </div>
                     ))}
                   </div>
                 </div>

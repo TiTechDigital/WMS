@@ -2534,4 +2534,7 @@ export const sq: Record<string, string> = {
   "Tracking link": "Lidhja e gjurmimit",
   "Why is it rejected? The customer will read this.": "Pse refuzohet? Klienti do ta lexojë këtë.",
   "Approved. It is connected now.": "Miratuar. Tani është e lidhur.",
+  "One account, many carriers": "Një llogari, shumë transportues",
+  "TNT is now part of FedEx": "TNT tani është pjesë e FedEx",
+  "Live prices and labels, no review:": "Çmime dhe etiketa drejtpërdrejt, pa shqyrtim:",
 };

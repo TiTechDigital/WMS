@@ -17,7 +17,7 @@ const fake: Fetch = async (url, init) => {
   const c: Call = { url, method: init?.method ?? "GET", headers: init?.headers ?? {}, body: init?.body && /^[{[]/.test(init.body) ? JSON.parse(init.body) : init?.body };
   calls.push(c);
   const r = script(c) ?? { status: 404, body: { error: "unscripted " + url } };
-  return { status: r.status, text: async () => (r.body === undefined ? "" : JSON.stringify(r.body)) };
+  return { status: r.status, text: async () => (r.body === undefined ? "" : typeof r.body === "string" ? r.body : JSON.stringify(r.body)) };
 };
 
 let owner: Db, app: FastifyInstance, w: World;
@@ -71,7 +71,7 @@ describe("code 128", () => {
 describe("carrier accounts", () => {
   it("lists the carrier types with the settings each one needs", async () => {
     const k = (await req("GET", "/carriers/kinds", await as("Viewer"))).json().kinds;
-    expect(k.map((x: { kind: string }) => x.kind).sort()).toEqual(["brt", "custom", "dhl", "fedex", "gls", "ups"]);
+    expect(k.map((x: { kind: string }) => x.kind).sort()).toEqual(["brt", "custom", "dhl", "easypost", "fedex", "gls", "sendcloud", "ups"]);
     expect(k.find((x: { kind: string }) => x.kind === "ups").fields.map((f: { key: string }) => f.key)).toContain("clientSecret");
   });
   it("stores secrets encrypted and never returns them", async () => {
@@ -381,6 +381,77 @@ describe("FedEx", () => {
     expect((await req("POST", site(`/shipments/${sh.id}/track`), cookie)).json().trackingStatus).toBe("delivered");
     expect((await req("POST", site(`/shipments/${sh.id}/void`), cookie, {})).json().status).toBe("voided");
     expect(calls.some((c) => c.method === "PUT" && c.url.endsWith("/cancel"))).toBe(true);
+  });
+});
+
+describe("EasyPost", () => {
+  it("prices, buys, tracks and refunds, and refuses label links to other hosts", async () => {
+    let n = 0;
+    script = (c) => {
+      if (c.url.endsWith("/v2/users")) return { status: 200, body: { id: "user_1" } };
+      if (c.url.endsWith("/v2/shipments")) return { status: 200, body: { id: `shp_${++n}`, rates: [{ id: `rate_${n}`, carrier: "USPS", service: "Priority", rate: "12.40", currency: "USD", delivery_days: 3 }, { id: `rate_x${n}`, carrier: "UPS", service: "Ground", rate: "9.10", currency: "USD", delivery_days: 5 }] } };
+      if (/\/shipments\/shp_\d+\/buy$/.test(c.url)) return { status: 200, body: { tracking_code: "9400111", postage_label: { label_pdf_url: "https://easypost-files.s3.us-west-2.amazonaws.com/l.pdf" } } };
+      if (c.url.startsWith("https://easypost-files")) return { status: 200, body: "%PDF-ep" };
+      if (c.url.endsWith("/refund")) return { status: 200, body: { refund_status: "submitted" } };
+      if (c.url.endsWith("/v2/trackers")) return { status: 200, body: { tracking_details: [{ message: "Delivered", status: "delivered", datetime: "2026-12-11T10:00:00Z", tracking_location: { city: "Turin", country: "IT" } }] } };
+      return undefined;
+    };
+    const acc = (await connect("easypost", {}, { apiKey: "EZTK123" })).json().id;
+    expect((await req("POST", `/carriers/accounts/${acc}/test`, await as("Admin"))).json().ok).toBe(true);
+    const oid = await order();
+    const cookie = await as("Operator");
+    const rates = (await req("POST", site("/carriers/rates"), cookie, { orderId: oid, parcels: parcels(), shipTo: dest })).json().results[0].rates;
+    expect(rates.map((r: { service: string }) => r.service).sort()).toEqual(["UPS|Ground", "USPS|Priority"]);
+    expect(calls[0].headers.Authorization).toBe("Basic " + Buffer.from("EZTK123:").toString("base64"));
+    expect((await req("POST", site("/shipments/live"), cookie, { orderId: oid, accountId: acc, service: "USPS|Priority", parcels: parcels(), shipTo: dest })).statusCode).toBe(201);
+    const sh = (await req("GET", site("/shipments"), cookie)).json().shipments[0];
+    expect(sh.cartons[0].tracking).toBe("9400111");
+    expect((await app.inject({ method: "GET", url: site(`/shipments/${sh.id}/label`), headers: { cookie } })).body).toBe("%PDF-ep");
+    expect((await req("POST", site(`/shipments/${sh.id}/track`), cookie)).json().trackingStatus).toBe("delivered");
+    expect((await req("POST", site(`/shipments/${sh.id}/void`), cookie, {})).json().status).toBe("voided");
+    expect(calls.some((c) => c.url.endsWith("/refund"))).toBe(true);
+  });
+  it("does not follow a label link to an unexpected host", async () => {
+    script = (c) => {
+      if (c.url.endsWith("/v2/shipments")) return { status: 200, body: { id: "shp_1", rates: [{ id: "r1", carrier: "USPS", service: "Priority", rate: "5", currency: "USD" }] } };
+      if (c.url.endsWith("/buy")) return { status: 200, body: { tracking_code: "T1", postage_label: { label_pdf_url: "https://evil.example/l.pdf" } } };
+      if (c.url.endsWith("/refund")) return { status: 200, body: {} };
+      return undefined;
+    };
+    const acc = (await connect("easypost", {}, { apiKey: "EZTK1" })).json().id;
+    const oid = await order();
+    const r = await req("POST", site("/shipments/live"), await as("Operator"), { orderId: oid, accountId: acc, service: "USPS|Priority", parcels: parcels(), shipTo: dest });
+    expect(r.statusCode).toBeGreaterThanOrEqual(400);
+    expect(calls.some((c) => c.url.startsWith("https://evil.example"))).toBe(false);
+    expect(calls.some((c) => c.url.endsWith("/refund"))).toBe(true);
+  });
+});
+
+describe("Sendcloud", () => {
+  it("lists methods, creates a parcel with a label, tracks and cancels", async () => {
+    script = (c) => {
+      if (c.url.endsWith("/api/v2/user")) return { status: 200, body: { user: {} } };
+      if (c.url.includes("/shipping_methods")) return { status: 200, body: { shipping_methods: [
+        { id: 11, name: "Home 0-5kg", carrier: "dpd", min_weight: "0.001", max_weight: "5.000", countries: [{ iso_2: "IT", price: 6.2, lead_time_hours: 48 }] },
+        { id: 12, name: "Heavy 10-20kg", carrier: "dpd", min_weight: "10", max_weight: "20", countries: [{ iso_2: "IT", price: 15 }] }] } };
+      if (c.url.endsWith("/api/v2/parcels")) return { status: 200, body: { parcel: { id: 777, tracking_number: "SC123", label: { label_printer: "https://panel.sendcloud.sc/api/v2/labels/777" } } } };
+      if (c.url.endsWith("/labels/777")) return { status: 200, body: "%PDF-sc" };
+      if (c.url.endsWith("/parcels/777/cancel")) return { status: 200, body: { status: "deleted" } };
+      if (c.url.includes("/tracking/SC123")) return { status: 200, body: { statuses: [{ carrier_message: "Delivered to recipient", parcel_status: "Delivered", carrier_update_timestamp: "2026-12-11T10:00:00Z" }] } };
+      return undefined;
+    };
+    const acc = (await connect("sendcloud", {}, { publicKey: "pk", secretKey: "sk" })).json().id;
+    const oid = await order();
+    const cookie = await as("Operator");
+    const rates = (await req("POST", site("/carriers/rates"), cookie, { orderId: oid, parcels: parcels(), shipTo: dest })).json().results[0].rates;
+    expect(rates).toHaveLength(1);
+    expect(rates[0]).toMatchObject({ service: "11", cost: 6.2, transitDays: 2 });
+    expect((await req("POST", site("/shipments/live"), cookie, { orderId: oid, accountId: acc, service: "11", parcels: parcels(), shipTo: dest })).statusCode).toBe(201);
+    const sh = (await req("GET", site("/shipments"), cookie)).json().shipments[0];
+    expect(sh.cartons[0].tracking).toBe("SC123");
+    expect((await app.inject({ method: "GET", url: site(`/shipments/${sh.id}/label`), headers: { cookie } })).body).toBe("%PDF-sc");
+    expect((await req("POST", site(`/shipments/${sh.id}/track`), cookie)).json().trackingStatus).toBe("delivered");
+    expect((await req("POST", site(`/shipments/${sh.id}/void`), cookie, {})).json().status).toBe("voided");
   });
 });
 

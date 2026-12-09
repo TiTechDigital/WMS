@@ -2534,4 +2534,7 @@ export const it: Record<string, string> = {
   "Tracking link": "Link di tracking",
   "Why is it rejected? The customer will read this.": "Perché viene rifiutata? Lo leggerà il cliente.",
   "Approved. It is connected now.": "Approvata. Ora è collegata.",
+  "One account, many carriers": "Un solo account, molti corrieri",
+  "TNT is now part of FedEx": "TNT fa ora parte di FedEx",
+  "Live prices and labels, no review:": "Prezzi ed etichette in tempo reale, senza revisione:",
 };

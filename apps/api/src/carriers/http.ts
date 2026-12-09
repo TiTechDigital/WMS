@@ -23,3 +23,14 @@ export function ensureOk(r: Reply, what: string): void {
   if (r.status === 401 || r.status === 403) throw new CarrierError(`The carrier refused the login while ${what}. Check the account details.`, 502);
   throw new CarrierError(`The carrier answered ${r.status} while ${what}: ${brief(r.text)}`);
 }
+
+/** Downloads a file the carrier points to (a label) and returns it as base64. Only https links to the hosts the caller allows are followed. */
+export async function download(f: Fetch, url: string, allowed: RegExp, headers: Record<string, string> = {}): Promise<string> {
+  let u: URL;
+  try { u = new URL(url); } catch { throw new CarrierError("The carrier gave a label link that is not valid."); }
+  if (u.protocol !== "https:" || !allowed.test(u.hostname)) throw new CarrierError("The carrier gave a label link to an unexpected address, so it was not opened.");
+  let res;
+  try { res = await f(u.toString(), { headers }); } catch { throw new CarrierError("Could not download the label from the carrier."); }
+  if (res.status < 200 || res.status >= 300) throw new CarrierError(`The carrier answered ${res.status} when the label was downloaded.`);
+  return res.arrayBuffer ? Buffer.from(await res.arrayBuffer()).toString("base64") : Buffer.from(await res.text(), "utf8").toString("base64");
+}

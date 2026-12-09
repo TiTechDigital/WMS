@@ -17,7 +17,7 @@ const Id = z.string().uuid();
 const Config = z.record(z.string(), z.unknown()).refine((c) => JSON.stringify(c).length < 20_000, "The settings are too large.");
 const Creds = z.record(z.string().max(40), z.string().max(500));
 const Body = z.object({
-  kind: z.enum(["gls", "brt", "dhl", "ups", "fedex", "custom"]), catalogId: z.string().max(40).optional(), name: z.string().trim().min(1).max(60), testMode: z.boolean().default(true), active: z.boolean().default(true),
+  kind: z.enum(["gls", "brt", "dhl", "ups", "fedex", "easypost", "sendcloud", "custom"]), catalogId: z.string().max(40).optional(), name: z.string().trim().min(1).max(60), testMode: z.boolean().default(true), active: z.boolean().default(true),
   config: Config.default({}), sender: AddressSchema, credentials: Creds.default({}),
 });
 
