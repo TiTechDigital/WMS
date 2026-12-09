@@ -40,7 +40,7 @@ export function transferOrderRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const { rows } = await db.query(
-      `SELECT t.id, t.number, t.type, t.status, t.reason, fl.code AS "fromCode", tl.code AS "toCode", t.created_at AS "createdAt", t.completed_at AS "completedAt",
+      `SELECT t.id, t.number, t.type, t.status, t.reason, t.group_key AS "groupKey", fl.code AS "fromCode", tl.code AS "toCode", t.created_at AS "createdAt", t.completed_at AS "completedAt",
               ru.name AS "requestedBy", au.name AS "assignedTo",
               (SELECT json_agg(json_build_object('productId', x.product_id, 'sku', p.sku, 'name', p.name, 'quantity', x.quantity) ORDER BY p.sku)
                  FROM transfer_lines x JOIN products p ON p.id = x.product_id WHERE x.transfer_id = t.id) AS lines
@@ -67,14 +67,20 @@ export function transferOrderRoutes(app: FastifyInstance, db: Db) {
     return withTx(db, async (tx) => {
       const t = (await tx.query("SELECT * FROM transfer_orders WHERE id = $1 AND tenant_id = $2 AND site_id = $3 FOR UPDATE", [id, u.tenantId, siteId])).rows[0];
       if (!t) throw notFound("Transfer");
-      if (!NEXT[t.status].includes(status)) throw conflict("wrong_status", `A ${t.status} transfer cannot become ${status}.`);
-      if (status === "completed") {
-        const lines = (await tx.query("SELECT product_id, quantity FROM transfer_lines WHERE transfer_id = $1 ORDER BY product_id", [id])).rows;
-        for (const l of lines) await moveProduct(tx, { tenantId: u.tenantId, siteId, productId: l.product_id, from: t.from_location_id, to: t.to_location_id, quantity: l.quantity, ref: t.number, userId: u.id });
+      // The parts of one slotting swap belong together: they move, or are cancelled, as one, so stock never ends up half swapped.
+      const members = t.group_key
+        ? (await tx.query("SELECT * FROM transfer_orders WHERE tenant_id = $1 AND site_id = $2 AND group_key = $3 ORDER BY number FOR UPDATE", [u.tenantId, siteId, t.group_key])).rows
+        : [t];
+      for (const m of members) if (!NEXT[m.status].includes(status)) throw conflict("wrong_status", `A ${m.status} transfer cannot become ${status}.`);
+      for (const m of members) {
+        if (status === "completed") {
+          const lines = (await tx.query("SELECT product_id, quantity FROM transfer_lines WHERE transfer_id = $1 ORDER BY product_id", [m.id])).rows;
+          for (const l of lines) await moveProduct(tx, { tenantId: u.tenantId, siteId, productId: l.product_id, from: m.from_location_id, to: m.to_location_id, quantity: l.quantity, ref: m.number, userId: u.id });
+        }
+        await tx.query("UPDATE transfer_orders SET status = $2, completed_at = CASE WHEN $2 = 'completed' THEN now() ELSE completed_at END, assigned_to = COALESCE(assigned_to, CASE WHEN $2 = 'in_transit' THEN $3::uuid END) WHERE id = $1", [m.id, status, u.id]);
+        await audit(tx, { tenantId: u.tenantId, userId: u.id, action: `transfer.${status}`, entity: m.number });
       }
-      await tx.query("UPDATE transfer_orders SET status = $2, completed_at = CASE WHEN $2 = 'completed' THEN now() ELSE completed_at END, assigned_to = COALESCE(assigned_to, CASE WHEN $2 = 'in_transit' THEN $3::uuid END) WHERE id = $1", [id, status, u.id]);
-      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: `transfer.${status}`, entity: t.number });
-      return { status };
+      return { status, moves: members.length };
     });
   });
 }

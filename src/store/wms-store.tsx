@@ -279,7 +279,7 @@ function useStoreValue() {
   const upsertProduct = React.useCallback(
     (p: Product) => {
       if (API_MODE) {
-        const core = { name: p.name, barcode: p.barcode || null, uom: p.uom, unitsPerCase: p.unitsPerCase, weightKg: p.weightKg, unitCost: p.unitCost, unitPrice: p.unitPrice, minStock: p.minStock, maxStock: p.maxStock, status: p.status };
+        const core = { name: p.name, barcode: p.barcode || null, uom: p.uom, unitsPerCase: p.unitsPerCase, weightKg: p.weightKg, unitCost: p.unitCost, unitPrice: p.unitPrice, minStock: p.minStock, maxStock: p.maxStock, status: p.status, lengthCm: p.dimensions.length, widthCm: p.dimensions.width, heightCm: p.dimensions.height, storage: p.storage };
         const known = products.some((x) => x.id === p.id);
         void runServer(known ? "Product saved" : "Product created", () => known ? api.saveProduct(p.id, core) : api.createProduct({ ...core, sku: p.sku, barcode: /^\d{8,14}$/.test(p.barcode) ? p.barcode : undefined }));
         return;

@@ -16,6 +16,8 @@ const RackProps = z.object({
   levels: z.number().int().min(1).max(12),
   type: z.enum(TYPES),
   capacity: z.number().int().min(0).max(1_000_000),
+  /** Weight and volume one location of this rack can take. 0 means no limit. */
+  maxWeightKg: z.number().min(0).max(1_000_000).optional(), volumeM3: z.number().min(0).max(10_000).optional(),
   zone: z.string().max(8).optional(),
 }).strict().refine((p) => p.bays * p.levels <= 800, "A rack can have at most 800 locations.");
 const ZoneProps = z.object({
@@ -134,6 +136,8 @@ export function layoutRoutes(app: FastifyInstance, db: Db) {
            FROM layout_items i WHERE l.layout_item_id = i.id AND l.site_id = $1
             AND (i.kind <> 'rack' OR l.bay > (i.props->>'bays')::int OR l.level > (i.props->>'levels')::int)`, [siteId]);
       unplaced += un.rowCount ?? 0;
+      // The weight and volume a rack allows apply to all its locations, including ones made earlier.
+      await tx.query("UPDATE locations l SET max_weight_kg = coalesce((i.props->>'maxWeightKg')::numeric, 0), volume_m3 = coalesce((i.props->>'volumeM3')::numeric, 0) FROM layout_items i WHERE l.layout_item_id = i.id AND l.site_id = $1 AND i.kind = 'rack' AND (l.max_weight_kg IS DISTINCT FROM coalesce((i.props->>'maxWeightKg')::numeric, 0) OR l.volume_m3 IS DISTINCT FROM coalesce((i.props->>'volumeM3')::numeric, 0))", [siteId]);
       if (b.background) await tx.query("UPDATE site_layouts SET bg_x = $3, bg_y = $4, bg_w = $5, bg_h = $6, bg_opacity = $7 WHERE site_id = $1 AND tenant_id = $2 AND bg_data IS NOT NULL", [siteId, u.tenantId, b.background.x, b.background.y, b.background.w, b.background.h, b.background.opacity]);
       const revision = cur.revision + 1;
       await tx.query("UPDATE site_layouts SET width_m = $3, height_m = $4, grid_m = $5, revision = $6, updated_by = $7, updated_at = now() WHERE site_id = $1 AND tenant_id = $2", [siteId, u.tenantId, b.widthM, b.heightM, b.gridM, revision, u.id]);
@@ -164,9 +168,9 @@ export function layoutRoutes(app: FastifyInstance, db: Db) {
       `UPDATE locations l SET layout_item_id = $1, bay = v.bay, level = v.level FROM unnest($2::text[], $3::int[], $4::int[]) AS v(code, bay, level) WHERE l.site_id = $5 AND l.tenant_id = $6 AND l.code = v.code`,
       [itemId, adopt.map((a) => a.code), adopt.map((a) => a.bay), adopt.map((a) => a.level), siteId, u.tenantId]);
     if (fresh.length) await tx.query(
-      `INSERT INTO locations(tenant_id, site_id, code, type, capacity, layout_item_id, bay, level)
-       SELECT $1, $2, v.code, $3, $4, $5, v.bay, v.level FROM unnest($6::text[], $7::int[], $8::int[]) AS v(code, bay, level)`,
-      [u.tenantId, siteId, p.type, p.capacity, itemId, fresh.map((f) => f.code), fresh.map((f) => f.bay), fresh.map((f) => f.level)]);
+      `INSERT INTO locations(tenant_id, site_id, code, type, capacity, layout_item_id, bay, level, max_weight_kg, volume_m3)
+       SELECT $1, $2, v.code, $3, $4, $5, v.bay, v.level, $9, $10 FROM unnest($6::text[], $7::int[], $8::int[]) AS v(code, bay, level)`,
+      [u.tenantId, siteId, p.type, p.capacity, itemId, fresh.map((f) => f.code), fresh.map((f) => f.bay), fresh.map((f) => f.level), p.maxWeightKg ?? 0, p.volumeM3 ?? 0]);
     return { prefix: p.prefix, created: fresh.length, adopted: adopt.length, alreadyThere: placed.size };
   }
 

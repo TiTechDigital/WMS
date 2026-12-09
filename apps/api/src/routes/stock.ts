@@ -19,6 +19,8 @@ const NewProduct = z.object({
   minStock: z.number().int().min(0).default(0),
   maxStock: z.number().int().min(0).default(0),
   weightKg: z.number().min(0).max(100000).default(0),
+  lengthCm: z.number().min(0).max(100000).default(0), widthCm: z.number().min(0).max(100000).default(0), heightCm: z.number().min(0).max(100000).default(0),
+  storage: z.enum(["ambient", "chilled", "hazmat", "high-value"]).default("ambient"),
   owner: z.string().trim().max(200).default(""),
 }).refine((p) => p.maxStock >= p.minStock, { message: "maxStock must be at least minStock", path: ["maxStock"] });
 
@@ -41,7 +43,7 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
 
   app.get("/products", async (req) => {
     const u = requireAuth(req);
-    const { rows } = await db.query("SELECT id, sku, name, barcode, uom, units_per_case AS \"unitsPerCase\", weight_kg AS \"weightKg\", unit_cost AS \"unitCost\", unit_price AS \"unitPrice\", min_stock AS \"minStock\", max_stock AS \"maxStock\", status, owner FROM products WHERE tenant_id = $1 ORDER BY sku", [u.tenantId]);
+    const { rows } = await db.query("SELECT id, sku, name, barcode, uom, units_per_case AS \"unitsPerCase\", weight_kg AS \"weightKg\", length_cm::float8 AS \"lengthCm\", width_cm::float8 AS \"widthCm\", height_cm::float8 AS \"heightCm\", storage, unit_cost AS \"unitCost\", unit_price AS \"unitPrice\", min_stock AS \"minStock\", max_stock AS \"maxStock\", status, owner FROM products WHERE tenant_id = $1 ORDER BY sku", [u.tenantId]);
     // Costs and prices are only for Supervisor and above; they never leave the server for anyone else.
     if (!can(u.role, "money.view")) for (const r of rows) { r.unitCost = 0; r.unitPrice = 0; }
     return { products: rows };
@@ -52,8 +54,8 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
     const p = NewProduct.parse(req.body);
     try {
       const { rows } = await db.query(
-        "INSERT INTO products(tenant_id, sku, name, barcode, unit_cost, unit_price, min_stock, max_stock, weight_kg, owner) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, sku, name, owner",
-        [u.tenantId, p.sku.toUpperCase(), p.name, p.barcode ?? null, p.unitCost, p.unitPrice, p.minStock, p.maxStock, p.weightKg, p.owner]
+        "INSERT INTO products(tenant_id, sku, name, barcode, unit_cost, unit_price, min_stock, max_stock, weight_kg, owner, length_cm, width_cm, height_cm, storage) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, sku, name, owner",
+        [u.tenantId, p.sku.toUpperCase(), p.name, p.barcode ?? null, p.unitCost, p.unitPrice, p.minStock, p.maxStock, p.weightKg, p.owner, p.lengthCm, p.widthCm, p.heightCm, p.storage]
       );
       await audit(db, { tenantId: u.tenantId, userId: u.id, action: "product.created", entity: rows[0].sku });
       return reply.code(201).send(rows[0]);

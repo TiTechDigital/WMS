@@ -12,6 +12,8 @@ const Site = z.object({ siteId: Id });
 const ProductFields = z.object({
   name: z.string().trim().min(1).max(200), barcode: z.string().trim().max(60).nullable().optional(), uom: z.string().trim().min(1).max(10).default("EA"),
   unitsPerCase: z.number().int().min(1).max(100_000).default(1), weightKg: z.number().min(0).max(100_000).default(0),
+  lengthCm: z.number().min(0).max(100_000).optional(), widthCm: z.number().min(0).max(100_000).optional(), heightCm: z.number().min(0).max(100_000).optional(),
+  storage: z.enum(["ambient", "chilled", "hazmat", "high-value"]).optional(),
   unitCost: z.number().min(0).max(1e7).default(0), unitPrice: z.number().min(0).max(1e7).default(0),
   minStock: z.number().int().min(0).max(1e7).default(0), maxStock: z.number().int().min(0).max(1e7).default(0),
   status: z.enum(["active", "draft", "discontinued"]).default("active"),
@@ -32,8 +34,8 @@ export function catalogRoutes(app: FastifyInstance, db: Db) {
     const p = ProductFields.parse(req.body);
     if (p.maxStock < p.minStock) throw new HttpError(422, "invalid_product", "Maximum stock must not be below minimum stock.");
     const r = await db.query(
-      `UPDATE products SET name=$3, barcode=$4, uom=$5, units_per_case=$6, weight_kg=$7, unit_cost=$8, unit_price=$9, min_stock=$10, max_stock=$11, status=$12, owner=COALESCE($13, owner), updated_at=now()
-        WHERE id=$1 AND tenant_id=$2 RETURNING sku`, [id, u.tenantId, p.name, p.barcode ?? null, p.uom, p.unitsPerCase, p.weightKg, p.unitCost, p.unitPrice, p.minStock, p.maxStock, p.status, p.owner ?? null]);
+      `UPDATE products SET name=$3, barcode=$4, uom=$5, units_per_case=$6, weight_kg=$7, unit_cost=$8, unit_price=$9, min_stock=$10, max_stock=$11, status=$12, owner=COALESCE($13, owner), length_cm=coalesce($14,length_cm), width_cm=coalesce($15,width_cm), height_cm=coalesce($16,height_cm), storage=coalesce($17,storage), updated_at=now()
+        WHERE id=$1 AND tenant_id=$2 RETURNING sku`, [id, u.tenantId, p.name, p.barcode ?? null, p.uom, p.unitsPerCase, p.weightKg, p.unitCost, p.unitPrice, p.minStock, p.maxStock, p.status, p.owner ?? null, p.lengthCm ?? null, p.widthCm ?? null, p.heightCm ?? null, p.storage ?? null]);
     if (!r.rowCount) throw notFound("Product");
     await audit(db, { tenantId: u.tenantId, userId: u.id, action: "product.updated", entity: r.rows[0].sku });
     return { ok: true };
@@ -54,14 +56,14 @@ export function catalogRoutes(app: FastifyInstance, db: Db) {
           if (max < min) throw new HttpError(422, "invalid_product", `${sku}: maximum stock is below minimum stock.`);
           await tx.query(
             `UPDATE products SET name=coalesce($3,name), barcode=coalesce($4,barcode), uom=coalesce($5,uom), units_per_case=coalesce($6,units_per_case), weight_kg=coalesce($7,weight_kg),
-               unit_cost=coalesce($8,unit_cost), unit_price=coalesce($9,unit_price), min_stock=$10, max_stock=$11, updated_at=now() WHERE id=$1 AND tenant_id=$2`,
-            [cur.id, u.tenantId, r.name ?? null, r.barcode ?? null, r.uom ?? null, r.unitsPerCase ?? null, r.weightKg ?? null, r.unitCost ?? null, r.unitPrice ?? null, min, max]);
+               unit_cost=coalesce($8,unit_cost), unit_price=coalesce($9,unit_price), min_stock=$10, max_stock=$11, length_cm=coalesce($12,length_cm), width_cm=coalesce($13,width_cm), height_cm=coalesce($14,height_cm), storage=coalesce($15,storage), updated_at=now() WHERE id=$1 AND tenant_id=$2`,
+            [cur.id, u.tenantId, r.name ?? null, r.barcode ?? null, r.uom ?? null, r.unitsPerCase ?? null, r.weightKg ?? null, r.unitCost ?? null, r.unitPrice ?? null, min, max, r.lengthCm ?? null, r.widthCm ?? null, r.heightCm ?? null, r.storage ?? null]);
           updated++;
         } else {
           const p = ProductFields.parse({ name: r.name ?? sku, ...r });
           if (p.maxStock < p.minStock) throw new HttpError(422, "invalid_product", `${sku}: maximum stock is below minimum stock.`);
-          await tx.query("INSERT INTO products(tenant_id, sku, name, barcode, uom, units_per_case, weight_kg, unit_cost, unit_price, min_stock, max_stock) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
-            [u.tenantId, sku, p.name, p.barcode ?? null, p.uom, p.unitsPerCase, p.weightKg, p.unitCost, p.unitPrice, p.minStock, p.maxStock]);
+          await tx.query("INSERT INTO products(tenant_id, sku, name, barcode, uom, units_per_case, weight_kg, unit_cost, unit_price, min_stock, max_stock, length_cm, width_cm, height_cm, storage) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
+            [u.tenantId, sku, p.name, p.barcode ?? null, p.uom, p.unitsPerCase, p.weightKg, p.unitCost, p.unitPrice, p.minStock, p.maxStock, p.lengthCm ?? 0, p.widthCm ?? 0, p.heightCm ?? 0, p.storage ?? "ambient"]);
           created++;
         }
       }

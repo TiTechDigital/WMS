@@ -12,8 +12,8 @@ export function toProduct(r: Row, now: string): Product {
   return {
     id: str(r.id), sku: str(r.sku), name: str(r.name), barcode: str(r.barcode), category: CATEGORIES[0], brand: "", description: "",
     uom: (str(r.uom, "EA") as Product["uom"]), unitsPerCase: num(r.unitsPerCase, 1), weightKg: num(r.weightKg),
-    dimensions: { length: 0, width: 0, height: 0 }, minStock: num(r.minStock), maxStock: num(r.maxStock), reorderQty: num(r.minStock),
-    supplierId: "", unitCost: num(r.unitCost), unitPrice: num(r.unitPrice), storage: "ambient",
+    dimensions: { length: num(r.lengthCm), width: num(r.widthCm), height: num(r.heightCm) }, minStock: num(r.minStock), maxStock: num(r.maxStock), reorderQty: num(r.minStock),
+    supplierId: "", unitCost: num(r.unitCost), unitPrice: num(r.unitPrice), storage: (["ambient", "chilled", "hazmat", "high-value"].includes(str(r.storage)) ? str(r.storage) : "ambient") as Product["storage"],
     status: status === "draft" || status === "discontinued" ? status : "active", createdAt: now, updatedAt: now,
   };
 }

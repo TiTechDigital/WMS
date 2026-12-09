@@ -78,6 +78,10 @@ export function ItemEditor({ item, saved, busy, onChange, onDelete, onDuplicate,
             <Row label={tr("Levels")}><NumField label={tr("Levels")} value={levels} min={1} max={12} step={1} onCommit={(n) => prop({ levels: Math.round(n) })} /></Row>
             <Row label={tr("Units / loc.")}><NumField label={tr("Capacity per location")} value={Number(item.props.capacity) || 0} min={0} step={1} onCommit={(n) => prop({ capacity: Math.round(n) })} /></Row>
           </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Row label={tr("Max kg / loc.")}><NumField label={tr("Maximum weight per location (0 = no limit)")} value={Number(item.props.maxWeightKg) || 0} min={0} step={10} onCommit={(n) => prop({ maxWeightKg: Math.max(0, n) })} /></Row>
+            <Row label={tr("Max m³ / loc.")}><NumField label={tr("Maximum volume per location in m³ (0 = no limit)")} value={Number(item.props.volumeM3) || 0} min={0} step={0.1} onCommit={(n) => prop({ volumeM3: Math.max(0, n) })} /></Row>
+          </div>
           <Button variant="outline" size="sm" className="w-full" onClick={() => prop({ bays: Math.max(1, Math.round(Math.max(item.w, item.h) / info.bayW)) })}>{tr("Fit bays to length (")}{info.bayW} {tr("m each)")}</Button>
           {onRepeat && <Button variant="outline" size="sm" className="w-full" onClick={onRepeat}>{tr("Repeat as rows…")}</Button>}
           <div className="rounded-md border bg-subtle p-2.5 text-xs text-muted-foreground">
