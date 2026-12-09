@@ -4,7 +4,9 @@ import { withTx, type Db } from "../db.js";
 import { audit } from "../audit.js";
 import { requireAuth, requirePermission, requireSite } from "../plugins/auth.js";
 import { conflict, HttpError, notFound } from "../errors.js";
-import { DESIGN_KINDS, SYMBOLOGIES, designError, fromLegacy, isDocKind, type Design, type DesignKind } from "@/lib/design";
+import { DESIGN_KINDS, SYMBOLOGIES, isDocKind, type Design } from "@/lib/design/types";
+import { designError } from "@/lib/design/validate";
+import { fromLegacy } from "@/lib/design/defaults";
 import { validateBarcodeData } from "@/lib/design/barcode";
 import type { LabelTemplate } from "@/lib/label-template";
 
