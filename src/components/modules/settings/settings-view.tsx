@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TitechErpCard } from "./titecherp-card";
 import { CarriersCard } from "./carriers-card";
+import { ChannelsCard } from "./channels-card";
 import { CarrierReviewCard } from "./carrier-review-card";
 import { StokkaShippingCard } from "./stokka-shipping-card";
 import { ShippingTermsCard } from "./shipping-terms-card";
@@ -255,6 +256,7 @@ export function SettingsView() {
 
         <TabsContent value="integrations" className="mt-4 space-y-4">
           {API_MODE && canEdit && <TitechErpCard />}
+          {API_MODE && canEdit && <ChannelsCard />}
           {API_MODE && canEdit && <CarriersCard />}
           {API_MODE && <StokkaShippingCard />}
           {API_MODE && <CarrierReviewCard />}

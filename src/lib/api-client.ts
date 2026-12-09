@@ -52,6 +52,9 @@ export interface CarrierAddress { name: string; company?: string; street1: strin
 export interface CarrierField { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; help?: string }
 export interface StokkaShipping { available: boolean; owed: number; terms: { markupPct: number; labelFee: number; monthlyFee: number; creditLimit: number }; usage: { id: string; kind: "label" | "refund"; description: string; price: number; currency: string; invoicedAt: string | null; createdAt: string }[] }
 export interface ShippingCompany { tenantId: string; company: string; slug: string; markupPct: number; labelFee: number; monthlyFee: number; creditLimit: number; labelsThisMonth: number; owedUnbilled: number; costUnbilled: number; billedThisMonth: number; costThisMonth: number }
+export interface ChannelAccount { id: string; kind: string; name: string; siteId: string; customer: string; active: boolean; syncOrders: boolean; syncStock: boolean; sandbox: boolean; config: Record<string, unknown>; secretKeys: string[]; lastOrderSyncAt: string | null; lastStockSyncAt: string | null; lastError: string | null; imported: number; waiting: number }
+export interface ChannelAccountInput { kind: string; name: string; siteId: string; customer: string; active: boolean; syncOrders: boolean; syncStock: boolean; sandbox: boolean; backfillDays?: number; config: Record<string, unknown>; credentials: Record<string, string> }
+export interface ChannelIssue { id: string; channel: string; number: string; message: string; updatedAt: string }
 export interface CarrierKind { kind: string; label: string; fields: CarrierField[]; canVoid: boolean }
 export interface CarrierAccount { id: string; kind: string; name: string; active: boolean; testMode: boolean; connected: boolean; secretKeys: string[]; catalogId: string | null; reviewStatus: "pending" | "approved" | "rejected"; reviewNote: string | null; config: Record<string, unknown> & { sender?: CarrierAddress } }
 export interface CarrierAccountInput { kind: string; catalogId?: string; name: string; active: boolean; testMode: boolean; sender: CarrierAddress; config: Record<string, unknown>; credentials: Record<string, string> }
@@ -222,6 +225,14 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     platformShipping: () => call<{ companies: ShippingCompany[] }>("GET", "/platform/shipping"),
     setShippingTerms: (tenantId: string, b: { markupPct: number; labelFee: number; monthlyFee: number; creditLimit: number }) => call<{ ok: boolean }>("PUT", `/platform/shipping/${tenantId}/terms`, b),
     markShippingInvoiced: (tenantId: string) => call<{ marked: number }>("POST", `/platform/shipping/${tenantId}/invoiced`, {}),
+    channelKinds: () => call<{ kinds: CarrierKind[] }>("GET", "/channels/kinds"),
+    channelAccounts: () => call<{ accounts: ChannelAccount[] }>("GET", "/channels/accounts"),
+    saveChannelAccount: (id: string | null, body: ChannelAccountInput) => (id ? call<{ ok: boolean }>("PUT", `/channels/accounts/${id}`, body) : call<{ id: string }>("POST", "/channels/accounts", body)),
+    deleteChannelAccount: (id: string) => call<{ ok: boolean }>("DELETE", `/channels/accounts/${id}`),
+    testChannelAccount: (id: string) => call<{ ok: boolean; message: string }>("POST", `/channels/accounts/${id}/test`),
+    syncChannelAccount: (id: string) => call<{ imported: number; waiting: number; stockSent: number; stockFailed: number; error: string | null }>("POST", `/channels/accounts/${id}/sync`),
+    channelIssues: () => call<{ issues: ChannelIssue[] }>("GET", "/channels/issues"),
+    dismissChannelIssue: (id: string) => call<{ ok: boolean }>("DELETE", `/channels/issues/${id}`),
     carrierKinds: () => call<{ kinds: CarrierKind[] }>("GET", "/carriers/kinds"),
     carrierAccounts: () => call<{ accounts: CarrierAccount[] }>("GET", "/carriers/accounts"),
     saveCarrierAccount: (id: string | null, body: CarrierAccountInput) => (id ? call<{ ok: boolean; reviewStatus: string }>("PUT", `/carriers/accounts/${id}`, body) : call<{ id: string; reviewStatus: string }>("POST", "/carriers/accounts", body)),
