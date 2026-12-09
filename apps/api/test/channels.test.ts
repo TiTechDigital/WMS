@@ -48,7 +48,7 @@ describe("Shopify", () => {
       if (q.includes("shop {")) return { status: 200, body: { data: { shop: { name: "Demo" } } } };
       if (q.includes("orders(")) return { status: 200, body: { data: { orders: { pageInfo: { hasNextPage: false }, nodes: batch } } } };
       if (q.includes("locations(")) return { status: 200, body: { data: { locations: { nodes: [{ id: "gid://shopify/Location/9" }] } } } };
-      if (q.includes("inventoryItems(")) return { status: 200, body: { data: { inventoryItems: { nodes: [{ id: "gid://shopify/InventoryItem/1", sku: "WIDGET-1" }] } } } };
+      if (q.includes("inventoryItems(")) return { status: 200, body: { data: { inventoryItems: { nodes: [{ id: "gid://shopify/InventoryItem/1", sku: "WIDGET-1", inventoryLevels: { nodes: [{ location: { id: "gid://shopify/Location/9" } }] } }] } } } };
       if (q.includes("inventorySetQuantities")) { pushed.push((c.body as { variables: unknown }).variables); return { status: 200, body: { data: { inventorySetQuantities: { userErrors: [] } } } }; }
       return undefined;
     };

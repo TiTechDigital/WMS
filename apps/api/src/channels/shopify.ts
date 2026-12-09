@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { arr, call, ensureOk, get, needFields, str, chunk } from "./http.js";
 import { ChannelError, type ChannelAdapter, type ChannelContext, type ChannelOrder, type StockResult } from "./types.js";
 
@@ -48,7 +49,7 @@ export const shopify: ChannelAdapter = {
     { key: "clientId", label: "App client ID", secret: true, help: "Dev Dashboard → your app → Settings. Give the app read_orders, read_inventory, write_inventory and read_locations and install it on the shop." },
     { key: "clientSecret", label: "App client secret", secret: true },
     { key: "accessToken", label: "Or: Admin API access token", secret: true, help: "Only for older custom apps that already have a permanent token (shpat_...). Leave empty when you use the client ID and secret." },
-    { key: "locationId", label: "Stock location ID (optional)", help: "Which Shopify location receives the stock. Empty uses your first location." },
+    { key: "locationId", label: "Stock location ID (optional)", help: "Which Shopify location receives the stock. Empty uses the location where each product is stocked." },
   ],
   validate(config, credentials) {
     needFields(config, credentials, ["shop"], []);
@@ -77,19 +78,28 @@ export const shopify: ChannelAdapter = {
   },
   async pushStock(ctx, items) {
     const results: StockResult[] = [];
-    let location = String(ctx.config.locationId ?? "").trim();
-    if (location && !location.startsWith("gid://")) location = `gid://shopify/Location/${location}`;
-    if (!location) location = str(get(await gql(ctx, "{ locations(first:1){ nodes{ id } } }"), "locations", "nodes", 0, "id"));
-    if (!location) throw new ChannelError("Shopify has no stock location to update.");
+    // The shop may have several locations. Use the one configured; otherwise the location where the product is actually stocked.
+    let wanted = String(ctx.config.locationId ?? "").trim();
+    if (wanted && !wanted.startsWith("gid://")) wanted = `gid://shopify/Location/${wanted}`;
     for (const batch of chunk(items, 50)) {
       const q = batch.map((i) => `sku:'${i.sku.replace(/['\\]/g, "")}'`).join(" OR ");
       const found = new Map<string, string>();
-      for (const n of arr(get(await gql(ctx, "query($q:String!){ inventoryItems(first:250, query:$q){ nodes{ id sku } } }", { q }), "inventoryItems", "nodes"))) found.set(str(get(n, "sku")).toLowerCase(), str(get(n, "id")));
-      const known = batch.filter((i) => found.has(i.sku.toLowerCase()));
+      const place = new Map<string, string>();
+      for (const n of arr(get(await gql(ctx, "query($q:String!){ inventoryItems(first:250, query:$q){ nodes{ id sku inventoryLevels(first:20){ nodes{ location{ id } } } } } }", { q }), "inventoryItems", "nodes"))) {
+        const levels = arr(get(n, "inventoryLevels", "nodes")).map((l) => str(get(l, "location", "id"))).filter(Boolean);
+        const where = wanted ? (levels.includes(wanted) ? wanted : "") : levels[0] ?? "";
+        found.set(str(get(n, "sku")).toLowerCase(), str(get(n, "id")));
+        place.set(str(get(n, "sku")).toLowerCase(), where);
+      }
+      for (const i of batch) if (found.has(i.sku.toLowerCase()) && !place.get(i.sku.toLowerCase())) results.push({ sku: i.sku, ok: false, message: wanted ? "Not stocked at the chosen Shopify location" : "Not stocked at any Shopify location" });
+      const known = batch.filter((i) => found.has(i.sku.toLowerCase()) && place.get(i.sku.toLowerCase()));
       for (const i of batch) if (!found.has(i.sku.toLowerCase())) results.push({ sku: i.sku, ok: false, message: "Not found in Shopify" });
       if (!known.length) continue;
-      const d = await gql(ctx, "mutation($input:InventorySetQuantitiesInput!){ inventorySetQuantities(input:$input){ userErrors{ field message } } }",
-        { input: { name: "available", reason: "correction", ignoreCompareQuantity: true, quantities: known.map((i) => ({ inventoryItemId: found.get(i.sku.toLowerCase()), locationId: location, quantity: i.quantity })) } });
+      const set = (extra: Record<string, unknown>, skip: Record<string, unknown>, idem: boolean) => gql(ctx, `mutation($input:InventorySetQuantitiesInput!){ inventorySetQuantities(input:$input)${idem ? ` @idempotent(key:"${randomUUID()}")` : ""}{ userErrors{ field message } } }`,
+        { input: { name: "available", reason: "correction", ...extra, quantities: known.map((i) => ({ inventoryItemId: found.get(i.sku.toLowerCase()), locationId: place.get(i.sku.toLowerCase()), quantity: i.quantity, ...skip })) } });
+      // Newer API versions (2025-04 on) want "changeFromQuantity" (null = do not compare) and have no "ignoreCompareQuantity"; older ones are the other way round. Try the new shape first.
+      let d: unknown;
+      try { d = await set({}, { changeFromQuantity: null }, true); } catch (e) { if (!/compare|changeFromQuantity|not defined|directive/i.test((e as Error).message)) throw e; d = await set({ ignoreCompareQuantity: true }, {}, false); }
       const errs = arr(get(d, "inventorySetQuantities", "userErrors"));
       for (const i of known) results.push({ sku: i.sku, ok: !errs.length, message: errs.length ? str(get(errs[0], "message")).slice(0, 160) : undefined });
     }
