@@ -19,6 +19,8 @@ import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 import { INBOUND_STAGES } from "@/types";
 import { NEXT_ACTION, shipmentTotals } from "./inbound-shared";
 import { PutawayPlan } from "./putaway-plan";
+import { CrossDock } from "./cross-dock";
+import { API_MODE } from "@/lib/api-session";
 import { useAuth } from "@/store/auth";
 import { cn } from "@/lib/utils";
 import { t as tr, tx } from "@/lib/i18n";
@@ -102,6 +104,8 @@ export function InboundDrawer({ id, onOpenChange }: { id: string | null; onOpenC
                     ]}
                   />
                 </div>
+
+                {API_MODE && canReceive && s.status !== "completed" && <CrossDock shipment={s} />}
 
                 {(s.status === "quality_check" || s.status === "putaway") && <PutawayPlan shipment={s} />}
 

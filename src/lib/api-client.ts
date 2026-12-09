@@ -71,6 +71,10 @@ export interface SlotClass { productId: string; sku: string; name: string; abc: 
 export interface SlottingPlan { days: number; basis: "floor_plan" | "location_codes"; classes: SlotClass[]; proposals: SlotProposal[]; pairs?: { a: string; b: string; skuA: string; skuB: string; orders: number; nowM: number; afterM: number }[]; currentM: number; savedM: number; proposedM: number; savedPerDay: number }
 export interface SlotOpenGroup { key: string; transferId: string; status: string; moves: { sku: string; from: string; to: string; quantity: number }[] }
 export interface SlotQuery { days: number; maxMoves: number; minSaving: number; mode?: "flat" | "recent" | "seasonal"; affinity?: number }
+export interface CrossMatch { orderId: string; number: string; customer: string; priority: string; units: number; incomingUnits: number; lines: { productId: string; sku: string; quantity: number; fromIncoming: number }[] }
+export interface CrossPreview { lines: { lineId: string; productId: string; sku: string; name: string; remaining: number }[]; matches: CrossMatch[]; coveredUnits: number; incomingUnits: number }
+export interface CrossResult { status: string; received: number; replayed: boolean; location?: string; orders: { orderId: string; number: string; units: number }[]; skipped: { number: string; reason: string }[]; leftInLocation: number }
+export interface CrossOverview { opportunities: { id: string; number: string; supplier: string; status: string; expectedAt: string | null; orders: number; units: number; incomingUnits: number; next: string[] }[]; last30Days: { orders: number; units: number }; recent: { at: string; inbound: string; order: string; sku: string; quantity: number }[] }
 export interface ServicePoint { id: string; name: string; street: string; postalCode: string; city: string; distanceM: number | null }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
@@ -292,6 +296,9 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     claimPickWaveZone: (siteId: string, id: string, b: { zone: string; key: string; name: string }) => call("POST", `${site(siteId)}/pick-waves/${id}/zones`, b),
     cancelPickWave: (siteId: string, id: string) => call("POST", `${site(siteId)}/pick-waves/${id}/cancel`),
     slotting: (siteId: string, q: SlotQuery) => call<SlottingPlan>("GET", `${site(siteId)}/slotting?days=${q.days}&maxMoves=${q.maxMoves}&minSaving=${q.minSaving}&mode=${q.mode ?? "recent"}&affinity=${q.affinity ?? 1}`),
+    crossDockPreview: (siteId: string, inboundId: string) => call<CrossPreview>("GET", `${site(siteId)}/inbound/${inboundId}/crossdock`),
+    crossDockOverview: (siteId: string) => call<CrossOverview>("GET", `${site(siteId)}/crossdock`),
+    crossDock: (siteId: string, inboundId: string, b: { locationId: string; lines: { lineId: string; quantity: number; lot?: string }[]; orderIds?: string[] }, idempotencyKey = newKey()) => call<CrossResult>("POST", `${site(siteId)}/inbound/${inboundId}/crossdock`, { idempotencyKey, ...b }),
     slottingOpen: (siteId: string) => call<{ groups: SlotOpenGroup[] }>("GET", `${site(siteId)}/slotting/open`),
     applySlotting: (siteId: string, b: SlotQuery & { ids: string[] }) => call<{ created: number; numbers: string[]; savedM: number }>("POST", `${site(siteId)}/slotting/apply`, b),
     pickTasks: (siteId: string) => call<{ tasks: Record<string, unknown>[] }>("GET", `${site(siteId)}/pick-tasks`),
