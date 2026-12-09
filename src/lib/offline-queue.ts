@@ -20,6 +20,7 @@ const KEYED: RegExp[] = [
   /^\/sites\/[^/]+\/inbound\/[^/]+\/receive$/,
   /^\/sites\/[^/]+\/rma\/[^/]+\/receive$/,
   /^\/sites\/[^/]+\/kits\/[^/]+\/build$/,
+  /^\/site-transfers\/[^/]+\/(ship|receive)$/,
   /^\/sites\/[^/]+\/lpns\/[^/]+\/(move|split)$/,
 ];
 export const isQueueable = (method: string, path: string, body: unknown) => {

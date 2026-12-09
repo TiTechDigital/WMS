@@ -82,6 +82,12 @@ describe("what may be queued", () => {
   it("accepts keyed creations and absolute values, and nothing without its key", () => {
     expect(isQueueable("POST", "/sites/s/orders", { idempotencyKey: "abcdefgh" })).toBe(true);
     expect(isQueueable("POST", "/sites/s/orders", {})).toBe(false);
+    // goods from another site: shipping and receiving carry a key and may wait; creating or cancelling one may not
+    expect(isQueueable("POST", "/site-transfers/abc/receive", { idempotencyKey: "abcdefgh" })).toBe(true);
+    expect(isQueueable("POST", "/site-transfers/abc/ship", { idempotencyKey: "abcdefgh" })).toBe(true);
+    expect(isQueueable("POST", "/site-transfers/abc/receive", {})).toBe(false);
+    expect(isQueueable("POST", "/site-transfers/abc/cancel", { idempotencyKey: "abcdefgh" })).toBe(false);
+    expect(isQueueable("POST", "/site-transfers", { idempotencyKey: "abcdefgh" })).toBe(false);
     expect(isQueueable("POST", "/sites/s/lpns/x/split", { idempotencyKey: "abcdefgh" })).toBe(true);
     expect(isQueueable("POST", "/sites/s/counts/c/record", {})).toBe(true);
     expect(isQueueable("POST", "/sites/s/orders/o/ship", { idempotencyKey: "abcdefgh" })).toBe(false);

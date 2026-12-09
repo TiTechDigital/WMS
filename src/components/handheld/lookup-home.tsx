@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowDownToLine, ClipboardCheck, MapPinned, MoveRight, PackageCheck, ScanSearch, Truck } from "lucide-react";
+import { ArrowDownToLine, Building2, ClipboardCheck, MapPinned, MoveRight, PackageCheck, ScanSearch, Truck } from "lucide-react";
 import { useWms } from "@/store/wms-store";
 import { useAuth } from "@/store/auth";
+import { API_MODE } from "@/lib/api-session";
 import { FlashLine, ScanBox, useFlash, useResolver, type Flash } from "./kit";
 import { useMyTasks } from "./pick-count";
 import type { Scanned } from "@/lib/scan-resolve";
@@ -35,6 +36,7 @@ export function HandheldHome() {
   const next = nextTask({ picks: queue.length, urgentPick: queue[0]?.priority === "urgent", receipts, waiting, counts });
   const tiles: { href: string; label: string; n?: number; icon: React.ElementType; ok: boolean }[] = [
     { href: "/handheld/receive", label: t("Receive"), n: receipts, icon: Truck, ok: can("inbound.receive") },
+    { href: "/handheld/transfer-in", label: t("From other sites"), icon: Building2, ok: can("inbound.receive") && API_MODE },
     { href: "/handheld/putaway", label: t("Putaway"), n: waiting, icon: ArrowDownToLine, ok: can("transfer.create") },
     { href: "/handheld/pick", label: t("Pick"), n: queue.length, icon: PackageCheck, ok: can("pick.execute") },
     { href: "/handheld/count", label: t("Count"), n: counts, icon: ClipboardCheck, ok: can("inventory.adjust") },

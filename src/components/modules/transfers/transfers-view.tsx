@@ -20,7 +20,8 @@ import { useQueryFlag } from "@/hooks/use-query-flag";
 import { useConfirm } from "@/components/shared/confirm-dialog";
 import { TRANSFER_STATUS } from "@/lib/status";
 import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
-import { WAREHOUSES } from "@/lib/constants";
+import { api, apiSession, API_MODE } from "@/lib/api-session";
+import { useRouter } from "next/navigation";
 import type { Product, StockTransfer } from "@/types";
 import { t as tr } from "@/lib/i18n";
 
@@ -177,7 +178,7 @@ export function TransfersView() {
 }
 
 function NewTransferDialog({ open, onOpenChange, presetSku }: { open: boolean; onOpenChange: (v: boolean) => void; presetSku?: string }) {
-  const { products, inventory, locations, warehouse, transfers, actions } = useWms();
+  const { products, inventory, locations, warehouse, warehouses, transfers, actions } = useWms();
   const [type, setType] = React.useState<StockTransfer["type"]>("internal");
   const [product, setProduct] = React.useState<Product | undefined>();
   const [from, setFrom] = React.useState("");
@@ -199,20 +200,37 @@ function NewTransferDialog({ open, onOpenChange, presetSku }: { open: boolean; o
     setProduct(p);
     setFrom("");
     setTo("");
-    setToWh(WAREHOUSES.find((w) => w.id !== warehouse.id)!.id);
+    setToWh((warehouses.find((w) => w.id !== warehouse.id) ?? warehouse).id);
     setQty("");
     setReason("");
     setError(null);
-  }, [open, presetSku, stocked, warehouse.id]);
+  }, [open, presetSku, stocked, warehouse.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sources = product ? inventory.filter((r) => r.productId === product.id && r.available > 0) : [];
   const src = sources.find((r) => r.locationCode === from);
   const freeLocs = locations.filter((l) => (l.type === "pick-bin" || l.type === "pallet" || l.type === "cold" || l.type === "bulk") && l.status === "active" && l.code !== from);
   const suggested = product ? inventory.filter((r) => r.productId === product.id && r.locationCode !== from).map((r) => r.locationCode) : [];
 
+  const router = useRouter();
+  /** Between two sites the server picks the stock (earliest expiry first) and the transfer is shipped and received from the Network page. */
+  const submitBetweenSites = async (n: number) => {
+    const fromSiteId = apiSession.siteIds.get(warehouse.id), toSiteId = apiSession.siteIds.get(toWh);
+    if (!product || !fromSiteId || !toSiteId || fromSiteId === toSiteId) return setError(tr("Choose another site as destination."));
+    try {
+      const r = await api.createSiteTransfer({ fromSiteId, toSiteId, reason: reason.trim() || tr("Rebalance network stock"), lines: [{ productId: product.id, quantity: n }] });
+      toast.success(tr("{id} requested", { id: r.number }), { description: tr("Ship it from the Network page when the goods leave."), action: { label: tr("Open"), onClick: () => router.push("/network") } });
+      onOpenChange(false);
+    } catch (err) { setError((err as Error).message); }
+  };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!product) return setError(tr("Select a product."));
+    if (API_MODE && type === "inter-warehouse") {
+      const n = Number(qty);
+      if (!(n > 0)) return setError(tr("Enter a quantity."));
+      void submitBetweenSites(n);
+      return;
+    }
     if (!src) return setError(tr("Select a source location."));
     const destination = type === "inter-warehouse" ? `${toWh.slice(3)}-R-STG-01` : to;
     if (!destination) return setError(tr("Select a destination location."));
@@ -258,7 +276,7 @@ function NewTransferDialog({ open, onOpenChange, presetSku }: { open: boolean; o
               <SkuPicker products={stocked} value={product?.id} onChange={(p) => { setProduct(p); setFrom(""); }} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={tr("From location")} required hint={src ? tr("{available} available · lot {lot}", { available: src.available, lot: src.lot }) : undefined}>
+              {!(API_MODE && type === "inter-warehouse") && (<Field label={tr("From location")} required hint={src ? tr("{available} available · lot {lot}", { available: src.available, lot: src.lot }) : undefined}>
                 <Select value={from} onValueChange={setFrom} disabled={!product}>
                   <SelectTrigger>
                     <SelectValue placeholder={product ? tr("Select source") : tr("Select product first")} />
@@ -271,7 +289,7 @@ function NewTransferDialog({ open, onOpenChange, presetSku }: { open: boolean; o
                     ))}
                   </SelectContent>
                 </Select>
-              </Field>
+              </Field>)}
               {type === "inter-warehouse" ? (
                 <Field label={tr("Destination site")} required>
                   <Select value={toWh} onValueChange={setToWh}>
@@ -279,7 +297,7 @@ function NewTransferDialog({ open, onOpenChange, presetSku }: { open: boolean; o
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {WAREHOUSES.filter((w) => w.id !== warehouse.id).map((w) => (
+                      {warehouses.filter((w) => w.id !== warehouse.id).map((w) => (
                         <SelectItem key={w.id} value={w.id}>
                           {w.name}
                         </SelectItem>

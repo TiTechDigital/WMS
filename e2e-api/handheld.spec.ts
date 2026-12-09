@@ -158,6 +158,8 @@ test("a restarted handheld with no connection reopens from its saved copy, works
   await page.getByLabel("Repeat PIN").fill("4821");
   await page.getByRole("button", { name: "Save PIN" }).click();
   await expect(page.getByTestId("pin-setup")).toHaveCount(0);
+  // The button is gone as soon as the form opens; the PIN is only kept once it has been worked out and written.
+  await expect.poll(() => page.evaluate(() => !!localStorage.getItem("wms.pin"))).toBe(true);
   await page.goto("/handheld/lookup");
   await scan(page, src.sku);
   await expect(page.getByText(src.locationCode).first()).toBeVisible(); // online first: the page and a copy of the data are saved

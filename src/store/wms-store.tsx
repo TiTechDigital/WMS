@@ -178,6 +178,8 @@ const nowIso = () => new Date(REFERENCE_NOW.getTime() + Math.max(0, Date.now() -
 function useStoreValue() {
   const seed = React.useMemo(() => getSeed(), []);
   const [warehouseId, setWarehouseId] = React.useState<WarehouseId>("WH-ATL");
+  /** The demo has three fixed sites; connected to a server it is whatever sites this company really has. */
+  const [warehouses, setWarehouses] = React.useState<readonly { id: WarehouseId; name: string; city: string }[]>(WAREHOUSES);
   const [products, setProducts] = React.useState<Product[]>(seed.products);
   const [suppliers, setSuppliers] = React.useState<Supplier[]>(API_MODE ? [] : seed.suppliers);
   const [customers, setCustomers] = React.useState<Customer[]>(API_MODE ? [] : seed.customers);
@@ -208,7 +210,7 @@ function useStoreValue() {
   const [activity, setActivity] = React.useState<ActivityEvent[]>(seed.activity);
   const [notifications, setNotifications] = React.useState<AppNotification[]>(seed.notifications);
 
-  const warehouse = WAREHOUSES.find((w) => w.id === warehouseId)!;
+  const warehouse = warehouses.find((w) => w.id === warehouseId) ?? warehouses[0] ?? { id: warehouseId, name: warehouseId, city: "" };
 
   // LPN totals can never exceed stock on hand: when stock drops, trim the newest LPNs.
   React.useEffect(() => {
@@ -648,7 +650,7 @@ function useStoreValue() {
       if (API_MODE) {
         const sid = apiSession.siteIds.get(t.warehouseId), places = apiSession.locationIds.get(t.warehouseId) ?? [];
         const from = places.find((x) => x.code === t.fromLocation), to = places.find((x) => x.code === t.toLocation);
-        if (t.type === "inter-warehouse") { toast.error(tr("Not supported yet"), { description: tr("Transfers between warehouses are not available on the server yet.") }); return; }
+        if (t.type === "inter-warehouse") { toast.error(tr("Use the Network page"), { description: tr("Transfers between sites are requested, shipped and received there.") }); return; }
         if (!sid || !from || !to) { toast.error(tr("Unknown location"), { description: tr("Choose locations that exist at this site.") }); return; }
         void runServer(tr("Transfer {v0} requested", { v0: t.id }), () => api.createTransferOrder(sid, { number: t.id, type: t.type, fromLocationId: from.id, toLocationId: to.id, reason: t.reason, lines: t.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })) }));
         return;
@@ -909,8 +911,9 @@ function useStoreValue() {
 
   /* ───────── Stock status, expiry and LPNs ───────── */
   /** Replace the working copy with what the server says (API mode). Collections the server does not serve yet are emptied, not left as demo data. */
-  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[]; documents: StoredDocument[]; lpns: Lpn[]; pickTasks: PickTask[]; invoices: Invoice[]; rateCard?: RateCard; customers: Customer[]; suppliers: Supplier[]; employees: Employee[]; rules: Record<string, unknown> | null }) => {
+  const hydrate = React.useCallback((d: { products: Product[]; locations: Location[]; inventory: InventoryRecord[]; ledger: LedgerEntry[]; orders: Order[]; inbound: InboundShipment[]; transfers: StockTransfer[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; counts: CycleCount[]; shipments: Shipment[]; appointments: DockAppointment[]; inspections: Inspection[]; serials: SerialUnit[]; kits: Kit[]; kitBuilds: KitBuild[]; documents: StoredDocument[]; lpns: Lpn[]; pickTasks: PickTask[]; invoices: Invoice[]; rateCard?: RateCard; customers: Customer[]; suppliers: Supplier[]; employees: Employee[]; rules: Record<string, unknown> | null; warehouses?: { id: WarehouseId; name: string; city: string }[] }) => {
     prevInventory.current = d.inventory;
+    if (d.warehouses?.length) setWarehouses(d.warehouses);
     setProducts(d.products); setLocations(d.locations); setInventory(d.inventory); setLedger(d.ledger);
     // Receiving stages the server does not model (arrived, quality check, putaway) live on screen until the ASN completes.
     setInbound((prev) => d.inbound.map((n) => { const l = prev.find((x) => x.id === n.id); return l && n.status !== "completed" && INBOUND_STAGES.indexOf(l.status) > INBOUND_STAGES.indexOf(n.status) ? { ...n, status: l.status, lines: l.lines, arrivedAt: l.arrivedAt, dock: l.dock } : n; }));
@@ -1491,12 +1494,13 @@ function useStoreValue() {
       activity: w(activity),
       employees: w(employees),
       zones: zonesFor(seed.zones.filter((z) => z.warehouseId === warehouseId), locations, warehouseId),
-      metrics: seed.metrics[warehouseId],
+      metrics: seed.metrics[warehouseId] ?? [],
     };
   }, [warehouseId, inventory, locations, inbound, orders, pickTasks, transfers, adjustments, lpns, cycleCounts, returns, documents, shipments, appointments, inspections, kitBuilds, activity, employees, seed]);
 
   return {
     warehouse,
+    warehouses,
     warehouseId,
     setWarehouseId,
     all: { products, suppliers, customers, employees, locations, inventory, inbound, orders, pickTasks, transfers, adjustments, cycleCounts, returns, shipments, lpns, activity, metrics: seed.metrics },

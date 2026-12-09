@@ -164,6 +164,7 @@ test("shipping: buy a label for a picked order and void it", async ({ page }) =>
   await sup.post(`/sites/${sup.siteId}/orders/${id}/pick`);
   await signIn(page, "Operator");
   await go(page, /Shipping/);
+  await page.getByRole("tab", { name: /Create labels/ }).click(); // with a server the first tab is Live carriers
   await page.getByRole("button", { name: `Rate & label ${number}` }).click();
   await page.getByRole("button", { name: /^Buy .* label/ }).first().click();
   await expectToast(page, /Labels SHP-\d+ saved/);

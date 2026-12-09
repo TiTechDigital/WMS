@@ -17,12 +17,11 @@ import { useWms } from "@/store/wms-store";
 import { STOCK_STATUS, PRODUCT_STATUS } from "@/lib/status";
 import { useAuth } from "@/store/auth";
 import { formatCurrency, formatDate, formatNumber, formatRelative } from "@/lib/format";
-import { WAREHOUSES } from "@/lib/constants";
 import { t as tr, tx } from "@/lib/i18n";
 
 export function InventoryDrawer({ productId, onOpenChange }: { productId: string | null; onOpenChange: (open: boolean) => void }) {
   const canMoney = useAuth().can("money.view");
-  const { products, suppliers, inventory, all, activity, warehouse, orders, inbound } = useWms();
+  const { products, suppliers, inventory, all, activity, warehouse, warehouses, orders, inbound } = useWms();
   const product = products.find((p) => p.id === productId);
   const rows = inventory.filter((r) => r.productId === productId);
   const total = rows.reduce((s, r) => s + r.total, 0);
@@ -153,7 +152,7 @@ export function InventoryDrawer({ productId, onOpenChange }: { productId: string
                   )}
                 </TabsContent>
                 <TabsContent value="network" className="space-y-2 pt-4">
-                  {WAREHOUSES.map((w) => {
+                  {warehouses.map((w) => {
                     const t = all.inventory.filter((r) => r.warehouseId === w.id && r.productId === productId).reduce((s, r) => s + r.total, 0);
                     const net = all.inventory.filter((r) => r.productId === productId).reduce((s, r) => s + r.total, 0) || 1;
                     return (

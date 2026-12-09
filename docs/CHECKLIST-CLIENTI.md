@@ -171,3 +171,5 @@ Fai un giro completo con dati reali del cliente, con le persone del cliente:
 - [ ] Iscrivere un'email vera e controllare il messaggio al cambio di stato e il link per disiscriversi (serve Resend configurato).
 - [ ] Spegnere il link e verificare il messaggio; sostituirlo e verificare che il vecchio non funzioni.
 - [ ] Controllare che il dominio dell'app (`APP_URL`) sia quello giusto: i link nelle email partono da lì.
+- [ ] Palmare: ricevere un trasferimento da un altro sito (tessera *Da altri siti*), anche con il wifi spento, e controllare che parta al ritorno della rete.
+- [ ] Con un'azienda i cui siti hanno codici propri (non WH-ATL…): dashboard, magazzino, picking, impostazioni si aprono senza errori.

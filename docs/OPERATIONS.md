@@ -164,7 +164,13 @@ L'intera lista stock in una richiesta: 432 ms, 29,6 MB.
 - Il cambio azienda crea una nuova sessione nell'altra azienda e chiude la vecchia. Rifiutato su sessioni legate a un dispositivo; se l'altro account ha MFA, la sessione corrente deve averlo superato.
 - Ogni azienda mantiene dati e permessi propri.
 
-**Limiti noti**: i trasferimenti tra siti non si mettono in coda offline; il palmare non ha ancora il flusso di ricezione tra siti; il vecchio trasferimento tra magazzini del negozio demo resta "non supportato" (si usa la pagina Rete).
+**Palmare** (`/handheld/transfer-in`, tessera *Da altri siti*): elenca i trasferimenti in viaggio verso i siti dell'operatore, si conta quanto è arrivato (ricevuto / danneggiato), si scansiona lo scaffale e si registra l'arrivo. Funziona senza rete: l'elenco viene salvato sul dispositivo, la ricezione resta in coda con la sua chiave e parte al ritorno del segnale; un trasferimento già in coda non viene proposto due volte. Spedizione e ricezione dalla pagina Rete si mettono in coda allo stesso modo (avviso "Salvato su questo dispositivo"); creare o annullare un trasferimento richiede la rete.
+
+**Schermata Trasferimenti**: scegliendo *Inter-warehouse* con il server collegato si crea un vero trasferimento tra siti (poi si spedisce e riceve dalla pagina Rete); il sito di origine sceglie da solo la merce (scadenza più vicina).
+
+**Aziende con codici sito diversi dalla demo**: l'elenco dei siti arriva dal server (prima l'app presumeva WH-ATL/WH-DAL/WH-RNO e andava in errore con altri codici).
+
+**Limiti noti**: la ricezione al palmare è per trasferimento intero (un solo scaffale per tutte le righe); dal palmare non si spedisce né si crea un trasferimento; la nuova coda offline copre solo spedizione e ricezione.
 
 ## Pagina di tracking per il cliente (migrazione 058)
 

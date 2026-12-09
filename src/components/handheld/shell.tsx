@@ -21,7 +21,7 @@ import { QueueBadge } from "./queue-badge";
 import { DeviceGate } from "./enroll";
 import { LockGate } from "./lock";
 
-export const HANDHELD_PAGES = ["/handheld", ...["receive", "putaway", "move", "pick", "count", "lookup"].map((f) => `/handheld/${f}`)];
+export const HANDHELD_PAGES = ["/handheld", ...["receive", "putaway", "move", "pick", "count", "lookup", "transfer-in"].map((f) => `/handheld/${f}`)];
 
 /** Frame for the handheld screens: no sidebar, big targets, a status strip, and an optional kiosk mode (fullscreen, screen kept awake). */
 export function HandheldShell({ children }: { children: React.ReactNode }) {

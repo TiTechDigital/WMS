@@ -52,7 +52,7 @@ export function ApiSync() {
       throw error;
     });
     const pick = <T,>(path: string, fallback: T): T => (responses[path] ?? fallback) as T;
-    const { sites } = pick<{ sites: { id: string; code: string }[] }>("/sites", { sites: [] });
+    const { sites } = pick<{ sites: { id: string; code: string; name?: string }[] }>("/sites", { sites: [] });
     const { products: rawProducts } = pick<{ products: Record<string, unknown>[] }>("/products", { products: [] });
     const kitList = pick<{ kits: Record<string, unknown>[] }>("/kits", { kits: [] });
     const rulesRes = pick<{ rules: Record<string, unknown> | null }>("/rules", { rules: null });
@@ -118,7 +118,7 @@ export function ApiSync() {
     const invoices = invRes.invoices.map((r) => { fresh.invoiceIds.set(String(r.number), String(r.id)); return toInvoice(r); });
     if (seq !== loadSeq.current || account.accountKey !== userRef.current?.accountKey) return; // a newer reload started meanwhile; its answer is fresher than this one
     for (const k of Object.keys(fresh) as (keyof typeof fresh)[]) { const t = apiSession[k] as Map<unknown, unknown>; t.clear(); for (const [a, b] of fresh[k] as Map<unknown, unknown>) t.set(a, b); }
-    const payload = { products, locations, inventory, ledger, orders: withShipments(orders, shipments), inbound, transfers, adjustments, returns, counts, shipments, appointments, inspections, serials, kits: kitList.kits.map(toKit), kitBuilds, documents, lpns, pickTasks, invoices, rateCard: cardRes ? toRateCard(cardRes.rateCard) : undefined, customers: mergeCustomers(cus.records, customersFromOrders(orders)), suppliers: sup.records as unknown as Supplier[], employees: emp.records as unknown as Employee[], rules: rulesRes.rules };
+    const payload = { warehouses: sites.map((s) => ({ id: s.code as WarehouseId, name: s.name || s.code, city: "" })), products, locations, inventory, ledger, orders: withShipments(orders, shipments), inbound, transfers, adjustments, returns, counts, shipments, appointments, inspections, serials, kits: kitList.kits.map(toKit), kitBuilds, documents, lpns, pickTasks, invoices, rateCard: cardRes ? toRateCard(cardRes.rateCard) : undefined, customers: mergeCustomers(cus.records, customersFromOrders(orders)), suppliers: sup.records as unknown as Supplier[], employees: emp.records as unknown as Employee[], rules: rulesRes.rules };
     receivedBase.current = new Map(fresh.inboundReceived);
     show(payload);
     if (sites.length && !sites.some((s) => s.code === wh.current)) setWarehouseId(sites[0].code as WarehouseId);

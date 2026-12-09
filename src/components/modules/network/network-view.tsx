@@ -315,7 +315,12 @@ function ShipDialog({ t, onClose, onDone }: { t: SiteTransfer | null; onClose: (
   const go = async () => {
     if (!t) return;
     setBusy(true);
-    try { await api.shipSiteTransfer(t.id, { carrier, tracking }, key.current); toast.success(tr("{id} shipped", { id: t.number })); await onDone(); }
+    try {
+      const r = await api.shipSiteTransfer(t.id, { carrier, tracking }, key.current);
+      if ((r as { queued?: boolean }).queued) toast.warning(tr("Saved on this device"), { description: tr("There is no connection. It will be sent when the network is back.") });
+      else toast.success(tr("{id} shipped", { id: t.number }));
+      await onDone();
+    }
     catch (e) { toast.error(tr("The server refused the change"), { description: (e as Error).message }); } finally { setBusy(false); }
   };
   return (
@@ -348,6 +353,7 @@ function ReceiveDialog({ t, onClose, onDone }: { t: SiteTransfer | null; onClose
     setBusy(true);
     try {
       const r = await api.receiveSiteTransfer(t.id, t.lines.map((l) => ({ lineId: l.id, locationId: rows[l.id].received > 0 ? rows[l.id].locationId : undefined, received: rows[l.id].received, damaged: rows[l.id].damaged })), key.current);
+      if ((r as { queued?: boolean }).queued) { toast.warning(tr("Saved on this device"), { description: tr("There is no connection. It will be sent when the network is back.") }); await onDone(); return; }
       toast.success(tr("{id} received", { id: t.number }), { description: r.missing || r.damaged ? tr("{missing} missing, {damaged} damaged: recorded on the transfer.", { missing: r.missing, damaged: r.damaged }) : undefined });
       await onDone();
     } catch (e) { toast.error(tr("The server refused the change"), { description: (e as Error).message }); } finally { setBusy(false); }

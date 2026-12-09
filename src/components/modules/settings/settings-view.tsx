@@ -30,7 +30,6 @@ import { Field } from "@/components/shared/form-field";
 import { DevicesPanel } from "./devices-panel";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useInitialParam, useQueryFlag } from "@/hooks/use-query-flag";
-import { WAREHOUSES } from "@/lib/constants";
 import { LAYOUTS } from "@/data/warehouse";
 import { cn } from "@/lib/utils";
 import { TwoStepCard } from "./two-step-card";
@@ -76,7 +75,7 @@ const ROLES = [
 const PERMS = ["Execute tasks", "Edit inventory", "Release waves", "Approve adjustments", "Admin settings"];
 
 export function SettingsView() {
-  const { warehouse, all, setWarehouseId, actions } = useWms();
+  const { warehouse, warehouses, all, setWarehouseId, actions } = useWms();
   const canEdit = useAuth().can("settings.edit");
   const initialTab = useInitialParam("tab");
   const [tab, setTab] = React.useState(initialTab ?? "general");
@@ -174,7 +173,7 @@ export function SettingsView() {
         <TabsContent value="sites" className="mt-4">
 <fieldset disabled={!canEdit} className="contents">
           <div className="grid gap-3 lg:grid-cols-3">
-            {WAREHOUSES.map((w) => {
+            {warehouses.map((w) => {
               const locs = all.locations.filter((l) => l.warehouseId === w.id);
               const staff = all.employees.filter((e) => e.warehouseId === w.id);
               return (
@@ -182,11 +181,11 @@ export function SettingsView() {
                   <CardHeader title={w.name} description={`${w.id} · ${w.city}`} actions={w.id === warehouse.id ? <Badge tone="primary">{tr("Current")}</Badge> : <Button size="sm" variant="secondary" onClick={() => { setWarehouseId(w.id); toast.success(tr("Switched to {name}", { name: w.name })); }}>{tr("Switch")}</Button>} />
                   <CardContent className="space-y-3 text-[13px]">
                     <div className="grid grid-cols-3 gap-2">
-                      {[["Zones", LAYOUTS[w.id].length], ["Locations", locs.length], ["Staff", staff.length]].map(([k, v]) => (
+                      {[["Zones", (LAYOUTS[w.id] ?? []).length], ["Locations", locs.length], ["Staff", staff.length]].map(([k, v]) => (
                         <div key={String(k)} className="rounded-md border bg-subtle px-2.5 py-2"><div className="text-2xs text-muted-foreground">{k}</div><div className="font-semibold tabular">{v}</div></div>
                       ))}
                     </div>
-                    <div className="flex flex-wrap gap-1">{LAYOUTS[w.id].map((z) => <Badge key={z.code}>{z.code} · {z.name}</Badge>)}</div>
+                    <div className="flex flex-wrap gap-1">{(LAYOUTS[w.id] ?? []).map((z) => <Badge key={z.code}>{z.code} · {z.name}</Badge>)}</div>
                   </CardContent>
                 </Card>
               );

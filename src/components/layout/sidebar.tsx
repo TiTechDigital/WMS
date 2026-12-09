@@ -7,7 +7,6 @@ import { visibleNavigation, type NavItem } from "@/lib/navigation";
 import { API_MODE } from "@/lib/api-mode";
 import { useAuth } from "@/store/auth";
 import { cn } from "@/lib/utils";
-import { WAREHOUSES } from "@/lib/constants";
 import { useWms } from "@/store/wms-store";
 import { LogoMark, PRODUCT_NAME } from "./logo";
 import { Hint } from "@/components/ui/tooltip";
@@ -38,7 +37,7 @@ function useNavBadges() {
 }
 
 export function WarehouseSwitcher({ collapsed }: { collapsed?: boolean }) {
-  const { warehouse, setWarehouseId, all } = useWms();
+  const { warehouse, warehouses, setWarehouseId, all } = useWms();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -64,7 +63,7 @@ export function WarehouseSwitcher({ collapsed }: { collapsed?: boolean }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side={collapsed ? "right" : "bottom"} className="w-64">
         <DropdownMenuLabel>{tr("Switch site")}</DropdownMenuLabel>
-        {WAREHOUSES.map((w) => {
+        {warehouses.map((w) => {
           const skus = new Set(all.inventory.filter((r) => r.warehouseId === w.id).map((r) => r.productId)).size;
           return (
             <DropdownMenuItem
