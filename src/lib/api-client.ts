@@ -48,6 +48,14 @@ export interface PortalInvoice { number: string; from: string; to: string; lines
 export interface AsOfRow { inventoryId: string; productId: string; sku: string; name: string; locationCode: string; lot: string; total: number; value: number }
 export interface MovementRow { key: string; receipts: number; issues: number; net: number; entries: number }
 
+export interface CarrierAddress { name: string; company?: string; street1: string; street2?: string; city: string; postalCode: string; province?: string; country: string; phone?: string; email?: string }
+export interface CarrierField { key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string; help?: string }
+export interface CarrierKind { kind: string; label: string; fields: CarrierField[]; canVoid: boolean }
+export interface CarrierAccount { id: string; kind: string; name: string; active: boolean; testMode: boolean; connected: boolean; secretKeys: string[]; config: Record<string, unknown> & { sender?: CarrierAddress } }
+export interface CarrierAccountInput { kind: string; name: string; active: boolean; testMode: boolean; sender: CarrierAddress; config: Record<string, unknown>; credentials: Record<string, string> }
+export interface LiveRequest { orderId: string; parcels: { cartonCode: string; weightKg: number; lengthCm?: number; widthCm?: number; heightCm?: number; items: { productId: string; quantity: number }[] }[]; shipTo?: CarrierAddress }
+export interface CarrierRateResult { accountId: string; carrier: string; kind: string; error: string | null; rates: { service: string; serviceName: string; cost: number; currency: string; transitDays: number | null; estimated: boolean }[] }
+
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
   async function send(method: string, path: string, body: unknown, locale: string, accountKey?: string): Promise<Response> {
     // On the handheld screens the request says so, and carries this device's key, so the server can refuse a switched-off device.
@@ -203,7 +211,16 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     recordCount: (siteId: string, id: string, inventoryId: string, counted: number | null) => call("POST", `${site(siteId)}/counts/${id}/record`, { inventoryId, counted }),
     shipments: (siteId: string) => call<{ shipments: Record<string, unknown>[] }>("GET", `${site(siteId)}/shipments`),
     createShipment: (siteId: string, b: { number: string; orderId: string; carrier: string; service: string; cost: number; transitDays: number; cartons: { cartonCode: string; weightKg: number; tracking: string; items: { productId: string; quantity: number }[] }[] }) => call<{ id: string }>("POST", `${site(siteId)}/shipments`, b),
-    voidShipment: (siteId: string, id: string) => call("POST", `${site(siteId)}/shipments/${id}/void`),
+    voidShipment: (siteId: string, id: string, localOnly = false) => call<{ status: string; carrierNote: string | null }>("POST", `${site(siteId)}/shipments/${id}/void`, { localOnly }),
+    carrierKinds: () => call<{ kinds: CarrierKind[] }>("GET", "/carriers/kinds"),
+    carrierAccounts: () => call<{ accounts: CarrierAccount[] }>("GET", "/carriers/accounts"),
+    saveCarrierAccount: (id: string | null, body: CarrierAccountInput) => (id ? call<{ ok: boolean }>("PUT", `/carriers/accounts/${id}`, body) : call<{ id: string }>("POST", "/carriers/accounts", body)),
+    deleteCarrierAccount: (id: string) => call<{ ok: boolean }>("DELETE", `/carriers/accounts/${id}`),
+    testCarrierAccount: (id: string) => call<{ ok: boolean; message: string }>("POST", `/carriers/accounts/${id}/test`),
+    carrierRates: (siteId: string, body: LiveRequest) => call<{ shipTo: CarrierAddress; results: CarrierRateResult[] }>("POST", `${site(siteId)}/carriers/rates`, body),
+    buyLiveLabel: (siteId: string, body: LiveRequest & { accountId: string; service: string }) => call<{ id: string; trackings: string[] }>("POST", `${site(siteId)}/shipments/live`, body),
+    trackShipment: (siteId: string, id: string) => call<{ trackingStatus: string; events: { tracking: string; status: string; description: string; location: string | null; occurredAt: string }[]; note?: string }>("POST", `${site(siteId)}/shipments/${id}/track`),
+    labelUrl: (siteId: string, id: string, carton = 1) => `${baseUrl}${site(siteId)}/shipments/${id}/label?carton=${carton}`,
     appointments: (siteId: string) => call<{ appointments: Record<string, unknown>[] }>("GET", `${site(siteId)}/dock-appointments`),
     bookAppointment: (siteId: string, b: { number: string; doorId: string; direction: string; carrier: string; ref?: string; start: string; end: string }) => call<{ id: string }>("POST", `${site(siteId)}/dock-appointments`, b),
     appointmentStatus: (siteId: string, id: string, status: string) => call("POST", `${site(siteId)}/dock-appointments/${id}/status`, { status }),

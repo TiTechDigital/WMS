@@ -1,3 +1,4 @@
+import { AddressSchema } from "./shipments.js";
 import { emit, taskLines } from "../services/automation.js";
 import { enforceWorkflows } from "../services/workflow.js";
 import type { FastifyInstance } from "fastify";
@@ -15,6 +16,7 @@ const NewOrder = z.object({
   number: z.string().trim().min(1).max(40),
   customer: z.string().trim().max(120).default(""),
   lines: z.array(z.object({ productId: Id, quantity: z.number().int().min(1).max(1_000_000) })).min(1).max(500),
+  shipTo: AddressSchema.optional(),
 });
 
 async function lockOrder(tx: Tx, u: { tenantId: string }, siteId: string, id: string) {
@@ -47,7 +49,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     if (q.before) { const [at, id] = q.before.split("|"); args.push(at, id); where.push(`(o.created_at, o.id) < ($${args.length - 1}::timestamptz, $${args.length}::uuid)`); }
     if (q.q) { args.push(q.q.toLowerCase().replace(/[%_\\]/g, (c) => "\\" + c) + "%"); where.push(`(lower(o.number) LIKE $${args.length} OR lower(o.customer) LIKE $${args.length})`); }
     const { rows } = await db.query(
-      `SELECT o.id, o.number, o.customer, o.status, o.priority, o.created_at AS "createdAt", o.shipped_at AS "shippedAt", to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt", x.lines
+      `SELECT o.id, o.number, o.customer, o.status, o.priority, o.created_at AS "createdAt", o.shipped_at AS "shippedAt", o.ship_to AS "shipTo", to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt", x.lines
          FROM (SELECT * FROM orders o WHERE ${where.join(" AND ")} ORDER BY o.created_at DESC, o.id DESC LIMIT ${q.limit + 1}) o
          CROSS JOIN LATERAL (SELECT json_agg(json_build_object('id', l.id, 'productId', l.product_id, 'sku', p.sku, 'name', p.name, 'quantity', l.quantity, 'unitPrice', p.unit_price) ORDER BY p.sku) AS lines
                                FROM order_lines l JOIN products p ON p.id = l.product_id WHERE l.order_id = o.id) x
@@ -59,6 +61,17 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     return { orders: page.map(({ cursorAt: _c, ...o }) => o), nextBefore: more && last ? `${last.cursorAt}|${last.id}` : null };
   });
 
+  /** Sets or corrects where an order goes (carriers need it for prices and labels). */
+  app.put("/sites/:siteId/orders/:id/ship-to", async (req) => {
+    const u = requirePermission(req, "ship.label");
+    const { siteId, id } = Site.extend({ id: Id }).parse(req.params);
+    requireSite(u, siteId);
+    const a = AddressSchema.parse(req.body);
+    const r = await db.query("UPDATE orders SET ship_to = $1 WHERE id = $2 AND tenant_id = $3 AND site_id = $4 AND status IN ('new','allocated','picked') RETURNING id", [JSON.stringify(a), id, u.tenantId, siteId]);
+    if (!r.rows.length) throw notFound("Order");
+    return { ok: true };
+  });
+
   app.post("/sites/:siteId/orders", async (req, reply) => {
     const u = requirePermission(req, "order.release");
     const { siteId } = Site.parse(req.params);
@@ -66,7 +79,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     const b = NewOrder.parse(req.body);
     const id = await withTx(db, async (tx) => {
       let o;
-      try { o = await tx.query("INSERT INTO orders(tenant_id, site_id, number, customer, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id", [u.tenantId, siteId, b.number, b.customer, u.id]); }
+      try { o = await tx.query("INSERT INTO orders(tenant_id, site_id, number, customer, created_by, ship_to) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [u.tenantId, siteId, b.number, b.customer, u.id, b.shipTo ? JSON.stringify(b.shipTo) : null]); }
       catch (e) { if ((e as { code?: string }).code === "23505") throw conflict("duplicate_number", "An order with that number already exists."); throw e; }
       for (const l of b.lines) {
         const prod = (await tx.query("SELECT sku, owner FROM products WHERE id = $1 AND tenant_id = $2", [l.productId, u.tenantId])).rows[0];

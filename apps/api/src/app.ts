@@ -30,6 +30,8 @@ import { transferOrderRoutes } from "./routes/transfer-orders.js";
 import { rmaRoutes } from "./routes/rma.js";
 import { countRoutes } from "./routes/counts.js";
 import { shipmentRoutes } from "./routes/shipments.js";
+import { carrierRoutes } from "./routes/carriers.js";
+import { createCarrierService, type CarrierOptions } from "./carriers/service.js";
 import { dockQualityRoutes } from "./routes/dock-quality.js";
 import { serialKitRoutes } from "./routes/serials-kits.js";
 import { billingRoutes } from "./routes/billing.js";
@@ -49,7 +51,7 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { mfa?: MfaOptions; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; snapshotWorker?: boolean; auditSealWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
+export interface AppOptions { mfa?: MfaOptions; carriers?: CarrierOptions; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; snapshotWorker?: boolean; auditSealWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
 
 /**
  * Fastify refuses to count hops on its own (it fails closed), so a hop count becomes an explicit rule here:
@@ -181,7 +183,9 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     transferOrderRoutes(scope, db);
     rmaRoutes(scope, db);
     countRoutes(scope, db);
-    shipmentRoutes(scope, db);
+    const carrierService = createCarrierService(opts.carriers);
+    carrierRoutes(scope, db, carrierService);
+    shipmentRoutes(scope, db, carrierService);
     dockQualityRoutes(scope, db);
     serialKitRoutes(scope, db);
     billingRoutes(scope, db);

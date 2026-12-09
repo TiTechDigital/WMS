@@ -15,6 +15,8 @@ import { formatDateTime } from "@/lib/format";
 import { code128Bars } from "@/lib/barcode";
 import { ORIGIN_STATE, bolHtml, cartonize, labelZpl, manifestHtml, packItemsFor, packingSlipHtml, rateShop } from "@/lib/domain/shipping";
 import type { Order, Shipment } from "@/types";
+import { API_MODE } from "@/lib/api-mode";
+import { LiveCarriers } from "./live-carriers";
 import { useAiPageContext } from "@/components/ai/ai-context";
 import { t as tr } from "@/lib/i18n";
 
@@ -84,14 +86,17 @@ export function ShippingView() {
   return (
     <div className="space-y-4">
       <PageHeader title={tr("Shipping")} description={tr("Cartonization, rate shopping, labels and carrier documents · {name}", { name: warehouse.name })} />
-      <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{tr("Rates come from a built-in sample rate table, not live carrier quotes. Labels are ZPL files ready for a Zebra-class printer; no carrier account is contacted.")}</p>
+      {API_MODE ? <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{tr("The Live carriers tab buys real labels from the carriers connected in Settings. The other tabs use a built-in sample rate table and contact no carrier.")}</p> : <p className="rounded-md border bg-subtle px-3 py-2 text-xs text-muted-foreground">{tr("Rates come from a built-in sample rate table, not live carrier quotes. Labels are ZPL files ready for a Zebra-class printer; no carrier account is contacted.")}</p>}
       <Kpis items={[["Ready to label", candidates.length], ["Labelled shipments", live.length], ["Cartons", live.reduce((t, s) => t + s.cartons.length, 0)], ["Freight spend", `$${live.reduce((t, s) => t + s.cost, 0).toFixed(2)}`]]} />
-      <Tabs defaultValue="label">
+      <Tabs defaultValue={API_MODE ? "live" : "label"}>
         <TabsList>
+          {API_MODE && <TabsTrigger value="live">{tr("Live carriers")}</TabsTrigger>}
           <TabsTrigger value="label">{tr("Create labels")}</TabsTrigger>
           <TabsTrigger value="shipments">{tr("Shipments")}</TabsTrigger>
           <TabsTrigger value="manifests">{tr("Manifests")}</TabsTrigger>
         </TabsList>
+
+        {API_MODE && <TabsContent value="live"><LiveCarriers allowed={allowed} /></TabsContent>}
 
         <TabsContent value="label" className="space-y-3">
           {candidates.length === 0 ? <EmptyState title={tr("Nothing to ship")} description={tr("Orders appear here once they reach packing.")} /> : (
