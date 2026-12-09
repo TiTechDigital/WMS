@@ -21,6 +21,7 @@ import { workflowRoutes } from "./routes/workflows.js";
 import { reportRoutes } from "./routes/reports.js";
 import { clientRoutes } from "./routes/clients.js";
 import { portalRoutes } from "./routes/portal.js";
+import { trackingRoutes } from "./routes/tracking.js";
 import { catchUpSnapshots } from "./services/reporting.js";
 import { dispatchDue, type Post } from "./services/automation.js";
 import { authRoutes } from "./routes/auth.js";
@@ -149,7 +150,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   });
   app.addHook("onRequest", async (req, reply) => {
     if (req.url === "/health" || req.url === "/ping" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret) return;
-    const strict = req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll" || req.url === "/integrations/titecherp/pair/redeem" || req.url.startsWith("/public/dock/") && req.url.endsWith("/book"));
+    const strict = req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll" || req.url === "/integrations/titecherp/pair/redeem" || req.url.startsWith("/public/dock/") && req.url.endsWith("/book") || req.url.startsWith("/public/track/") && req.url.endsWith("/subscribe"));
     const wait = strict ? await hitShared(db, `login:${req.clientIp}`, loginMax, config.loginWindowMs) : await hitShared(db, `ip:${req.clientIp}`, generalMax, 60_000);
     if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests. Try again in ${wait} seconds.`); }
   });
@@ -239,6 +240,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     reportRoutes(scope, db);
     clientRoutes(scope, db);
     portalRoutes(scope, db);
+    trackingRoutes(scope, db, carrierService);
     pickTaskRoutes(scope, db);
     pickWaveRoutes(scope, db);
     crossDockRoutes(scope, db);

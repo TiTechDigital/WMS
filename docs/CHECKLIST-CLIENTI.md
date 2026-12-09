@@ -164,3 +164,10 @@ Fai un giro completo con dati reali del cliente, con le persone del cliente:
 - [ ] Annullare un trasferimento in viaggio e verificare che la merce torni all'origine.
 - [ ] Collegare due aziende dello stesso utente (con e senza MFA), cambiare azienda e scollegare.
 - [ ] Verificare che un utente senza accesso al sito di destinazione non possa ricevere.
+
+## Pagina di tracking per il cliente
+- [ ] Con un'etichetta reale: creare il link, aprirlo da un telefono senza accesso, controllare stato e storico.
+- [ ] Verificare che non compaiano via, nome, telefono né email del destinatario.
+- [ ] Iscrivere un'email vera e controllare il messaggio al cambio di stato e il link per disiscriversi (serve Resend configurato).
+- [ ] Spegnere il link e verificare il messaggio; sostituirlo e verificare che il vecchio non funzioni.
+- [ ] Controllare che il dominio dell'app (`APP_URL`) sia quello giusto: i link nelle email partono da lì.

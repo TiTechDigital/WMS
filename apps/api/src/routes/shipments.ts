@@ -6,7 +6,8 @@ import { audit } from "../audit.js";
 import { requireAuth, requirePermission, requireSite } from "../plugins/auth.js";
 import { conflict, HttpError, notFound } from "../errors.js";
 import { asHttp, createCarrierService, type CarrierService } from "../carriers/service.js";
-import { adapterFor, CarrierError, type Address, type CreatedShipment, type ShipmentRequest, type TrackStatus } from "../carriers/index.js";
+import { syncTracking } from "../services/tracking-sync.js";
+import { adapterFor, CarrierError, type Address, type CreatedShipment, type ShipmentRequest } from "../carriers/index.js";
 
 const Id = z.string().uuid();
 const Site = z.object({ siteId: Id });
@@ -74,7 +75,6 @@ async function insertShipment(tx: Tx, u: { tenantId: string; id: string }, siteI
   return s.rows[0].id as string;
 }
 
-const rank: Record<TrackStatus, number> = { created: 0, in_transit: 1, out_for_delivery: 2, exception: 3, returned: 3, delivered: 4 };
 export const MIME: Record<string, string> = { pdf: "application/pdf", zpl: "text/plain; charset=utf-8", png: "image/png", gif: "image/gif", svg: "image/svg+xml" };
 const stamp = () => `SHP-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${randomBytes(3).toString("hex").toUpperCase()}`;
 
@@ -212,21 +212,11 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
     const u = requireAuth(req);
     const { siteId, id } = Site.extend({ id: Id }).parse(req.params);
     requireSite(u, siteId);
-    const s = (await db.query("SELECT id, carrier_account_id AS \"accountId\", status FROM shipments WHERE id = $1 AND tenant_id = $2 AND site_id = $3", [id, u.tenantId, siteId])).rows[0];
-    if (!s) throw notFound("Shipment");
-    if (!s.accountId) return { trackingStatus: "created", events: [], note: "This shipment was labelled by hand; there is no carrier connection to ask." };
-    const { adapter, ctx } = await carriers.account(db, u.tenantId, s.accountId, true);
-    const cartons = (await db.query("SELECT tracking FROM shipment_cartons WHERE shipment_id = $1 ORDER BY seq", [id])).rows as { tracking: string }[];
-    const last: TrackStatus[] = [];
-    try {
-      for (const c of cartons) {
-        const events = await adapter.track(ctx, c.tracking);
-        for (const e of events) await db.query("INSERT INTO tracking_events(tenant_id, shipment_id, tracking, status, description, location, occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING", [u.tenantId, id, c.tracking, e.status, e.description.slice(0, 200), e.location ?? null, e.occurredAt]);
-        last.push(events.length ? events[events.length - 1].status : "created");
-      }
-    } catch (e) { return asHttp(e); }
-    const status: TrackStatus = last.length && last.every((x) => x === "delivered") ? "delivered" : last.reduce<TrackStatus>((a, x) => (x !== "delivered" && rank[x] > rank[a] ? x : a), "created");
-    await db.query("UPDATE shipments SET tracking_status = $1, tracking_checked_at = now() WHERE id = $2 AND tenant_id = $3", [status, id, u.tenantId]);
+    let r;
+    try { r = await syncTracking(db, carriers, u.tenantId, id, req.log); } catch (e) { return asHttp(e); }
+    if (!r) throw notFound("Shipment");
+    if (r.manual) return { trackingStatus: "created", events: [], note: "This shipment was labelled by hand; there is no carrier connection to ask." };
+    const status = r.trackingStatus;
     const events = (await db.query(`SELECT tracking, status, description, location, occurred_at AS "occurredAt" FROM tracking_events WHERE shipment_id = $1 AND tenant_id = $2 ORDER BY occurred_at DESC LIMIT 200`, [id, u.tenantId])).rows;
     return { trackingStatus: status, events };
   });

@@ -101,3 +101,23 @@ export function dockStaffMail(o: { kind: "booked" | "cancelled" | "no_show" | "d
   const subject = fill(STAFF[o.kind], l, v);
   return { subject, text: `${subject}\n${o.when ? "\n" + fill(STAFF.when, l, v) + "\n" : ""}` };
 }
+
+const TRACK = {
+  in_transit: T("Your parcel from {company} is on its way", "Il tuo pacco da {company} è in viaggio", "Pakoja jote nga {company} është në rrugë"),
+  out_for_delivery: T("Your parcel from {company} is out for delivery today", "Il tuo pacco da {company} è in consegna oggi", "Pakoja jote nga {company} po dorëzohet sot"),
+  delivered: T("Your parcel from {company} has been delivered", "Il tuo pacco da {company} è stato consegnato", "Pakoja jote nga {company} u dorëzua"),
+  exception: T("There is a problem with your parcel from {company}", "C'è un problema con il tuo pacco da {company}", "Ka një problem me pakon tënde nga {company}"),
+  returned: T("Your parcel from {company} is being returned", "Il tuo pacco da {company} sta tornando al mittente", "Pakoja jote nga {company} po kthehet te dërguesi"),
+  carrier: T("Carrier: {carrier}. Shipment {number}.", "Corriere: {carrier}. Spedizione {number}.", "Transportuesi: {carrier}. Dërgesa {number}."),
+  open: T("Follow it here:", "Seguilo qui:", "Ndiqe këtu:"),
+  stop: T("Stop these emails:", "Non ricevere più queste email:", "Ndalo këto email:"),
+  sent: T("{company} sent you this link to follow your parcel.", "{company} ti ha mandato questo link per seguire il tuo pacco.", "{company} të dërgoi këtë lidhje për të ndjekur pakon."),
+  sentSubject: T("Follow your parcel from {company}", "Segui il tuo pacco da {company}", "Ndiqe pakon tënde nga {company}"),
+};
+export function trackingMail(o: { kind: "in_transit" | "out_for_delivery" | "delivered" | "exception" | "returned" | "link"; number: string; company: string; carrier: string; link: string; unsubscribe?: string; locale?: Locale }): Pick<Mail, "subject" | "text"> {
+  const l = o.locale ?? "en";
+  const v = { number: o.number, company: o.company, carrier: o.carrier };
+  const subject = fill(o.kind === "link" ? TRACK.sentSubject : TRACK[o.kind], l, v);
+  const head = o.kind === "link" ? fill(TRACK.sent, l, v) : subject;
+  return { subject, text: `${head}\n${fill(TRACK.carrier, l, v)}\n\n${fill(TRACK.open, l)}\n${o.link}\n${o.unsubscribe ? `\n${fill(TRACK.stop, l)}\n${o.unsubscribe}\n` : ""}` };
+}

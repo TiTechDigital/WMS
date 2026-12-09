@@ -165,3 +165,14 @@ L'intera lista stock in una richiesta: 432 ms, 29,6 MB.
 - Ogni azienda mantiene dati e permessi propri.
 
 **Limiti noti**: i trasferimenti tra siti non si mettono in coda offline; il palmare non ha ancora il flusso di ricezione tra siti; il vecchio trasferimento tra magazzini del negozio demo resta "non supportato" (si usa la pagina Rete).
+
+## Pagina di tracking per il cliente (migrazione 058)
+
+Ogni spedizione può avere un link che il cliente finale apre **senza account**: `https://<app>/track/<id>.<segreto>`.
+
+- **Dal personale** (permesso `ship.label`): in Spedizioni → Corrieri live, il pulsante *Link per il cliente* crea il link la prima volta, lo mostra, lo copia, lo manda per email al cliente, lo spegne/riaccende o lo sostituisce (il vecchio smette subito di funzionare). Azioni registrate nell'audit (`tracking.link_*`).
+- **Cosa vede il cliente**: azienda, numero d'ordine, corriere, stato (etichetta creata → in viaggio → in consegna → consegnato; problema/reso/annullata), consegna prevista (data etichetta + giorni di transito), numeri di tracking con il link al sito del corriere, storico scansioni. **Mai** nome, via, telefono o email del destinatario: solo città e paese.
+- **Aggiornamento**: la pagina chiede al corriere lo stato aggiornato al massimo ogni 10 minuti, quale che sia il numero di visitatori (uno solo interroga, gli altri leggono il dato salvato; se il corriere non risponde la pagina funziona con l'ultimo dato). Le spedizioni con etichetta manuale mostrano solo gli eventi presenti.
+- **Email al cliente**: chi inserisce l'email sulla pagina riceve un messaggio a ogni nuovo stato (in viaggio, in consegna, consegnato, problema, reso) nella propria lingua; massimo 20 iscritti per spedizione; ogni email ha il link per disiscriversi. Servono `RESEND_API_KEY` e `MAIL_FROM` (senza, il link funziona ma le email non partono: l'interfaccia lo dice).
+- **Sicurezza**: il segreto è casuale (24 byte), confrontato a tempo costante; link sbagliato → 404, spento → 403; risposte `no-store`, `noindex`, `no-referrer`; l'iscrizione ha il limite di richieste degli endpoint pubblici sensibili; la risoluzione del link passa da una funzione SECURITY DEFINER, senza accesso diretto alle tabelle.
+- **Limiti noti**: il link non parte da solo alla creazione dell'etichetta (lo si manda dal pulsante); non c'è ancora personalizzazione di logo/colori né SMS; l'orario previsto è una stima, non quella del corriere.

@@ -95,6 +95,13 @@ export interface DockSlot { start: string; end: string; freeDoors: number }
 export interface YardRow { id: string; number: string; door: string; direction: string; carrier: string; ref: string | null; start: string; end: string; status: string; plate: string; driver: string; trailer: string; yardSpot: string; pallets: number; contactName: string; contactPhone: string; bookedBy: string; checkedInAt: string | null; dockedAt: string | null; completedAt: string | null; detentionAlertedAt?: string | null; inbound: string | null; waitMin: number | null; onSiteMin: number | null; lateMin: number | null }
 export interface DockYard { date: string; freeMinutes: number; expected: YardRow[]; atGate: YardRow[]; atDoor: YardRow[]; done: YardRow[]; missed: YardRow[] }
 export interface DockMetrics { days: number; doors: number; totals: { booked: number; completed: number; noShows: number; cancelled: number; arrived: number; onTimePct: number | null; noShowPct: number | null; detentionMin: number; utilisationPct: number | null }; carriers: { carrier: string; booked: number; completed: number; noShows: number; cancelled: number; onTime: number; arrived: number; avgWaitMin: number; avgOnSiteMin: number; detentionMin: number }[] }
+export interface TrackingLink { enabled: boolean; url: string | null; subscribers: number; customerEmail: string | null; voided: boolean }
+export interface PublicTracking {
+  company: string; number: string; order: string; carrier: string; service: string; voided: boolean; status: string; createdAt: string; checkedAt: string | null;
+  estimatedDelivery: string | null; deliveredAt: string | null; destination: { city: string | null; country: string | null } | null;
+  parcels: { seq: number; tracking: string; url: string | null }[];
+  events: { tracking: string; status: string; description: string; location: string | null; occurredAt: string }[]; canFollow: boolean;
+}
 export interface DockLink { id: string; label: string; carrier: string; direction: "inbound" | "outbound" | "both"; active: boolean; maxOpen: number; open: number; createdAt: string; lastUsedAt: string | null }
 export interface PublicDockInfo { company: string; site: string; carrier: string; direction: "inbound" | "outbound" | "both"; rules: { slotMinutes: number; hours: DockHours; leadHours: number; maxDaysAhead: number; timezone: string } }
 export interface PublicBooking { start: string; slots?: number; direction?: "inbound" | "outbound"; carrier?: string; contactName?: string; contactEmail?: string; contactPhone?: string; plate?: string; driver?: string; pallets?: number; ref?: string; notes?: string }
@@ -356,6 +363,12 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     dockLinks: (siteId: string) => call<{ links: DockLink[] }>("GET", `${site(siteId)}/dock-links`),
     createDockLink: (siteId: string, b: { label: string; carrier?: string; direction?: "inbound" | "outbound" | "both"; maxOpen?: number }) => call<{ id: string; token: string }>("POST", `${site(siteId)}/dock-links`, b),
     setDockLink: (siteId: string, id: string, active: boolean) => call("POST", `${site(siteId)}/dock-links/${id}/active`, { active }),
+    trackingLink: (siteId: string, id: string) => call<TrackingLink>("GET", `${site(siteId)}/shipments/${id}/tracking-link`),
+    setTrackingLink: (siteId: string, id: string, b: { rotate?: boolean; enabled?: boolean }) => call<TrackingLink>("POST", `${site(siteId)}/shipments/${id}/tracking-link`, b),
+    sendTrackingLink: (siteId: string, id: string, email: string, locale?: string) => call<{ sent: boolean; reason?: string }>("POST", `${site(siteId)}/shipments/${id}/tracking-link/send`, { email, locale }),
+    publicTrack: (token: string) => call<PublicTracking>("GET", `/public/track/${token}`),
+    publicTrackSubscribe: (token: string, email: string) => call<{ subscribed: boolean }>("POST", `/public/track/${token}/subscribe`, { email }),
+    publicTrackUnsubscribe: (token: string, sub: string) => call<{ unsubscribed: boolean }>("POST", `/public/track/${token}/unsubscribe`, { sub }),
     publicDock: (token: string) => call<PublicDockInfo>("GET", `/public/dock/${token}`),
     publicDockSlots: (token: string, date: string, slots = 1, direction?: "inbound" | "outbound") => call<{ slots: { start: string; end: string; free: boolean }[]; timezone: string }>("GET", `/public/dock/${token}/slots?date=${date}&slots=${slots}${direction ? `&direction=${direction}` : ""}`),
     publicDockBook: (token: string, b: PublicBooking) => call<{ number: string; cancelCode: string; start: string; end: string; timezone: string; emailSent: boolean | null }>("POST", `/public/dock/${token}/book`, b),

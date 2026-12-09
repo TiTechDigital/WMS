@@ -13,6 +13,7 @@ import type { CarrierAccount, CarrierAddress, CarrierRateResult, ServicePoint } 
 import { formatDateTime } from "@/lib/format";
 import { CarrierLogo } from "@/components/shared/carrier-logo";
 import { t } from "@/lib/i18n";
+import { TrackingLinkButton } from "@/components/modules/tracking/tracking-link-dialog";
 
 interface Line { productId: string; sku: string; name: string; quantity: number }
 interface Ord { id: string; number: string; customer: string; status: string; lines: Line[]; shipTo: CarrierAddress | null }
@@ -190,6 +191,7 @@ export function LiveCarriers({ allowed }: { allowed: boolean }) {
             ))}
             {s.status === "labelled" && <div className="flex gap-2">
               <Button size="sm" variant="outline" disabled={busy} onClick={() => trackIt(s)}>{t("Refresh tracking")}</Button>
+              <TrackingLinkButton siteId={siteId} shipmentId={s.id} number={s.number} />
               <Button size="sm" variant="outline" disabled={busy || !allowed} onClick={() => voidIt(s)}>{t("Void")}</Button>
             </div>}
           </div>

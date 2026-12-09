@@ -205,6 +205,11 @@ export const MESSAGES: [en: string, it: string, sq: string][] = [
   ["The print agent did not collect this label.", "L'agente di stampa non ha ritirato questa etichetta.", "Agjenti i printimit nuk e mori këtë etiketë."],
   ["Print job", "Lavoro di stampa", "Puna e printimit"],
   ["Someone else has this task.", "Questo compito è di un altro.", "Dikush tjetër e ka këtë detyrë."],
+  ["This tracking link is not valid.", "Questo link di tracking non è valido.", "Kjo lidhje gjurmimi nuk është e vlefshme."],
+  ["This tracking page has been switched off. Ask the sender for a new link.", "Questa pagina di tracking è stata disattivata. Chiedi al mittente un nuovo link.", "Kjo faqe gjurmimi është çaktivizuar. Kërkoji dërguesit një lidhje të re."],
+  ["This shipment was cancelled; there is nothing to follow.", "Questa spedizione è stata annullata: non c'è nulla da seguire.", "Kjo dërgesë u anulua: nuk ka çfarë të ndiqet."],
+  ["This parcel already has the maximum number of email subscribers.", "Questo pacco ha già il numero massimo di iscritti alle email.", "Kjo pako ka tashmë numrin maksimal të abonuarve me email."],
+  ["These labels are voided; there is nothing to follow.", "Queste etichette sono annullate: non c'è nulla da seguire.", "Këto etiketa janë anuluar: nuk ka çfarë të ndiqet."],
 ];
 
 /** Single words that may appear as values inside a sentence (a status, a role). */
