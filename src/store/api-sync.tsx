@@ -9,6 +9,8 @@ import { useAuth } from "@/store/auth";
 import { useWms } from "@/store/wms-store";
 import { ApiError } from "@/lib/api-client";
 import { copyMaps, readSnapshot, restoreMaps, saveSnapshot } from "@/lib/offline-cache";
+import { mine } from "@/lib/offline-queue";
+import { overlayQueued, type OverlayPayload } from "@/lib/offline-overlay";
 import type { Employee, LedgerEntry, Supplier, WarehouseId } from "@/types";
 
 /** In API mode, loads server state into the store after sign-in and whenever an action asks for a refresh. Renders nothing. */
@@ -19,6 +21,20 @@ export function ApiSync() {
   userRef.current = user;
   const wh = React.useRef(warehouseId);
   wh.current = warehouseId;
+
+  // The last copy from the server (or this device) without the waiting changes, and what each receipt had already received there.
+  const baseRef = React.useRef<(Parameters<typeof hydrate>[0] & OverlayPayload) | null>(null);
+  const receivedBase = React.useRef<Map<string, number>>(new Map());
+  /** Shows the base copy with the changes still waiting to be sent laid over it, as the server will have them once they are. */
+  const show = React.useCallback((base: Parameters<typeof hydrate>[0]) => {
+    baseRef.current = base as never;
+    const queue = mine();
+    const { payload, received } = queue.length ? overlayQueued(base as never, queue, apiSession) : { payload: base, received: new Map<string, number>() };
+    apiSession.inboundReceived.clear();
+    for (const [k, n] of receivedBase.current) apiSession.inboundReceived.set(k, n);
+    for (const [k, n] of received) apiSession.inboundReceived.set(k, (apiSession.inboundReceived.get(k) ?? 0) + n);
+    hydrate(payload as Parameters<typeof hydrate>[0]);
+  }, [hydrate]);
 
   const loadSeq = React.useRef(0);
   const load = React.useCallback(async () => {
@@ -103,22 +119,25 @@ export function ApiSync() {
     if (seq !== loadSeq.current || account.accountKey !== userRef.current?.accountKey) return; // a newer reload started meanwhile; its answer is fresher than this one
     for (const k of Object.keys(fresh) as (keyof typeof fresh)[]) { const t = apiSession[k] as Map<unknown, unknown>; t.clear(); for (const [a, b] of fresh[k] as Map<unknown, unknown>) t.set(a, b); }
     const payload = { products, locations, inventory, ledger, orders: withShipments(orders, shipments), inbound, transfers, adjustments, returns, counts, shipments, appointments, inspections, serials, kits: kitList.kits.map(toKit), kitBuilds, documents, lpns, pickTasks, invoices, rateCard: cardRes ? toRateCard(cardRes.rateCard) : undefined, customers: mergeCustomers(cus.records, customersFromOrders(orders)), suppliers: sup.records as unknown as Supplier[], employees: emp.records as unknown as Employee[], rules: rulesRes.rules };
-    hydrate(payload);
+    receivedBase.current = new Map(fresh.inboundReceived);
+    show(payload);
     if (sites.length && !sites.some((s) => s.code === wh.current)) setWarehouseId(sites[0].code as WarehouseId);
     apiSession.hydrated = true; apiSession.snapshotAt = null;
     // Cache this response for the same verified account.
     void saveSnapshot({ v: 2, savedAt: new Date().toISOString(), user: { ...account, accountKey: account.accountKey }, warehouseId: wh.current, payload, maps: copyMaps(fresh as never) });
-  }, [hydrate, setWarehouseId]);
+  }, [show, setWarehouseId]);
 
   React.useEffect(() => {
     if (!API_MODE) return;
     apiSession.refresh = load;
+    apiSession.reapply = () => { if (baseRef.current) show(baseRef.current); };
     if (status !== "authed" || user?.portalCustomer || !user?.accountKey) return;
     // Start from this device's copy while the server answers (or without it, when there is no connection).
     void readSnapshot(user.accountKey).then((snap) => {
       if (!snap || apiSession.hydrated || !snap.user.accountKey || snap.user.accountKey !== userRef.current?.accountKey) return;
       restoreMaps(apiSession as unknown as Record<string, unknown>, snap.maps);
-      hydrate(snap.payload as Parameters<typeof hydrate>[0]);
+      receivedBase.current = new Map(apiSession.inboundReceived);
+      show(snap.payload as Parameters<typeof hydrate>[0]);
       apiSession.hydrated = true; apiSession.snapshotAt = snap.savedAt;
     });
     // Quiet when the copy is on screen and the network is simply away.
@@ -126,7 +145,7 @@ export function ApiSync() {
     const back = () => { load().catch(() => undefined); };
     window.addEventListener("online", back);
     return () => window.removeEventListener("online", back);
-  }, [status, user?.portalCustomer, user?.accountKey, load, hydrate]);
+  }, [status, user?.portalCustomer, user?.accountKey, load, hydrate, show]);
 
   // Live updates: the server says "something changed", we reload through the normal API (so permissions still apply).
   React.useEffect(() => {

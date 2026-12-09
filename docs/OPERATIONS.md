@@ -94,7 +94,15 @@ Pianificare `backup.sh` ogni notte (cron o scheduler del provider) e `restore-ch
 
 - Migration 025 adds device config and commands (delivered on check-in, acknowledged once); 026 adds `label_templates`; 027 adds `automation_endpoints` and `automation_deliveries`. They run automatically on API start; check the Render logs.
 - The API process also runs the automation sender (retries with backoff, every few seconds). With several API instances each delivery is claimed with a row lock, so it is sent once.
-- Privacy: handhelds keep a copy of company data in the browser (IndexedDB) for offline use; it is deleted on sign-out. Reopening the app requires an online session check before it loads the local copy. Use device lock or MDM on shared terminals.
+- Privacy: handhelds keep a copy of company data in the browser (IndexedDB) for offline use; it is deleted on sign-out or when the server says the session ended. Use device lock or MDM on shared terminals.
+- **Palmari senza rete** (migrazione: nessuna, tutto sul dispositivo):
+  - Pagine: dopo il primo accesso online il palmare salva da solo tutte le schermate (ricevimento, stoccaggio, spostamento, prelievo, conteggio, ricerca) e i loro script; si può spegnere e riaccendere senza rete.
+  - **Riapertura offline**: se il server non risponde, il palmare riparte dall'ultima copia per la stessa persona che era entrata, solo sulle pagine `/handheld`, per al massimo `NEXT_PUBLIC_OFFLINE_MAX_HOURS` ore dall'ultimo contatto col server (predefinito 72; `0` la spegne; è letta alla compilazione del web). Appena torna la rete l'accesso viene verificato: se è scaduto, torna il login e la copia è cancellata; le modifiche in coda restano e partono dopo un nuovo accesso della stessa persona.
+  - **Cosa si può fare**: prelievo, conteggio, ricevimento (a fine ricevimento), spostamento/stoccaggio, ricerca. Ogni modifica va in coda con una chiave anti-duplicato o come valore assoluto, quindi un invio ripetuto non raddoppia nulla. Le schermate mostrano subito l'effetto (la riga prelevata non viene riproposta, la giacenza spostata non viene offerta due volte).
+  - **Se il dispositivo non riesce a salvare** (memoria piena) l'app lo dice e non finge: non proseguire. Il palmare chiede al browser di non cancellare questi dati (`storage.persist`).
+  - **Modifiche rifiutate** dal server al rientro (es. l'ordine è stato annullato nel frattempo) restano in elenco (icona nuvola) con "Riprova" e "Scarta"; non spariscono mai da sole.
+  - **Non è offline**: creare ordini/ASN, rettifiche, resi, kit, LPN e tutto il resto: servono la rete. Il blocco "solo palmari registrati" è controllato dal server all'invio: un palmare spento mentre era offline viene rifiutato al rientro.
+  - Rischio da conoscere: chi ha in mano un palmare già sbloccato vede la copia anche senza rete. Usare blocco schermo/MDM e uscire a fine turno.
 - Task claims and skills are not enforced by the server; the hazmat rule is not enforced server-side.
 - Automation: signing secret and inbound key are shown once and stored; losing them means removing and re-adding the endpoint. The server only calls https addresses, or http addresses in private ranges, and refuses loopback, link-local and cloud metadata addresses after resolving the name.
 

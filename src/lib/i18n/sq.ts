@@ -3093,4 +3093,6 @@ export const sq: Record<string, string> = {
   "Unit code": "Kodi i njësisë",
   "We send": "Dërgojmë",
   "What a partner calls a product, and how many of ours that is. A case GTIN of 12 units orders 12 and is answered in cases.": "Si e quan një partner një produkt dhe sa nga njësitë tona është. Një GTIN kutie me 12 porosit 12 dhe përgjigjet në kuti.",
+  "Sign in again to send {n} saved changes": "Hyr përsëri për të dërguar {n} ndryshime të ruajtura",
+  "Working without a connection. Your sign-in is checked when the network returns; what you scan is kept and sent then.": "Po punon pa lidhje. Hyrja kontrollohet kur kthehet rrjeti; ajo që skanon ruhet dhe dërgohet atëherë.",
 };

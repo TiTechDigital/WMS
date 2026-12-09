@@ -3093,4 +3093,6 @@ export const it: Record<string, string> = {
   "Unit code": "Codice unità",
   "We send": "Inviamo",
   "What a partner calls a product, and how many of ours that is. A case GTIN of 12 units orders 12 and is answered in cases.": "Come un partner chiama un prodotto e quante delle nostre unità sono. Un GTIN di cartone da 12 ordina 12 unità e si risponde in cartoni.",
+  "Sign in again to send {n} saved changes": "Accedi di nuovo per inviare {n} modifiche salvate",
+  "Working without a connection. Your sign-in is checked when the network returns; what you scan is kept and sent then.": "Stai lavorando senza connessione. L'accesso viene verificato quando torna la rete; ciò che scansioni resta salvato e viene inviato allora.",
 };

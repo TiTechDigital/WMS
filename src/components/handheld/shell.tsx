@@ -20,6 +20,8 @@ import { PwaRegister } from "@/components/layout/pwa";
 import { QueueBadge } from "./queue-badge";
 import { DeviceGate } from "./enroll";
 
+export const HANDHELD_PAGES = ["/handheld", ...["receive", "putaway", "move", "pick", "count", "lookup"].map((f) => `/handheld/${f}`)];
+
 /** Frame for the handheld screens: no sidebar, big targets, a status strip, and an optional kiosk mode (fullscreen, screen kept awake). */
 export function HandheldShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -30,7 +32,7 @@ export function HandheldShell({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [path, router]);
   const { warehouseId } = useWms();
-  const { user } = useAuth();
+  const { user, offlineSession } = useAuth();
   const online = useOnline();
   const [sound, setSound] = React.useState(true);
   const [kiosk, setKiosk] = React.useState(false);
@@ -86,6 +88,11 @@ export function HandheldShell({ children }: { children: React.ReactNode }) {
     const id = setInterval(() => setSavedAt(apiSession.snapshotAt), 1000);
     return () => clearInterval(id);
   }, []);
+  // Keep every handheld screen on the device, so it can be switched on and used with no connection at all.
+  React.useEffect(() => {
+    if (!ready || !online || !("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
+    void navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: "warm", urls: HANDHELD_PAGES })).catch(() => undefined);
+  }, [ready, online]);
   const home = path === "/handheld";
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col bg-background text-foreground">
@@ -106,6 +113,7 @@ export function HandheldShell({ children }: { children: React.ReactNode }) {
         <LanguageSwitcher />
       </header>
       {newer && <button type="button" data-testid="update-ready" onClick={() => location.reload()} className="bg-info-soft px-3 py-2 text-left text-sm font-semibold text-info-text">{t("A new version is ready. Tap to update.")}</button>}
+      {offlineSession && <p role="status" data-testid="offline-session" className="bg-warning-soft px-3 py-1.5 text-xs font-semibold text-warning-text">{t("Working without a connection. Your sign-in is checked when the network returns; what you scan is kept and sent then.")}</p>}
       {savedAt && <p role="status" data-testid="saved-copy" className="bg-warning-soft px-3 py-1.5 text-xs text-warning-text">{t("Showing the copy saved on this device {when}. It updates when the connection returns.", { when: formatRelative(savedAt) })}</p>}
       <main className="flex-1 space-y-3 p-3"><DeviceGate>{ready ? children : <p role="status" className="p-6 text-center text-muted-foreground">{t("Loading…")}</p>}</DeviceGate></main>
     </div>

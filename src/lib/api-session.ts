@@ -33,6 +33,8 @@ export const apiSession = {
   locationIds: new Map<string, { id: string; code: string; type: string }[]>(),
   /** Reload server state into the store; registered by ApiSync. */
   refresh: async (): Promise<void> => {},
+  /** Show the last copy again with the changes waiting to be sent laid over it (after one was saved on the device). Registered by ApiSync. */
+  reapply: (): void => {},
   /** True once the first server data has been handed to the store. Screens that act on scans wait for it. */
   hydrated: false,
   /** When the data on screen was saved, if it came from this device's copy and the server has not answered yet. */
@@ -48,7 +50,7 @@ export async function runServer(label: string, call: () => Promise<unknown>): Pr
   const { toast } = await import("sonner");
   try {
     const r = await call();
-    if ((r as { queued?: boolean } | undefined)?.queued) { toast.warning(tr("Saved on this device"), { description: tr("There is no connection. It will be sent when the network is back.") }); return true; }
+    if ((r as { queued?: boolean } | undefined)?.queued) { apiSession.reapply(); toast.warning(tr("Saved on this device"), { description: tr("There is no connection. It will be sent when the network is back.") }); return true; }
     await apiSession.refresh();
     toast.success(label);
     return true;

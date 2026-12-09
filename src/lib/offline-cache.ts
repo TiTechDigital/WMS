@@ -39,6 +39,9 @@ export const saveSnapshot = (s: Snapshot): Promise<boolean> => run("readwrite", 
 }).then(() => true, () => false);
 export const readSnapshot = (accountKey: string): Promise<Snapshot | null> =>
   run<Snapshot | undefined>("readonly", (st) => st.get(accountKey)).then((s) => (s && s.v === 2 ? s : null), () => null);
+/** The copy this device holds, whoever's it is (only one account is ever kept). Used to reopen the handheld without a connection. */
+export const readAnySnapshot = (): Promise<Snapshot | null> =>
+  run<Snapshot[]>("readonly", (st) => st.getAll() as IDBRequest<Snapshot[]>).then((all) => all.find((s) => s && s.v === 2) ?? null, () => null);
 export const clearSnapshot = (): Promise<boolean> => run("readwrite", (st) => st.clear()).then(() => true, () => false);
 
 /** Copies the id maps so later changes to the live ones cannot alter what was saved. */

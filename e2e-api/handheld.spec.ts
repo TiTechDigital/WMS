@@ -147,7 +147,7 @@ test("an Admin changes handheld rules on the server, and an enrolled device repo
   }
 });
 
-test("a restarted handheld verifies the session before showing saved stock", async ({ page, context }) => {
+test("a restarted handheld with no connection reopens from its saved copy, works, and is verified when the network returns", async ({ page, context }) => {
   const sup = await api("Supervisor");
   const src = await freeStock(sup, 5);
   await signIn(page, "Supervisor");
@@ -156,18 +156,18 @@ test("a restarted handheld verifies the session before showing saved stock", asy
   await expect(page.getByText(src.locationCode).first()).toBeVisible(); // online first: the page and a copy of the data are saved
   // The first visit may happen before the service worker takes over; a second one is certain to be saved by it.
   await page.reload();
-  await expect.poll(() => page.evaluate(async () => (await (await caches.open("stokka-pages-v2")).keys()).some((r) => new URL(r.url).pathname === "/handheld/lookup"))).toBe(true);
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open("stokka-pages-v3")).keys()).some((r) => new URL(r.url).pathname === "/handheld/lookup"))).toBe(true);
   await expect.poll(() => page.evaluate(() => new Promise<boolean>((r) => { const q = indexedDB.open("stokka-offline"); q.onsuccess = () => { try { const g = q.result.transaction("snapshot").objectStore("snapshot").count(); g.onsuccess = () => r(!!g.result); g.onerror = () => r(false); } catch { r(false); } }; q.onerror = () => r(false); }))).toBe(true);
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page).toHaveURL(/\/login/);
-  await expect(page.getByTestId("saved-copy")).toHaveCount(0);
-  await expect(page.getByText(src.locationCode)).toHaveCount(0);
-  await context.setOffline(false);
-  await page.goto("/handheld/lookup");
+  // The same person, from this device's own copy, flagged as unverified until the server answers.
+  await expect(page).toHaveURL(/\/handheld\/lookup/);
+  await expect(page.getByTestId("offline-session")).toBeVisible();
   await scan(page, src.sku);
   await expect(page.getByText(src.locationCode).first()).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByTestId("offline-session")).toBeHidden({ timeout: 30_000 });
   sup.dispose();
 });
 

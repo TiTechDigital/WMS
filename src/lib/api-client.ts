@@ -123,7 +123,11 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
       res = await send(method, path, body, getLocale(), accountKey);
     } catch (e) {
       // No network: keep a write that is safe to repeat and send it when the connection returns.
-      if (looksOffline(e) && isQueueable(method, path, body) && enqueue({ method, path, body, locale: getLocale() })) return { queued: true } as T;
+      if (looksOffline(e) && isQueueable(method, path, body)) {
+        if (enqueue({ method, path, body, locale: getLocale() })) return { queued: true } as T;
+        // Not saved: say so plainly, so nobody carries on believing the scan was kept.
+        throw new ApiError(507, "storage_full", "There is no connection and this device could not keep the change (storage full, or nobody signed in). Do not continue; free space or reconnect.");
+      }
       throw e;
     }
     const text = await res.text();

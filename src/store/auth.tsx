@@ -3,7 +3,8 @@
 import * as React from "react";
 import { applySession, CURRENT_USER, type SessionUser } from "@/lib/session";
 import { API_MODE, api, apiSession } from "@/lib/api-session";
-import { clearSnapshot } from "@/lib/offline-cache";
+import { clearSnapshot, readAnySnapshot } from "@/lib/offline-cache";
+import { offlineSessionAllowed } from "@/lib/offline-session";
 import { cleanQueue, setQueueOwner } from "@/lib/offline-queue";
 import { ApiError } from "@/lib/api-client";
 import { can as canRole, ROLES, type AppRole, type Permission } from "@/lib/domain/permissions";
@@ -22,6 +23,8 @@ interface AuthCtx {
   signIn: (u: SessionUser) => void;
   signOut: () => void;
   /** API mode: real sign-in against the server. Rejects with the server's message. */
+  /** True while the handheld was reopened without a connection and the sign-in has not been checked with the server yet. */
+  offlineSession: boolean;
   signInWithPassword: (tenant: string, email: string, password: string, code?: string) => Promise<SessionUser>;
 }
 const Ctx = React.createContext<AuthCtx | null>(null);
@@ -40,19 +43,38 @@ const isUser = (v: unknown): v is SessionUser => {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = React.useState<SessionUser | null>(null);
   const [status, setStatus] = React.useState<Status>("loading");
+  const [offlineSession, setOfflineSession] = React.useState(false);
 
   React.useEffect(() => {
     if (API_MODE) {
       // The session is a server cookie we cannot read: ask the server who we are.
-      api.me().then((u) => {
+      const verify = () => api.me().then((u) => {
         const s = fromApi(u);
         applySession(s);
         setQueueOwner(s.accountKey ?? null);
         cleanQueue();
         setUser(s);
         setStatus("authed");
-      }).catch((e: unknown) => {
-        if (e instanceof ApiError && e.status === 401) void clearSnapshot();
+        setOfflineSession(false);
+      });
+      verify().catch(async (e: unknown) => {
+        if (e instanceof ApiError && e.status === 401) { void clearSnapshot(); setQueueOwner(null); setStatus("anon"); return; }
+        // No answer at all (no connection): on a handheld that was signed in before, carry on from this device's copy, for a limited time.
+        const snap = e instanceof ApiError && e.status < 500 ? null : await readAnySnapshot();
+        if (snap && offlineSessionAllowed(snap.savedAt, location.pathname)) {
+          const s = snap.user;
+          applySession(s);
+          setQueueOwner(s.accountKey ?? null);
+          setUser(s);
+          setOfflineSession(true);
+          setStatus("authed");
+          // As soon as the server can be reached, check the sign-in for real. Refused: back to the sign-in page.
+          const check = () => verify().then(() => window.removeEventListener("online", check)).catch((err: unknown) => {
+            if (err instanceof ApiError && err.status === 401) window.dispatchEvent(new Event("wms:session-expired"));
+          });
+          window.addEventListener("online", check);
+          return;
+        }
         setQueueOwner(null);
         setStatus("anon");
       });
@@ -123,8 +145,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const modules = React.useMemo(() => effectiveModules(user?.role ?? CURRENT_USER.role, user ?? {}), [user]);
   const value = React.useMemo<AuthCtx>(
-    () => ({ status, user, signIn, signOut, signInWithPassword, can: (p) => canRole(user?.role ?? CURRENT_USER.role, p), modules, canSee: (m) => modules.has(m) }),
-    [status, user, signIn, signOut, signInWithPassword, modules]
+    () => ({ status, user, offlineSession, signIn, signOut, signInWithPassword, can: (p) => canRole(user?.role ?? CURRENT_USER.role, p), modules, canSee: (m) => modules.has(m) }),
+    [status, user, offlineSession, signIn, signOut, signInWithPassword, modules]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

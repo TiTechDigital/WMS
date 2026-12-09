@@ -121,7 +121,7 @@ Fai un giro completo con dati reali del cliente, con le persone del cliente:
 - [ ] Fattura del periodo di prova controllata a mano.
 - [ ] **Controllo contabile:** giacenza per prodotto = somma del libro movimenti (il sistema ha il controllo del ledger; usalo).
 - [ ] Prestazioni con il volume reale (liste di ordini, ricerca, import grandi).
-- [ ] Connessione scarsa in magazzino: il palmare si comporta bene offline/riprovando?
+- [ ] **Prova offline sul palmare vero**: accedi online, apri ogni schermata una volta, metti in modalità aereo, spegni e riaccendi il palmare, poi preleva, conta, ricevi e sposta. Riattiva la rete: l'icona nuvola si svuota e le giacenze tornano giuste. Prova anche uno scanner Bluetooth/wedge e la scadenza (`NEXT_PUBLIC_OFFLINE_MAX_HOURS`).
 - [ ] Accessibilità e lingua: italiano (o albanese) corretto nelle schermate che usano.
 
 ### B8. Avvio

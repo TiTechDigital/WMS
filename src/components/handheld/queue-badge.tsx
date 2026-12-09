@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { CloudUpload } from "lucide-react";
-import { discard, useQueue } from "@/lib/offline-queue";
+import { discard, retry, useQueue } from "@/lib/offline-queue";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { t } from "@/lib/i18n";
 
@@ -27,7 +27,7 @@ export function QueueBadge() {
             {q.map((c) => (
               <div key={c.id} className="rounded-md border p-2 text-xs">
                 <p className="font-mono break-all">{c.method} {c.path.replace(/^\/sites\/[^/]+/, "")}</p>
-                {c.failed && <p className="mt-1 text-danger-text">{c.failed} <button type="button" className="underline" onClick={() => discard(c.id)}>{t("Discard")}</button></p>}
+                {c.failed && <p className="mt-1 text-danger-text">{c.failed} <button type="button" className="underline" onClick={() => retry(c.id)}>{t("Try again")}</button> <button type="button" className="underline" onClick={() => discard(c.id)}>{t("Discard")}</button></p>}
               </div>
             ))}
           </DialogBody>

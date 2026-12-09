@@ -25,9 +25,16 @@ const emit = () => listeners.forEach((l) => l());
 export function readQueue(): QueuedCall[] {
   try { return JSON.parse(localStorage.getItem(KEY) ?? "[]") as QueuedCall[]; } catch { return []; }
 }
-function write(q: QueuedCall[]) {
-  try { localStorage.setItem(KEY, JSON.stringify(q)); } catch { /* storage full or blocked */ }
+/** Returns false when the browser would not keep it (storage full or blocked): the caller must then say so instead of claiming it was saved. */
+function write(q: QueuedCall[]): boolean {
+  let ok = true;
+  try { localStorage.setItem(KEY, JSON.stringify(q)); } catch { ok = false; }
   emit();
+  return ok;
+}
+/** Asks the browser not to evict this device's saved work under storage pressure. Safe to call often. */
+export async function keepStorage(): Promise<boolean> {
+  try { return (await navigator.storage?.persist?.()) ?? false; } catch { return false; }
 }
 /** The person signed in on this device. Set by the auth store; queued changes are tagged with it and replayed only for them. */
 let owner: string | null = null;
@@ -43,18 +50,27 @@ export function cleanQueue(now = Date.now()) {
 }
 export function enqueue(c: Omit<QueuedCall, "id" | "at" | "by">) {
   if (!owner) return false;
-  write([...readQueue(), { ...c, by: owner, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: Date.now() }]);
-  return true;
+  const before = readQueue();
+  const ok = write([...before, { ...c, by: owner, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: Date.now() }]);
+  if (!ok) { try { localStorage.setItem(KEY, JSON.stringify(before)); } catch { /* nothing more to do */ } emit(); }
+  return ok;
 }
 export function discard(id: string) { write(readQueue().filter((c) => c.id !== id)); }
+/** Puts a refused change back in line to be sent again (after the cause was fixed, e.g. the stock arrived). */
+export function retry(id: string) { write(readQueue().map((c) => (c.id === id ? { ...c, failed: undefined } : c))); }
+/** The changes that belong to the person signed in now. */
+export const mine = (): QueuedCall[] => readQueue().filter((c) => owner && c.by === owner);
+export const queueOwner = () => owner;
 
 export const looksOffline = (e: unknown) => typeof navigator !== "undefined" && (navigator.onLine === false || e instanceof TypeError);
 
 let flushing = false;
 /** Sends the queued calls in order. A call the server refuses is kept, marked as failed, so nobody loses it silently. Returns how many went through. */
+export let lastFlushStopped: number | null = null;
 export async function flushQueue(send: (c: QueuedCall) => Promise<{ ok: boolean; status: number; message?: string }>): Promise<number> {
   if (flushing) return 0;
   flushing = true;
+  lastFlushStopped = null;
   let done = 0;
   try {
     for (const c of readQueue()) {
@@ -63,7 +79,7 @@ export async function flushQueue(send: (c: QueuedCall) => Promise<{ ok: boolean;
       let r;
       try { r = await send(c); } catch { break; } // still offline: try again later
       if (r.ok) { write(readQueue().filter((x) => x.id !== c.id)); done++; }
-      else if (r.status >= 500 || r.status === 429 || r.status === 401) break;
+      else if (r.status >= 500 || r.status === 429 || r.status === 401) { lastFlushStopped = r.status; break; }
       else write(readQueue().map((x) => (x.id === c.id ? { ...x, failed: r.message ?? `Error ${r.status}` } : x)));
     }
   } finally { flushing = false; }
