@@ -13,6 +13,7 @@ import { Field } from "@/components/shared/form-field";
 import { api } from "@/lib/api-session";
 import type { CarrierKind, ChannelAccount, ChannelIssue } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
+import { CHANNEL_GUIDES } from "@/lib/domain/channel-guides";
 import { t } from "@/lib/i18n";
 
 const logo = (kind: string) => <img src={`/channels/${kind}.svg`} alt="" aria-hidden width={32} height={32} className="shrink-0 rounded-md" />; // eslint-disable-line @next/next/no-img-element
@@ -130,6 +131,13 @@ export function ChannelsCard() {
               </Field>
               <Field label={t("Client name (optional)")} hint={t("For a shop that belongs to one of your clients. Only that client's products are matched and sent.")}><Input value={customer} onChange={(e) => setCustomer(e.target.value)} maxLength={120} /></Field>
             </div>
+            {CHANNEL_GUIDES[kind] && (
+              <details className="rounded-md border bg-subtle px-3 py-2 text-sm">
+                <summary className="cursor-pointer font-medium">{t(CHANNEL_GUIDES[kind].title)}</summary>
+                <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">{CHANNEL_GUIDES[kind].steps.map((x) => <li key={x}>{t(x)}</li>)}</ol>
+                {CHANNEL_GUIDES[kind].note && <p className="mt-2 text-xs text-muted-foreground">{t(CHANNEL_GUIDES[kind].note!)}</p>}
+              </details>
+            )}
             {def?.fields.length ? <div className="grid gap-3 md:grid-cols-2">{def.fields.map((f) => (
               <Field key={f.key} label={f.label} required={f.required} hint={f.help}>
                 <Input type={f.secret ? "password" : "text"} autoComplete="off" value={values[f.key] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
