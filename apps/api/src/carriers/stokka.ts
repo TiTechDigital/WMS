@@ -1,7 +1,7 @@
 import { money, need, needSender } from "./common.js";
 import { easypost } from "./easypost.js";
 import { sendcloud } from "./sendcloud.js";
-import { CarrierError, type AdapterContext, type CarrierAdapter, type CreatedShipment, type Rate, type ShipmentRequest, type TrackEvent } from "./types.js";
+import { CarrierError, type AdapterContext, type CarrierAdapter, type CreatedShipment, type Rate, type ServicePoint, type ServicePointQuery, type ShipmentRequest, type TrackEvent } from "./types.js";
 
 /**
  * Stokka Shipping: the company ships through Stokka's own EasyPost and Sendcloud accounts and pays Stokka. The company enters no keys.
@@ -58,6 +58,11 @@ export const stokka: CarrierAdapter = {
     return { ok: true, message: "Stokka Shipping is ready." };
   },
   async rates(ctx, req) { return (await priced(ctx, req)).map((x) => x.rate); },
+  async servicePoints(ctx, q: ServicePointQuery): Promise<ServicePoint[]> {
+    const c = sub(ctx, "sc");
+    if (!c) throw new CarrierError("Pickup points need Sendcloud, which is not switched on for this server.", 422);
+    return sendcloud.servicePoints!(c, q);
+  },
   async create(ctx, req): Promise<CreatedShipment> {
     const [p, inner] = split(req.service ?? "");
     const hit = (await priced(ctx, req)).find((x) => x.p === p && x.inner === inner);

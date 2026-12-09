@@ -1,6 +1,6 @@
 import { call, ensureOk, download, get, str, arr, basic, brief } from "./http.js";
 import { mapStatus, money, need, needSender } from "./common.js";
-import { CarrierError, type AdapterContext, type CarrierAdapter, type Rate, type ShipmentRequest, type TrackEvent } from "./types.js";
+import { CarrierError, type AdapterContext, type CarrierAdapter, type Rate, type ServicePoint, type ServicePointQuery, type ShipmentRequest, type TrackEvent } from "./types.js";
 
 /**
  * Sendcloud (https://api.sendcloud.dev): one account that reaches DPD, PostNL, bpost, Colissimo, Chronopost, Mondial Relay, Correos, SEUR, Royal Mail,
@@ -8,9 +8,10 @@ import { CarrierError, type AdapterContext, type CarrierAdapter, type Rate, type
  */
 const base = "https://panel.sendcloud.sc/api/v2";
 const hdr = (ctx: AdapterContext) => ({ Authorization: basic(ctx.credentials.publicKey, ctx.credentials.secretKey), "Content-Type": "application/json", Accept: "application/json" });
+const pointsBase = "https://servicepoints.sendcloud.sc/api/v2";
 const FILES = /(^|\.)sendcloud\.(sc|dev)$/i;
 
-interface Method { id: number; name: string; carrier: string; min: number; max: number; price: number; days: number | null }
+interface Method { id: number; name: string; carrier: string; min: number; max: number; price: number; days: number | null; point: boolean }
 async function methods(ctx: AdapterContext, req: ShipmentRequest): Promise<Method[]> {
   const q = `to_country=${encodeURIComponent(req.to.country)}${ctx.config.senderAddressId ? `&sender_address=${encodeURIComponent(String(ctx.config.senderAddressId))}` : ""}`;
   const r = await call(ctx.fetch, `${base}/shipping_methods?${q}`, { headers: hdr(ctx) });
@@ -21,7 +22,7 @@ async function methods(ctx: AdapterContext, req: ShipmentRequest): Promise<Metho
     const min = Number(get(m, "min_weight")), max = Number(get(m, "max_weight"));
     if (!country || (Number.isFinite(min) && kg < min) || (Number.isFinite(max) && kg > max)) return [];
     const lead = Number(get(country, "lead_time_hours"));
-    return [{ id: Number(get(m, "id")), name: str(get(m, "name")), carrier: str(get(m, "carrier")), min, max, price: money(get(country, "price") ?? get(m, "price")), days: Number.isFinite(lead) && lead > 0 ? Math.ceil(lead / 24) : null }];
+    return [{ id: Number(get(m, "id")), name: str(get(m, "name")), carrier: str(get(m, "carrier")), min, max, price: money(get(country, "price") ?? get(m, "price")), days: Number.isFinite(lead) && lead > 0 ? Math.ceil(lead / 24) : null, point: str(get(m, "service_point_input")) === "required" }];
   });
 }
 const houseNo = (street: string) => street.match(/^(.*?)[\s,]+(\d+\s?[A-Za-z]?)$/);
@@ -36,17 +37,29 @@ export const sendcloud: CarrierAdapter = {
   validate(config, credentials) { need(credentials, ["publicKey", "secretKey"]); needSender(config); },
   async test(ctx) { const r = await call(ctx.fetch, `${base}/user`, { headers: hdr(ctx) }); ensureOk(r, "signing in to Sendcloud"); return { ok: true, message: "Sendcloud accepted the keys." }; },
   async rates(ctx, req): Promise<Rate[]> {
-    return (await methods(ctx, req)).map((m) => ({ service: String(m.id), serviceName: `${m.carrier ? m.carrier.toUpperCase() + " " : ""}${m.name}`, cost: money(m.price * req.parcels.length), currency: "EUR", transitDays: m.days, estimated: false }));
+    return (await methods(ctx, req)).map((m) => ({ service: String(m.id), serviceName: `${m.carrier ? m.carrier.toUpperCase() + " " : ""}${m.name}`, cost: money(m.price * req.parcels.length), currency: "EUR", transitDays: m.days, estimated: false, ...(m.point ? { needsServicePoint: true, pointCarrier: m.carrier } : {}) }));
+  },
+  async servicePoints(ctx, q: ServicePointQuery): Promise<ServicePoint[]> {
+    const url = `${pointsBase}/service-points/?country=${encodeURIComponent(q.country.toUpperCase())}&postal_code=${encodeURIComponent(q.postalCode)}&carrier=${encodeURIComponent(q.carrier)}&radius=5000`;
+    const r = await call(ctx.fetch, url, { headers: hdr(ctx) });
+    if (r.status === 400 && /not activated/i.test(r.text)) throw new CarrierError("Pickup points are switched off for this Sendcloud integration. Turn on \"Enable service point delivery\" in the Sendcloud panel.", 422);
+    ensureOk(r, "looking up Sendcloud pickup points");
+    return arr(r.json).slice(0, 25).map((p) => {
+      const d = Number(get(p, "distance"));
+      return { id: str(get(p, "id")), name: str(get(p, "name")), street: [str(get(p, "street")), str(get(p, "house_number"))].filter(Boolean).join(" "), postalCode: str(get(p, "postal_code")), city: str(get(p, "city")), distanceM: Number.isFinite(d) ? Math.round(d) : null };
+    }).filter((p) => p.id);
   },
   async create(ctx, req) {
     if (!req.service) throw new CarrierError("Pick a shipping method first.", 422);
+    const needs = (await methods(ctx, req).catch(() => [])).find((m) => String(m.id) === req.service)?.point;
+    if (needs && !req.servicePoint) throw new CarrierError("This service delivers to a pickup point. Choose one first.", 422);
     const done: { id: string; tracking: string; label: string | null }[] = [];
     try {
       for (const [i, p] of req.parcels.entries()) {
         const hn = houseNo(req.to.street1);
         const parcel = { name: req.to.name, company_name: req.to.company, address: hn ? hn[1] : req.to.street1, house_number: hn ? hn[2] : undefined, address_2: req.to.street2, city: req.to.city, postal_code: req.to.postalCode, country: req.to.country,
           telephone: req.to.phone, email: req.to.email, weight: Math.max(0.01, p.weightKg).toFixed(3), order_number: `${req.reference}-${i + 1}`, shipment: { id: Number(req.service) }, request_label: true,
-          sender_address: ctx.config.senderAddressId ? Number(ctx.config.senderAddressId) : undefined, length: p.lengthCm, width: p.widthCm, height: p.heightCm };
+          sender_address: ctx.config.senderAddressId ? Number(ctx.config.senderAddressId) : undefined, to_service_point: needs ? Number(req.servicePoint) : undefined, length: p.lengthCm, width: p.widthCm, height: p.heightCm };
         const r = await call(ctx.fetch, `${base}/parcels`, { method: "POST", headers: hdr(ctx), body: JSON.stringify({ parcel }) });
         ensureOk(r, "creating the Sendcloud parcel");
         const pr = get(r.json, "parcel");

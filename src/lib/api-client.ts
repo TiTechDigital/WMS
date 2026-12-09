@@ -60,7 +60,8 @@ export interface CarrierAccount { id: string; kind: string; name: string; active
 export interface CarrierAccountInput { kind: string; catalogId?: string; name: string; active: boolean; testMode: boolean; sender: CarrierAddress; config: Record<string, unknown>; credentials: Record<string, string> }
 export interface LiveRequest { orderId: string; parcels: { cartonCode: string; weightKg: number; lengthCm?: number; widthCm?: number; heightCm?: number; items: { productId: string; quantity: number }[] }[]; shipTo?: CarrierAddress }
 export interface CarrierRequest { id: string; company: string; companySlug: string; name: string; catalogId: string | null; config: Record<string, unknown> & { sender?: CarrierAddress }; status: "pending" | "approved" | "rejected"; note: string | null; submittedAt: string | null; reviewedAt: string | null; reviewedBy: string | null }
-export interface CarrierRateResult { accountId: string; carrier: string; kind: string; error: string | null; rates: { service: string; serviceName: string; cost: number; currency: string; transitDays: number | null; estimated: boolean }[] }
+export interface CarrierRateResult { accountId: string; carrier: string; kind: string; error: string | null; rates: { service: string; serviceName: string; cost: number; currency: string; transitDays: number | null; estimated: boolean; needsServicePoint?: boolean; pointCarrier?: string }[] }
+export interface ServicePoint { id: string; name: string; street: string; postalCode: string; city: string; distanceM: number | null }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
   async function send(method: string, path: string, body: unknown, locale: string, accountKey?: string): Promise<Response> {
@@ -239,7 +240,8 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     deleteCarrierAccount: (id: string) => call<{ ok: boolean }>("DELETE", `/carriers/accounts/${id}`),
     testCarrierAccount: (id: string) => call<{ ok: boolean; message: string }>("POST", `/carriers/accounts/${id}/test`),
     carrierRates: (siteId: string, body: LiveRequest) => call<{ shipTo: CarrierAddress; results: CarrierRateResult[] }>("POST", `${site(siteId)}/carriers/rates`, body),
-    buyLiveLabel: (siteId: string, body: LiveRequest & { accountId: string; service: string }) => call<{ id: string; trackings: string[] }>("POST", `${site(siteId)}/shipments/live`, body),
+    servicePoints: (siteId: string, body: { accountId: string; carrier: string; country: string; postalCode: string }) => call<{ points: ServicePoint[] }>("POST", `${site(siteId)}/carriers/service-points`, body),
+    buyLiveLabel: (siteId: string, body: LiveRequest & { accountId: string; service: string; servicePoint?: string }) => call<{ id: string; trackings: string[] }>("POST", `${site(siteId)}/shipments/live`, body),
     trackShipment: (siteId: string, id: string) => call<{ trackingStatus: string; events: { tracking: string; status: string; description: string; location: string | null; occurredAt: string }[]; note?: string }>("POST", `${site(siteId)}/shipments/${id}/track`),
     labelUrl: (siteId: string, id: string, carton = 1) => `${baseUrl}${site(siteId)}/shipments/${id}/label?carton=${carton}`,
     appointments: (siteId: string) => call<{ appointments: Record<string, unknown>[] }>("GET", `${site(siteId)}/dock-appointments`),

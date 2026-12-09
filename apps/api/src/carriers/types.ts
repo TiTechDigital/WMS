@@ -13,8 +13,12 @@ export interface Parcel { code: string; weightKg: number; lengthCm?: number; wid
 export interface ShipmentRequest {
   reference: string; from: Address; to: Address; parcels: Parcel[]; service?: string;
   codAmount?: number; currency?: string; contents?: string;
+  /** Pickup point (carrier's own id) when the chosen service delivers to a point instead of the door. */
+  servicePoint?: string;
 }
-export interface Rate { service: string; serviceName: string; cost: number; currency: string; transitDays: number | null; estimated: boolean }
+export interface Rate { service: string; serviceName: string; cost: number; currency: string; transitDays: number | null; estimated: boolean; /** Delivery goes to a pickup point the sender must choose. */ needsServicePoint?: boolean; /** Carrier code to search pickup points for. */ pointCarrier?: string }
+export interface ServicePoint { id: string; name: string; street: string; postalCode: string; city: string; distanceM: number | null; openNow?: boolean }
+export interface ServicePointQuery { country: string; postalCode: string; carrier: string }
 export type LabelFormat = "pdf" | "zpl" | "png" | "gif" | "svg";
 export interface CreatedParcel { code: string; tracking: string; carrierParcelId?: string; label: { format: LabelFormat; data: string } | null }
 export interface CreatedShipment { carrierShipmentId: string; parcels: CreatedParcel[]; cost: number | null; currency: string; /** Stokka Shipping only: what Stokka paid the aggregator (in the same currency), for the usage ledger. */ providerCost?: number; provider?: string }
@@ -36,6 +40,8 @@ export interface CarrierAdapter {
   test(ctx: AdapterContext): Promise<{ ok: boolean; message: string }>;
   rates(ctx: AdapterContext, req: ShipmentRequest): Promise<Rate[]>;
   create(ctx: AdapterContext, req: ShipmentRequest): Promise<CreatedShipment>;
+  /** Optional: pickup points near a postcode, for services that deliver to a point. */
+  servicePoints?(ctx: AdapterContext, q: ServicePointQuery): Promise<ServicePoint[]>;
   void(ctx: AdapterContext, shipment: { carrierShipmentId: string; trackings: string[]; reference: string }): Promise<void>;
   track(ctx: AdapterContext, tracking: string): Promise<TrackEvent[]>;
   trackingUrl(config: Record<string, unknown>, tracking: string): string | null;

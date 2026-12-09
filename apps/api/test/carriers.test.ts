@@ -453,6 +453,30 @@ describe("Sendcloud", () => {
     expect((await req("POST", site(`/shipments/${sh.id}/track`), cookie)).json().trackingStatus).toBe("delivered");
     expect((await req("POST", site(`/shipments/${sh.id}/void`), cookie, {})).json().status).toBe("voided");
   });
+
+  it("delivers to a pickup point: lists points, requires a choice, sends it with the parcel", async () => {
+    let sent: Record<string, unknown> | null = null;
+    script = (c) => {
+      if (c.url.includes("/shipping_methods")) return { status: 200, body: { shipping_methods: [{ id: 21, name: "Shop2Shop", carrier: "poste_it_delivery", min_weight: "0.001", max_weight: "5", service_point_input: "required", countries: [{ iso_2: "IT", price: 5.56 }] }] } };
+      if (c.url.startsWith("https://servicepoints.sendcloud.sc/api/v2/service-points/")) return { status: 200, body: [{ id: 9001, name: "Tabaccheria Rossi", street: "Via Roma", house_number: "5", postal_code: "28100", city: "Novara", distance: 420 }] };
+      if (c.url.endsWith("/api/v2/parcels")) { sent = (c.body as { parcel: Record<string, unknown> }).parcel; return { status: 200, body: { parcel: { id: 31, tracking_number: "SC31", label: { label_printer: "https://panel.sendcloud.sc/api/v2/labels/31" } } } }; }
+      if (c.url.endsWith("/labels/31")) return { status: 200, body: "%PDF-sc" };
+      return undefined;
+    };
+    const acc = (await connect("sendcloud", {}, { publicKey: "pk", secretKey: "sk" })).json().id;
+    const oid = await order();
+    const cookie = await as("Operator");
+    const rates = (await req("POST", site("/carriers/rates"), cookie, { orderId: oid, parcels: parcels(), shipTo: dest })).json().results[0].rates;
+    expect(rates[0]).toMatchObject({ service: "21", needsServicePoint: true, pointCarrier: "poste_it_delivery" });
+    const pts = (await req("POST", site("/carriers/service-points"), cookie, { accountId: acc, carrier: "poste_it_delivery", country: "IT", postalCode: "28100" })).json().points;
+    expect(pts).toEqual([{ id: "9001", name: "Tabaccheria Rossi", street: "Via Roma 5", postalCode: "28100", city: "Novara", distanceM: 420 }]);
+    const noPoint = await req("POST", site("/shipments/live"), cookie, { orderId: oid, accountId: acc, service: "21", parcels: parcels(), shipTo: dest });
+    expect(noPoint.statusCode).toBe(422);
+    const ok = await req("POST", site("/shipments/live"), cookie, { orderId: oid, accountId: acc, service: "21", parcels: parcels(), shipTo: dest, servicePoint: "9001" });
+    expect(ok.body).toContain("id");
+    expect(ok.statusCode).toBe(201);
+    expect(sent).toMatchObject({ to_service_point: 9001 });
+  });
 });
 
 describe("Stokka Shipping", () => {

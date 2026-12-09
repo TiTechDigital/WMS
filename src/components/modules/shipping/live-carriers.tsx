@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Field } from "@/components/shared/form-field";
 import { EmptyState } from "@/components/shared/empty-state";
 import { api } from "@/lib/api-session";
-import type { CarrierAccount, CarrierAddress, CarrierRateResult } from "@/lib/api-client";
+import type { CarrierAccount, CarrierAddress, CarrierRateResult, ServicePoint } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { CarrierLogo } from "@/components/shared/carrier-logo";
 import { t } from "@/lib/i18n";
@@ -34,6 +34,8 @@ export function LiveCarriers({ allowed }: { allowed: boolean }) {
   const [cartons, setCartons] = React.useState<Carton[]>([]);
   const [results, setResults] = React.useState<CarrierRateResult[] | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [points, setPoints] = React.useState<Record<string, ServicePoint[]>>({});
+  const [chosen, setChosen] = React.useState<Record<string, string>>({});
   const fail = (e: unknown) => toast.error((e as Error).message);
 
   React.useEffect(() => { void Promise.all([api.sites(), api.carrierAccounts()]).then(([s, a]) => { setSites(s.sites); setSiteId((cur) => cur || s.sites[0]?.id || ""); setAccounts(a.accounts); }).catch(fail); }, []);
@@ -50,7 +52,7 @@ export function LiveCarriers({ allowed }: { allowed: boolean }) {
   const open = orders.filter((o) => !live.has(o.number));
   function pick(id: string) {
     const o = orders.find((x) => x.id === id);
-    setOrderId(id); setResults(null);
+    setOrderId(id); setResults(null); setPoints({}); setChosen({});
     setTo(o?.shipTo ?? { ...blank, name: o?.customer ?? "" });
     setCartons(o ? [{ weight: "1", l: "30", w: "20", h: "15", qty: Object.fromEntries(o.lines.map((l) => [l.productId, String(l.quantity)])) }] : []);
   }
@@ -67,12 +69,20 @@ export function LiveCarriers({ allowed }: { allowed: boolean }) {
     setBusy(true);
     try { setResults((await api.carrierRates(siteId, body())).results); } catch (e) { fail(e); } finally { setBusy(false); }
   }
+  async function findPoints(accountId: string, service: string, carrier: string) {
+    setBusy(true);
+    try {
+      const r = await api.servicePoints(siteId, { accountId, carrier, country: to.country, postalCode: to.postalCode });
+      setPoints((p) => ({ ...p, [service]: r.points }));
+      if (!r.points.length) toast.error(t("No pickup point found near this postcode."));
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  }
   async function buy(accountId: string, service: string) {
     setBusy(true);
     try {
-      const r = await api.buyLiveLabel(siteId, { ...body(), accountId, service });
+      const r = await api.buyLiveLabel(siteId, { ...body(), accountId, service, servicePoint: chosen[service] });
       toast.success(t("Label bought"), { description: r.trackings.join(", ") });
-      setResults(null); setOrderId("");
+      setResults(null); setOrderId(""); setPoints({}); setChosen({});
       await refresh();
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
@@ -146,7 +156,17 @@ export function LiveCarriers({ allowed }: { allowed: boolean }) {
               <div key={x.service} className="flex flex-wrap items-center justify-between gap-2 border-t pt-1">
                 <span>{x.serviceName}{x.transitDays != null && ` · ${x.transitDays} ${t("day(s)")}`}{x.estimated && <Badge tone="warning" className="ml-2">{t("From your price table")}</Badge>}</span>
                 <span className="flex items-center gap-2"><span className="tabular">{x.cost.toFixed(2)} {x.currency}</span>
-                  <Button size="sm" disabled={busy || !allowed} onClick={() => buy(r.accountId, x.service)}>{t("Buy label")}</Button></span>
+                  {x.needsServicePoint && !chosen[x.service]
+                    ? <Button size="sm" variant="outline" disabled={busy || !allowed} onClick={() => findPoints(r.accountId, x.service, x.pointCarrier ?? "")}>{t("Find pickup points")}</Button>
+                    : <Button size="sm" disabled={busy || !allowed} onClick={() => buy(r.accountId, x.service)}>{t("Buy label")}</Button>}</span>
+                {x.needsServicePoint && (points[x.service]?.length ?? 0) > 0 && (
+                  <div className="w-full">
+                    <Select value={chosen[x.service] ?? ""} onValueChange={(v) => setChosen((c) => ({ ...c, [x.service]: v }))}>
+                      <SelectTrigger aria-label={t("Pickup point")}><SelectValue placeholder={t("Choose a pickup point")} /></SelectTrigger>
+                      <SelectContent>{points[x.service].map((p) => <SelectItem key={p.id} value={p.id}>{p.name} · {p.street}, {p.postalCode} {p.city}{p.distanceM != null && ` · ${(p.distanceM / 1000).toFixed(1)} km`}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
             ))}
           </div>

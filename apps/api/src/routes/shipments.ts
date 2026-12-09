@@ -27,7 +27,7 @@ const LiveParcels = z.array(z.object({
   lengthCm: z.number().min(1).max(400).optional(), widthCm: z.number().min(1).max(400).optional(), heightCm: z.number().min(1).max(400).optional(), items: Items,
 })).min(1).max(100);
 const Rates = z.object({ orderId: Id, parcels: LiveParcels, shipTo: AddressSchema.optional() });
-const Live = z.object({ orderId: Id, accountId: Id, service: z.string().trim().min(1).max(60), parcels: LiveParcels, shipTo: AddressSchema.optional(), codAmount: z.number().min(0).max(100000).optional(), contents: z.string().trim().max(60).optional() });
+const Live = z.object({ orderId: Id, accountId: Id, service: z.string().trim().min(1).max(60), parcels: LiveParcels, shipTo: AddressSchema.optional(), codAmount: z.number().min(0).max(100000).optional(), contents: z.string().trim().max(60).optional(), servicePoint: z.string().trim().min(1).max(40).optional() });
 
 type Tx = Pick<Db, "query">;
 interface PackedCarton { cartonCode: string; weightKg: number; items: { productId: string; quantity: number }[] }
@@ -138,6 +138,17 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
     return { shipTo: to, results };
   });
 
+  /** Pickup points near a postcode, for services that deliver to a point (Sendcloud). */
+  app.post("/sites/:siteId/carriers/service-points", async (req) => {
+    const u = requirePermission(req, "ship.label");
+    const { siteId } = Site.parse(req.params);
+    requireSite(u, siteId);
+    const b = z.object({ accountId: Id, carrier: z.string().trim().min(1).max(60), country: z.string().trim().length(2), postalCode: z.string().trim().min(2).max(12) }).parse(req.body);
+    const { adapter, ctx } = await carriers.account(db, u.tenantId, b.accountId);
+    if (!adapter.servicePoints) throw new HttpError(422, "no_service_points", "This carrier has no pickup-point search.");
+    try { return { points: await adapter.servicePoints(ctx, { country: b.country, postalCode: b.postalCode, carrier: b.carrier }) }; } catch (e) { return asHttp(e); }
+  });
+
   /** Buy the label from the carrier and record it. If we cannot save it after the carrier issued it, the label is cancelled again so nobody pays for a label we lost. */
   app.post("/sites/:siteId/shipments/live", async (req, reply) => {
     const u = requirePermission(req, "ship.label");
@@ -149,7 +160,7 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
     if (!to) throw new HttpError(422, "no_destination", "This order has no delivery address yet.");
     const { adapter, ctx, row } = await carriers.account(db, u.tenantId, b.accountId);
     if (!row.active) throw conflict("carrier_inactive", "This carrier account is switched off.");
-    const reqBody: ShipmentRequest = { reference: order.number, from: (ctx.config.sender ?? {}) as Address, to, service: b.service, codAmount: b.codAmount, contents: b.contents,
+    const reqBody: ShipmentRequest = { reference: order.number, from: (ctx.config.sender ?? {}) as Address, to, service: b.service, codAmount: b.codAmount, contents: b.contents, servicePoint: b.servicePoint,
       parcels: b.parcels.map((p) => ({ code: p.cartonCode, weightKg: p.weightKg, lengthCm: p.lengthCm, widthCm: p.widthCm, heightCm: p.heightCm })) };
     if (row.kind === "stokka") {
       const lim = (await db.query("SELECT credit_limit::float8 AS lim, (SELECT COALESCE(sum(price),0)::float8 FROM shipping_usage WHERE tenant_id = $1 AND invoiced_at IS NULL) AS owed FROM shipping_terms WHERE tenant_id = $1", [u.tenantId])).rows[0];
