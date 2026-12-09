@@ -17,6 +17,7 @@ const NewOrder = z.object({
   customer: z.string().trim().max(120).default(""),
   lines: z.array(z.object({ productId: Id, quantity: z.number().int().min(1).max(1_000_000) })).min(1).max(500),
   shipTo: AddressSchema.optional(),
+  carrier: z.string().trim().max(60).default(""),
 });
 
 async function lockOrder(tx: Tx, u: { tenantId: string }, siteId: string, id: string) {
@@ -49,7 +50,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     if (q.before) { const [at, id] = q.before.split("|"); args.push(at, id); where.push(`(o.created_at, o.id) < ($${args.length - 1}::timestamptz, $${args.length}::uuid)`); }
     if (q.q) { args.push(q.q.toLowerCase().replace(/[%_\\]/g, (c) => "\\" + c) + "%"); where.push(`(lower(o.number) LIKE $${args.length} OR lower(o.customer) LIKE $${args.length})`); }
     const { rows } = await db.query(
-      `SELECT o.id, o.number, o.customer, o.status, o.priority, o.created_at AS "createdAt", o.shipped_at AS "shippedAt", o.ship_to AS "shipTo", to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt", x.lines
+      `SELECT o.id, o.number, o.customer, o.status, o.priority, o.carrier, o.created_at AS "createdAt", o.shipped_at AS "shippedAt", o.ship_to AS "shipTo", to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt", x.lines
          FROM (SELECT * FROM orders o WHERE ${where.join(" AND ")} ORDER BY o.created_at DESC, o.id DESC LIMIT ${q.limit + 1}) o
          CROSS JOIN LATERAL (SELECT json_agg(json_build_object('id', l.id, 'productId', l.product_id, 'sku', p.sku, 'name', p.name, 'quantity', l.quantity, 'unitPrice', p.unit_price) ORDER BY p.sku) AS lines
                                FROM order_lines l JOIN products p ON p.id = l.product_id WHERE l.order_id = o.id) x
@@ -79,7 +80,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     const b = NewOrder.parse(req.body);
     const id = await withTx(db, async (tx) => {
       let o;
-      try { o = await tx.query("INSERT INTO orders(tenant_id, site_id, number, customer, created_by, ship_to) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [u.tenantId, siteId, b.number, b.customer, u.id, b.shipTo ? JSON.stringify(b.shipTo) : null]); }
+      try { o = await tx.query("INSERT INTO orders(tenant_id, site_id, number, customer, created_by, ship_to, carrier) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id", [u.tenantId, siteId, b.number, b.customer, u.id, b.shipTo ? JSON.stringify(b.shipTo) : null, b.carrier]); }
       catch (e) { if ((e as { code?: string }).code === "23505") throw conflict("duplicate_number", "An order with that number already exists."); throw e; }
       for (const l of b.lines) {
         const prod = (await tx.query("SELECT sku, owner FROM products WHERE id = $1 AND tenant_id = $2", [l.productId, u.tenantId])).rows[0];

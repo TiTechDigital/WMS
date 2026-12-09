@@ -92,3 +92,47 @@ describe("pick waves", () => {
     expect((await call("POST", "/pick-waves", sup, { kind: "batch", orderIds: ["00000000-0000-4000-8000-000000000000"] })).statusCode).toBe(422);
   });
 });
+
+describe("wave criteria, floor-plan zones and walking order", () => {
+  it("builds a wave from the most urgent orders, and only those of one carrier when asked", async () => {
+    const { sup, op } = await twoOrders();
+    await ctx.db.query("UPDATE orders SET carrier = 'DHL Express', priority = 'urgent' WHERE number = 'SO-2'");
+    const all = (await call("GET", "/pick-waves/eligible", op)).json().orders;
+    expect(all.map((o: { orderNumber: string; priority: string; carrier: string }) => [o.orderNumber, o.priority, o.carrier])).toEqual([["SO-2", "urgent", "DHL Express"], ["SO-1", "normal", ""]]);
+    expect((await call("GET", "/pick-waves/eligible?carrier=dhl%20express", op)).json().orders).toHaveLength(1);
+    expect((await call("GET", "/pick-waves/eligible?minPriority=high", op)).json().orders.map((o: { orderNumber: string }) => o.orderNumber)).toEqual(["SO-2"]);
+    expect((await call("GET", "/pick-waves/eligible?customer=nobody", op)).json().orders).toEqual([]);
+    expect((await call("POST", "/pick-waves", sup, { kind: "batch", carrier: "Poste" })).statusCode).toBe(422);
+    const made = (await call("POST", "/pick-waves", sup, { kind: "batch", maxOrders: 1 })).json();
+    expect((await call("GET", `/pick-waves/${made.id}`, op)).json().orders[0].order).toBe("SO-2"); // the urgent one goes first
+    expect((await call("GET", "/pick-waves/eligible", op)).json().orders.map((o: { orderNumber: string }) => o.orderNumber)).toEqual(["SO-1"]);
+  });
+
+  it("takes zones and the walking order from the floor plan", async () => {
+    const { sup, op } = await twoOrders();
+    const t = ctx.world.tenantId, s = ctx.world.siteId;
+    const item = async (kind: string, x: number, y: number, w: number, h: number, label: string, props: object) =>
+      (await ctx.db.query("INSERT INTO layout_items(id, tenant_id, site_id, kind, x, y, w, h, label, props) VALUES (gen_random_uuid(), $1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id", [t, s, kind, x, y, w, h, label, JSON.stringify(props)])).rows[0].id as string;
+    const rackA = await item("rack", 0, 0, 10, 1, "RA", { prefix: "RA", bays: 10, levels: 1, type: "pick-bin", capacity: 0, zone: "FAST" }); // far from the door, zone set on the rack
+    const rackB = await item("rack", 0, 10, 10, 1, "RB", { prefix: "RB", bays: 10, levels: 1, type: "pick-bin", capacity: 0 }); // near the door, inside the drawn zone COLD
+    await item("zone", 0, 9, 20, 5, "COLD", { code: "COLD", type: "cold" });
+    await item("door", 0, 20, 2, 2, "Dock", { type: "dock" });
+    await ctx.db.query("UPDATE locations SET layout_item_id = $2, bay = 9, level = 1 WHERE id = $1", [ctx.world.locationId, rackA]); // A-01
+    await ctx.db.query("UPDATE locations SET layout_item_id = $2, bay = 1, level = 1 WHERE id = $1", [ctx.world.location2Id, rackB]); // B-01
+    const made = (await call("POST", "/pick-waves", sup, { kind: "batch" })).json();
+    const w = (await call("GET", `/pick-waves/${made.id}`, op)).json();
+    expect(w.lines.map((l: { location: string; step: number; zone: string }) => [l.location, l.step, l.zone])).toEqual([["B-01", 1, "COLD"], ["A-01", 2, "FAST"]]);
+    expect(w.zones.map((z: { zone: string }) => z.zone)).toEqual(["COLD", "FAST"]);
+  });
+
+  it("a short pick can carry a reason, written to the audit log", async () => {
+    const { sup, op } = await twoOrders();
+    const made = (await call("POST", "/pick-waves", sup, { kind: "batch" })).json();
+    const a = (await call("GET", `/pick-waves/${made.id}`, op)).json().lines[0];
+    expect((await call("POST", `/pick-waves/${made.id}/pick`, op, { inventoryId: a.inventoryId, quantity: 3, shortReason: "bogus" })).statusCode).toBe(400);
+    expect((await call("POST", `/pick-waves/${made.id}/pick`, op, { inventoryId: a.inventoryId, quantity: 3, shortReason: "damaged" })).statusCode).toBe(200);
+    const rows = (await ctx.db.query("SELECT details FROM audit_log WHERE action = 'pick.short'")).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].details).toMatchObject({ location: "A-01", picked: 3, wanted: 5, reason: "damaged" });
+  });
+});

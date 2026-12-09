@@ -38,7 +38,7 @@ export const woocommerce: ChannelAdapter = {
         const name = `${str(get(s, "first_name"))} ${str(get(s, "last_name"))}`.trim() || `${str(get(b, "first_name"))} ${str(get(b, "last_name"))}`.trim();
         const has = str(get(s, "address_1")) && str(get(s, "city"));
         out.push({
-          externalId: str(get(o, "id")), number: str(get(o, "number")) || str(get(o, "id")), updatedAt: `${str(get(o, "date_modified_gmt"))}Z`, placedAt: `${str(get(o, "date_created_gmt"))}Z`, buyer: name,
+          externalId: str(get(o, "id")), number: str(get(o, "number")) || str(get(o, "id")), updatedAt: `${str(get(o, "date_modified_gmt"))}Z`, placedAt: `${str(get(o, "date_created_gmt"))}Z`, buyer: name, carrier: str(get(o, "shipping_lines", 0, "method_title")),
           shipTo: has ? { name: name || "Customer", company: str(get(s, "company")) || undefined, street1: str(get(s, "address_1")), street2: str(get(s, "address_2")) || undefined, city: str(get(s, "city")), postalCode: str(get(s, "postcode")), province: str(get(s, "state")) || undefined, country: str(get(s, "country")), phone: str(get(s, "phone")) || str(get(b, "phone")) || undefined, email: str(get(b, "email")) || undefined } : null,
           lines: arr(get(o, "line_items")).map((l) => ({ sku: str(get(l, "sku")), quantity: Number(get(l, "quantity")) || 0, title: str(get(l, "name")) })).filter((l) => l.quantity > 0),
         });

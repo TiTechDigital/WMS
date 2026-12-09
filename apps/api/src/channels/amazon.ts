@@ -62,7 +62,7 @@ export const amazon: ChannelAdapter = {
             if (a) { buyer = str(get(a, "Name")); shipTo = { name: buyer || "Customer", street1: str(get(a, "AddressLine1")), street2: str(get(a, "AddressLine2")) || undefined, city: str(get(a, "City")), postalCode: str(get(a, "PostalCode")), province: str(get(a, "StateOrRegion")) || undefined, country: str(get(a, "CountryCode")), phone: str(get(a, "Phone")) || undefined }; }
           }
         } catch { /* keep going without the address */ }
-        out.push({ externalId: id, number: id, updatedAt: str(get(o, "LastUpdateDate")), placedAt: str(get(o, "PurchaseDate")), buyer, shipTo,
+        out.push({ externalId: id, number: id, updatedAt: str(get(o, "LastUpdateDate")), placedAt: str(get(o, "PurchaseDate")), buyer, shipTo, carrier: str(get(o, "ShipServiceLevel")),
           lines: arr(get(items.json, "payload", "OrderItems")).map((l) => ({ sku: str(get(l, "SellerSKU")), quantity: Number(get(l, "QuantityOrdered")) || 0, title: str(get(l, "Title")) })).filter((l) => l.quantity > 0) });
       }
       next = str(get(r.json, "payload", "NextToken"));

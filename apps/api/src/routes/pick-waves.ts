@@ -6,6 +6,7 @@ import { requireAuth, requirePermission, requireSite } from "../plugins/auth.js"
 import { conflict, HttpError, notFound } from "../errors.js";
 import { emit } from "../services/automation.js";
 import { confirmLine } from "./pick-tasks.js";
+import { routeOrder } from "../services/pick-path.js";
 
 const Id = z.string().uuid();
 const Site = z.object({ siteId: Id });
@@ -20,11 +21,39 @@ export function zoneOfCode(code: string): string {
   return code.split("-")[0] ?? "";
 }
 
-interface Res { id: string; quantity: number; pickedQty: number; sortedQty: number; inventoryId: string; taskId: string; taskNumber: string; slot: number | null; taskStatus: string; orderNumber: string; customer: string; productId: string; sku: string; name: string; uom: string; location: string }
+const RANK = { low: 0, normal: 1, high: 2, urgent: 3 } as const;
+const PRIORITY_RANK = "CASE o.priority WHEN 'urgent' THEN 3 WHEN 'high' THEN 2 WHEN 'normal' THEN 1 ELSE 0 END";
+const ELIGIBLE_FILTER = `($3::int IS NULL OR ${PRIORITY_RANK} >= $3) AND ($4::text IS NULL OR lower(o.carrier) = lower($4)) AND ($5::text IS NULL OR lower(o.customer) = lower($5))`;
+const PRIORITY = z.enum(["low", "normal", "high", "urgent"]);
+
+interface Geo { zones: { x: number; y: number; w: number; h: number; code: string }[]; start: { x: number; y: number } }
+/** The zones drawn on the floor plan and where a walk starts (the first dock door, else the plan's corner). */
+async function loadGeo(db: Db | Tx, tenantId: string, siteId: string): Promise<Geo> {
+  const items = (await db.query("SELECT kind, x::float8 AS x, y::float8 AS y, w::float8 AS w, h::float8 AS h, label, props FROM layout_items WHERE tenant_id = $1 AND site_id = $2 AND kind IN ('zone','door') ORDER BY label, id", [tenantId, siteId])).rows as { kind: string; x: number; y: number; w: number; h: number; label: string; props: Record<string, unknown> }[];
+  const doors = items.filter((i) => i.kind === "door");
+  const door = doors.find((d) => d.props.type === "dock") ?? doors[0];
+  return { zones: items.filter((i) => i.kind === "zone").map((z) => ({ x: z.x, y: z.y, w: z.w, h: z.h, code: String(z.props.code ?? z.label ?? "") })).filter((z) => z.code), start: door ? { x: door.x + door.w / 2, y: door.y + door.h / 2 } : { x: 0, y: 0 } };
+}
+/** Where a stock location is on the floor: the middle of its bay along the rack. Null when it is not placed on the plan. */
+function spot(r: Res): { x: number; y: number } | null {
+  if (r.rx === null || r.ry === null || r.rw === null || r.rh === null || r.bay === null) return null;
+  const bays = Math.max(1, Number(r.rackProps?.bays) || 1), f = (Math.min(r.bay, bays) - 0.5) / bays;
+  return r.rw >= r.rh ? { x: r.rx + f * r.rw, y: r.ry + r.rh / 2 } : { x: r.rx + r.rw / 2, y: r.ry + f * r.rh };
+}
+/** The zone of a location: the one set on its rack, else the drawn zone that contains the rack, else the code in its name. */
+function zoneFor(r: Res, g: Geo): string {
+  const own = typeof r.rackProps?.zone === "string" ? r.rackProps.zone : "";
+  if (own) return own;
+  const p = spot(r);
+  if (p) { const z = g.zones.find((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h); if (z) return z.code; }
+  return zoneOfCode(r.location);
+}
+
+interface Res { id: string; quantity: number; pickedQty: number; sortedQty: number; inventoryId: string; taskId: string; taskNumber: string; slot: number | null; taskStatus: string; orderNumber: string; customer: string; productId: string; sku: string; barcode: string | null; name: string; uom: string; location: string; bay: number | null; rx: number | null; ry: number | null; rw: number | null; rh: number | null; rackProps: Record<string, unknown> | null }
 const RES_SQL = `SELECT r.id, r.quantity, r.picked_qty AS "pickedQty", r.sorted_qty AS "sortedQty", r.inventory_id AS "inventoryId", t.id AS "taskId", t.number AS "taskNumber", t.wall_slot AS slot, t.status AS "taskStatus",
-    o.number AS "orderNumber", o.customer, p.id AS "productId", p.sku, p.name, p.uom, lo.code AS location
+    o.number AS "orderNumber", o.customer, p.id AS "productId", p.sku, p.barcode, p.name, p.uom, lo.code AS location, lo.bay, li.x::float8 AS rx, li.y::float8 AS ry, li.w::float8 AS rw, li.h::float8 AS rh, li.props AS "rackProps"
   FROM pick_tasks t JOIN orders o ON o.id = t.order_id JOIN order_lines l ON l.order_id = t.order_id JOIN reservations r ON r.order_line_id = l.id
-  JOIN inventory i ON i.id = r.inventory_id JOIN products p ON p.id = i.product_id JOIN locations lo ON lo.id = i.location_id`;
+  JOIN inventory i ON i.id = r.inventory_id JOIN products p ON p.id = i.product_id JOIN locations lo ON lo.id = i.location_id LEFT JOIN layout_items li ON li.id = lo.layout_item_id`;
 
 async function lockWave(tx: Tx, tenantId: string, siteId: string, id: string) {
   const w = (await tx.query("SELECT id, number, kind, status FROM pick_waves WHERE id = $1 AND tenant_id = $2 AND site_id = $3 FOR UPDATE", [id, tenantId, siteId])).rows[0] as { id: string; number: string; kind: "batch" | "putwall"; status: string } | undefined;
@@ -38,18 +67,19 @@ async function closeIfDone(tx: Tx, tenantId: string, waveId: string) {
 }
 
 export function pickWaveRoutes(app: FastifyInstance, db: Db) {
-  /** Orders that can still join a wave: allocated, nothing picked yet, not in another wave. */
+  /** Orders that can still join a wave: allocated, nothing picked yet, not in another wave. Most urgent first, then oldest. Optional filters: minPriority, carrier, customer. */
   app.get("/sites/:siteId/pick-waves/eligible", async (req) => {
     const u = requireAuth(req);
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
+    const f = z.object({ minPriority: PRIORITY.optional(), carrier: z.string().max(60).optional(), customer: z.string().max(120).optional() }).parse(req.query);
     const { rows } = await db.query(
-      `SELECT o.id AS "orderId", o.number AS "orderNumber", o.customer, coalesce(sum(r.quantity), 0)::int AS units, count(DISTINCT lo.code)::int AS locations
+      `SELECT o.id AS "orderId", o.number AS "orderNumber", o.customer, o.priority, o.carrier, coalesce(sum(r.quantity), 0)::int AS units, count(DISTINCT lo.code)::int AS locations
          FROM pick_tasks t JOIN orders o ON o.id = t.order_id
          LEFT JOIN order_lines l ON l.order_id = o.id LEFT JOIN reservations r ON r.order_line_id = l.id
          LEFT JOIN inventory i ON i.id = r.inventory_id LEFT JOIN locations lo ON lo.id = i.location_id
-        WHERE t.tenant_id = $1 AND t.site_id = $2 AND t.wave_id IS NULL AND t.status = 'queued' AND o.status = 'allocated'
-        GROUP BY o.id, t.created_at, t.number ORDER BY t.created_at, t.number LIMIT 500`, [u.tenantId, siteId]);
+        WHERE t.tenant_id = $1 AND t.site_id = $2 AND t.wave_id IS NULL AND t.status = 'queued' AND o.status = 'allocated' AND ${ELIGIBLE_FILTER}
+        GROUP BY o.id, t.created_at, t.number ORDER BY ${PRIORITY_RANK} DESC, t.created_at, t.number LIMIT 500`, [u.tenantId, siteId, f.minPriority ? RANK[f.minPriority] : null, f.carrier ?? null, f.customer ?? null]);
     return { orders: rows };
   });
 
@@ -72,12 +102,12 @@ export function pickWaveRoutes(app: FastifyInstance, db: Db) {
     const u = requirePermission(req, "order.release");
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
-    const b = z.object({ kind: z.enum(["batch", "putwall"]), orderIds: z.array(Id).min(1).max(200).optional(), maxOrders: z.number().int().min(1).max(200).default(20) }).parse(req.body);
+    const b = z.object({ kind: z.enum(["batch", "putwall"]), orderIds: z.array(Id).min(1).max(200).optional(), maxOrders: z.number().int().min(1).max(200).default(20), minPriority: PRIORITY.optional(), carrier: z.string().trim().max(60).optional(), customer: z.string().trim().max(120).optional() }).parse(req.body);
     return withTx(db, async (tx) => {
       const rows = (await tx.query(
         `SELECT t.id, o.id AS "orderId" FROM pick_tasks t JOIN orders o ON o.id = t.order_id
-          WHERE t.tenant_id = $1 AND t.site_id = $2 AND t.wave_id IS NULL AND t.status = 'queued' AND o.status = 'allocated' AND ($3::uuid[] IS NULL OR o.id = ANY($3::uuid[]))
-          ORDER BY t.created_at, t.number LIMIT $4 FOR UPDATE OF t`, [u.tenantId, siteId, b.orderIds ?? null, b.orderIds ? b.orderIds.length : b.maxOrders])).rows as { id: string; orderId: string }[];
+          WHERE t.tenant_id = $1 AND t.site_id = $2 AND t.wave_id IS NULL AND t.status = 'queued' AND o.status = 'allocated' AND ($6::uuid[] IS NULL OR o.id = ANY($6::uuid[])) AND ${ELIGIBLE_FILTER}
+          ORDER BY ${PRIORITY_RANK} DESC, t.created_at, t.number LIMIT $7 FOR UPDATE OF t`, [u.tenantId, siteId, b.minPriority ? RANK[b.minPriority] : null, b.carrier ?? null, b.customer ?? null, b.orderIds ?? null, b.orderIds ? b.orderIds.length : b.maxOrders])).rows as { id: string; orderId: string }[];
       if (b.orderIds && rows.length !== new Set(b.orderIds).size) throw new HttpError(422, "not_eligible", "Some of these orders cannot join a wave: they must be allocated, not started and not in another wave.");
       if (rows.length === 0) throw new HttpError(422, "no_orders", "No allocated order is waiting for a wave.");
       await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`wave:${u.tenantId}`]);
@@ -85,7 +115,7 @@ export function pickWaveRoutes(app: FastifyInstance, db: Db) {
       const number = `WAVE-${String(n).padStart(4, "0")}`;
       const id = (await tx.query("INSERT INTO pick_waves(tenant_id, site_id, number, kind, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id", [u.tenantId, siteId, number, b.kind, u.id])).rows[0].id as string;
       for (const [i, r] of rows.entries()) await tx.query("UPDATE pick_tasks SET wave_id = $2, wall_slot = $3 WHERE id = $1", [r.id, id, i + 1]);
-      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "pick_wave.created", entity: number, details: { kind: b.kind, orders: rows.length } });
+      await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "pick_wave.created", entity: number, details: { kind: b.kind, orders: rows.length, ...(b.minPriority ? { minPriority: b.minPriority } : {}), ...(b.carrier ? { carrier: b.carrier } : {}), ...(b.customer ? { customer: b.customer } : {}) } });
       return reply.code(201).send({ id, number, orders: rows.length });
     });
   });
@@ -99,25 +129,31 @@ export function pickWaveRoutes(app: FastifyInstance, db: Db) {
     if (!w) throw notFound("Wave");
     const res = (await db.query(`${RES_SQL} WHERE t.wave_id = $1 AND t.tenant_id = $2 ORDER BY lo.code, p.sku, t.created_at, r.id`, [id, u.tenantId])).rows as Res[];
     const claims = (await db.query("SELECT zone, assignee_key AS \"assigneeKey\", assignee_name AS \"assigneeName\" FROM pick_wave_zones WHERE wave_id = $1 AND tenant_id = $2", [id, u.tenantId])).rows as { zone: string; assigneeKey: string; assigneeName: string }[];
-    const lines = new Map<string, { inventoryId: string; productId: string; sku: string; name: string; uom: string; location: string; zone: string; quantity: number; picked: number; parts: { order: string; slot: number | null; quantity: number; picked: number }[] }>();
+    const geo = await loadGeo(db, u.tenantId, siteId);
+    const lines = new Map<string, { inventoryId: string; productId: string; sku: string; barcode: string | null; name: string; uom: string; location: string; zone: string; step: number; quantity: number; picked: number; parts: { order: string; slot: number | null; quantity: number; picked: number }[] }>();
     for (const r of res) {
-      const l = lines.get(r.inventoryId) ?? { inventoryId: r.inventoryId, productId: r.productId, sku: r.sku, name: r.name, uom: r.uom, location: r.location, zone: zoneOfCode(r.location), quantity: 0, picked: 0, parts: [] };
+      const l = lines.get(r.inventoryId) ?? { inventoryId: r.inventoryId, productId: r.productId, sku: r.sku, barcode: r.barcode, name: r.name, uom: r.uom, location: r.location, zone: zoneFor(r, geo), step: 0, quantity: 0, picked: 0, parts: [] };
       l.quantity += r.quantity; l.picked += r.pickedQty;
       l.parts.push({ order: r.orderNumber, slot: r.slot, quantity: r.quantity, picked: r.pickedQty });
       lines.set(r.inventoryId, l);
     }
-    const orders = new Map<string, { taskId: string; order: string; customer: string; slot: number | null; status: string; lines: { productId: string; sku: string; name: string; quantity: number; picked: number; sorted: number }[] }>();
+    // Walking order: one route over the whole wave, so a picker working one zone still follows it.
+    const at = new Map<string, Res>();
+    for (const r of res) if (!at.has(r.inventoryId)) at.set(r.inventoryId, r);
+    const walk = routeOrder([...at.values()].map((r) => ({ key: r.inventoryId, code: r.location, x: spot(r)?.x ?? null, y: spot(r)?.y ?? null })), geo.start);
+    walk.forEach((k, i) => { const l = lines.get(k); if (l) l.step = i + 1; });
+    const orders = new Map<string, { taskId: string; order: string; customer: string; slot: number | null; status: string; lines: { productId: string; sku: string; barcode: string | null; name: string; quantity: number; picked: number; sorted: number }[] }>();
     for (const r of res) {
       const o = orders.get(r.taskId) ?? { taskId: r.taskId, order: r.orderNumber, customer: r.customer, slot: r.slot, status: r.taskStatus, lines: [] };
       const l = o.lines.find((x) => x.productId === r.productId);
-      if (l) { l.quantity += r.quantity; l.picked += r.pickedQty; l.sorted += r.sortedQty; } else o.lines.push({ productId: r.productId, sku: r.sku, name: r.name, quantity: r.quantity, picked: r.pickedQty, sorted: r.sortedQty });
+      if (l) { l.quantity += r.quantity; l.picked += r.pickedQty; l.sorted += r.sortedQty; } else o.lines.push({ productId: r.productId, sku: r.sku, barcode: r.barcode, name: r.name, quantity: r.quantity, picked: r.pickedQty, sorted: r.sortedQty });
       orders.set(r.taskId, o);
     }
     const zones = [...new Set([...lines.values()].map((l) => l.zone))].sort().map((z) => {
       const ls = [...lines.values()].filter((l) => l.zone === z), c = claims.find((x) => x.zone === z);
       return { zone: z, units: ls.reduce((s, l) => s + l.quantity, 0), picked: ls.reduce((s, l) => s + l.picked, 0), assigneeKey: c?.assigneeKey ?? null, assigneeName: c?.assigneeName ?? null };
     });
-    return { wave: w, lines: [...lines.values()], orders: [...orders.values()].sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0)), zones };
+    return { wave: w, lines: [...lines.values()].sort((a, b) => a.step - b.step), orders: [...orders.values()].sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0)), zones };
   });
 
   /**
@@ -128,13 +164,13 @@ export function pickWaveRoutes(app: FastifyInstance, db: Db) {
     const u = requirePermission(req, "pick.execute");
     const { siteId, id } = Wave.parse(req.params);
     requireSite(u, siteId);
-    const b = z.object({ inventoryId: Id, quantity: z.number().int().min(0).max(10_000_000), key: z.string().min(1).max(80).optional() }).parse(req.body);
+    const b = z.object({ inventoryId: Id, quantity: z.number().int().min(0).max(10_000_000), key: z.string().min(1).max(80).optional(), shortReason: z.enum(["not_found", "damaged", "location_empty", "other"]).optional() }).parse(req.body);
     return withTx(db, async (tx) => {
       const w = await lockWave(tx, u.tenantId, siteId, id);
       if (w.status !== "open") throw conflict("wave_closed", "This wave is closed.");
       const rs = (await tx.query(`${RES_SQL} WHERE t.wave_id = $1 AND t.tenant_id = $2 AND r.inventory_id = $3 ORDER BY t.created_at, t.number, r.id FOR UPDATE OF r, t`, [id, u.tenantId, b.inventoryId])).rows as Res[];
       if (!rs.length) throw notFound("Pick line");
-      const zone = zoneOfCode(rs[0].location);
+      const zone = zoneFor(rs[0], await loadGeo(tx, u.tenantId, siteId));
       const claim = (await tx.query("SELECT assignee_key, assignee_name FROM pick_wave_zones WHERE wave_id = $1 AND zone = $2", [id, zone])).rows[0];
       if (claim && b.key && claim.assignee_key !== b.key) throw conflict("zone_taken", `Zone ${zone} is being picked by ${claim.assignee_name}.`);
       const fixed = rs.filter((r) => r.taskStatus === "completed").reduce((s, r) => s + r.pickedQty, 0);
@@ -156,6 +192,7 @@ export function pickWaveRoutes(app: FastifyInstance, db: Db) {
           await tx.query("UPDATE pick_tasks SET status = 'in_progress', started_at = coalesce(started_at, now()) WHERE id = $1 AND status IN ('queued','paused')", [r.taskId]);
         }
       }
+      if (b.shortReason && want < total) await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "pick.short", entity: w.number, details: { sku: rs[0].sku, location: rs[0].location, picked: want, wanted: total, reason: b.shortReason } });
       await closeIfDone(tx, u.tenantId, id);
       return { picked: want, changedOrders: changed };
     });

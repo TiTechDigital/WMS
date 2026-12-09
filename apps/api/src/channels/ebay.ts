@@ -41,7 +41,7 @@ export const ebay: ChannelAdapter = {
         if (str(get(o, "cancelStatus", "cancelState")) === "CANCELED") continue;
         const to = get(o, "fulfillmentStartInstructions", 0, "shippingStep", "shipTo"), a = get(to, "contactAddress");
         out.push({
-          externalId: str(get(o, "orderId")), number: str(get(o, "orderId")), updatedAt: str(get(o, "lastModifiedDate")) || str(get(o, "creationDate")), placedAt: str(get(o, "creationDate")), buyer: str(get(to, "fullName")),
+          externalId: str(get(o, "orderId")), number: str(get(o, "orderId")), updatedAt: str(get(o, "lastModifiedDate")) || str(get(o, "creationDate")), placedAt: str(get(o, "creationDate")), carrier: str(get(o, "fulfillmentStartInstructions", 0, "shippingStep", "shippingServiceCode")), buyer: str(get(to, "fullName")),
           shipTo: a ? { name: str(get(to, "fullName")) || "Customer", street1: str(get(a, "addressLine1")), street2: str(get(a, "addressLine2")) || undefined, city: str(get(a, "city")), postalCode: str(get(a, "postalCode")), province: str(get(a, "stateOrProvince")) || undefined, country: str(get(a, "countryCode")), phone: str(get(to, "primaryPhone", "phoneNumber")) || undefined, email: str(get(to, "email")) || undefined } : null,
           lines: arr(get(o, "lineItems")).map((l) => ({ sku: str(get(l, "sku")), quantity: Number(get(l, "quantity")) || 0, title: str(get(l, "title")) })).filter((l) => l.quantity > 0),
         });

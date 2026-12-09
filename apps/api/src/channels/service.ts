@@ -48,8 +48,8 @@ export function createChannelService(carriers: CarrierService, opts: { lookup?: 
       if (foreign) return park(`${foreign.sku} belongs to ${foreign.owner}, so it cannot go on an order for ${a.customer || "no client"}. Set the client name on this channel.`);
       let number = `${PREFIX[a.kind] ?? "CH"}-${o.number}`.slice(0, 40);
       if ((await tx.query("SELECT 1 FROM orders WHERE tenant_id = $1 AND number = $2", [a.tenantId, number])).rowCount) number = `${number.slice(0, 34)}-${a.id.slice(0, 5)}`;
-      const ins = await tx.query("INSERT INTO orders(tenant_id, site_id, number, customer, ship_to) VALUES ($1,$2,$3,$4,$5) RETURNING id",
-        [a.tenantId, a.siteId, number, a.customer, o.shipTo && o.shipTo.street1 && o.shipTo.country.length === 2 ? JSON.stringify(o.shipTo) : null]);
+      const ins = await tx.query("INSERT INTO orders(tenant_id, site_id, number, customer, ship_to, carrier) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id",
+        [a.tenantId, a.siteId, number, a.customer, o.shipTo && o.shipTo.street1 && o.shipTo.country.length === 2 ? JSON.stringify(o.shipTo) : null, (o.carrier ?? "").slice(0, 60)]);
       const qty = new Map<string, number>();
       for (const l of o.lines) { const p = bySku.get(l.sku.trim().toLowerCase())!; qty.set(p.id, (qty.get(p.id) ?? 0) + Math.min(l.quantity, 1_000_000)); }
       for (const [pid, q] of qty) await tx.query("INSERT INTO order_lines(tenant_id, order_id, product_id, quantity) VALUES ($1,$2,$3,$4)", [a.tenantId, ins.rows[0].id, pid, q]);

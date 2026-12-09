@@ -40,7 +40,7 @@ async function gql(ctx: ChannelContext, query: string, variables: Record<string,
   return get(r.json, "data");
 }
 const ORDERS = `query($q:String!,$after:String,$n:Int!){ orders(first:$n, after:$after, sortKey:UPDATED_AT, query:$q){ pageInfo{ hasNextPage endCursor }
-  nodes{ id name createdAt updatedAt email shippingAddress{ name company address1 address2 city provinceCode zip countryCodeV2 phone } lineItems(first:100){ nodes{ sku currentQuantity title } } } } }`;
+  nodes{ id name createdAt updatedAt email shippingLine{ title } shippingAddress{ name company address1 address2 city provinceCode zip countryCodeV2 phone } lineItems(first:100){ nodes{ sku currentQuantity title } } } } }`;
 
 export const shopify: ChannelAdapter = {
   kind: "shopify", label: "Shopify",
@@ -66,7 +66,7 @@ export const shopify: ChannelAdapter = {
       for (const o of arr(get(d, "orders", "nodes"))) {
         const a = get(o, "shippingAddress");
         out.push({
-          externalId: str(get(o, "id")), number: str(get(o, "name")).replace(/^#/, ""), updatedAt: str(get(o, "updatedAt")), placedAt: str(get(o, "createdAt")), buyer: str(get(a, "name")) || str(get(o, "email")),
+          externalId: str(get(o, "id")), number: str(get(o, "name")).replace(/^#/, ""), updatedAt: str(get(o, "updatedAt")), placedAt: str(get(o, "createdAt")), buyer: str(get(a, "name")) || str(get(o, "email")), carrier: str(get(o, "shippingLine", "title")),
           shipTo: a ? { name: str(get(a, "name")) || "Customer", company: str(get(a, "company")) || undefined, street1: str(get(a, "address1")), street2: str(get(a, "address2")) || undefined, city: str(get(a, "city")), postalCode: str(get(a, "zip")), province: str(get(a, "provinceCode")) || undefined, country: str(get(a, "countryCodeV2")), phone: str(get(a, "phone")) || undefined, email: str(get(o, "email")) || undefined } : null,
           lines: arr(get(o, "lineItems", "nodes")).map((l) => ({ sku: str(get(l, "sku")), quantity: Number(get(l, "currentQuantity")) || 0, title: str(get(l, "title")) })).filter((l) => l.quantity > 0),
         });

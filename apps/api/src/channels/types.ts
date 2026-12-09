@@ -12,6 +12,8 @@ export interface ChannelOrder {
   updatedAt: string;
   placedAt: string;
   buyer: string;
+  /** The shipping method the buyer chose, when the channel says (used to build waves per carrier). */
+  carrier?: string;
   shipTo: Address | null;
   lines: { sku: string; quantity: number; title?: string }[];
 }
