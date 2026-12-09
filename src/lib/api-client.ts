@@ -61,6 +61,10 @@ export interface CarrierAccountInput { kind: string; catalogId?: string; name: s
 export interface LiveRequest { orderId: string; parcels: { cartonCode: string; weightKg: number; lengthCm?: number; widthCm?: number; heightCm?: number; items: { productId: string; quantity: number }[] }[]; shipTo?: CarrierAddress }
 export interface CarrierRequest { id: string; company: string; companySlug: string; name: string; catalogId: string | null; config: Record<string, unknown> & { sender?: CarrierAddress }; status: "pending" | "approved" | "rejected"; note: string | null; submittedAt: string | null; reviewedAt: string | null; reviewedBy: string | null }
 export interface CarrierRateResult { accountId: string; carrier: string; kind: string; error: string | null; rates: { service: string; serviceName: string; cost: number; currency: string; transitDays: number | null; estimated: boolean; needsServicePoint?: boolean; pointCarrier?: string }[] }
+export interface PickWaveRow { id: string; number: string; kind: "batch" | "putwall"; status: "open" | "completed" | "cancelled"; createdAt: string; orders: number; ordersDone: number; units: number; picked: number }
+export interface PickWaveLine { inventoryId: string; productId: string; sku: string; name: string; uom: string; location: string; zone: string; quantity: number; picked: number; parts: { order: string; slot: number | null; quantity: number; picked: number }[] }
+export interface PickWaveOrder { taskId: string; order: string; customer: string; slot: number | null; status: string; lines: { productId: string; sku: string; name: string; quantity: number; picked: number; sorted: number }[] }
+export interface PickWaveDetail { wave: { id: string; number: string; kind: "batch" | "putwall"; status: string }; lines: PickWaveLine[]; orders: PickWaveOrder[]; zones: { zone: string; units: number; picked: number; assigneeKey: string | null; assigneeName: string | null }[] }
 export interface ServicePoint { id: string; name: string; street: string; postalCode: string; city: string; distanceM: number | null }
 
 export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }: ApiOptions = {}) {
@@ -273,6 +277,14 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     moveLpn: (siteId: string, id: string, locationId: string) => call("POST", `${site(siteId)}/lpns/${id}/move`, { locationId }),
     splitLpn: (siteId: string, id: string, quantity: number) => call("POST", `${site(siteId)}/lpns/${id}/split`, { quantity }),
     mergeLpns: (siteId: string, ids: string[]) => call("POST", `${site(siteId)}/lpns/merge`, { ids }),
+    pickWaves: (siteId: string) => call<{ waves: PickWaveRow[] }>("GET", `${site(siteId)}/pick-waves`),
+    pickWaveEligible: (siteId: string) => call<{ orders: { orderId: string; orderNumber: string; customer: string; units: number; locations: number }[] }>("GET", `${site(siteId)}/pick-waves/eligible`),
+    createPickWave: (siteId: string, b: { kind: "batch" | "putwall"; orderIds?: string[]; maxOrders?: number }) => call<{ id: string; number: string; orders: number }>("POST", `${site(siteId)}/pick-waves`, b),
+    pickWave: (siteId: string, id: string) => call<PickWaveDetail>("GET", `${site(siteId)}/pick-waves/${id}`),
+    pickWaveLine: (siteId: string, id: string, b: { inventoryId: string; quantity: number; key?: string }) => call<{ picked: number }>("POST", `${site(siteId)}/pick-waves/${id}/pick`, b),
+    sortPickWave: (siteId: string, id: string, b: { taskId: string; productId: string; quantity?: number }) => call<{ slot: number | null; orderComplete: boolean }>("POST", `${site(siteId)}/pick-waves/${id}/sort`, b),
+    claimPickWaveZone: (siteId: string, id: string, b: { zone: string; key: string; name: string }) => call("POST", `${site(siteId)}/pick-waves/${id}/zones`, b),
+    cancelPickWave: (siteId: string, id: string) => call("POST", `${site(siteId)}/pick-waves/${id}/cancel`),
     pickTasks: (siteId: string) => call<{ tasks: Record<string, unknown>[] }>("GET", `${site(siteId)}/pick-tasks`),
     labelTemplates: () => call<{ templates: Record<string, unknown> }>("GET", "/label-templates"),
     saveLabelTemplate: (kind: string, t: unknown) => call<{ ok: boolean }>("PUT", `/label-templates/${kind}`, t),

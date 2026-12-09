@@ -13,6 +13,8 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PickConsole } from "./pick-console";
 import { PackStation } from "./pack-station";
+import { WavesPanel } from "./waves";
+import { API_MODE } from "@/lib/api-mode";
 import { useQueryFlag } from "@/hooks/use-query-flag";
 import { PRIORITY, TASK_STATUS } from "@/lib/status";
 import { formatRelative } from "@/lib/format";
@@ -65,6 +67,11 @@ export function PickingView() {
               <TabsTrigger value="pick">
                 <ScanLine /> {tr("Picking")}
               </TabsTrigger>
+              {API_MODE && (
+                <TabsTrigger value="waves">
+                  <Zap /> {tr("Waves")}
+                </TabsTrigger>
+              )}
               <TabsTrigger value="pack">
                 <Boxes /> {tr("Pack station")}
               </TabsTrigger>
@@ -133,6 +140,11 @@ export function PickingView() {
             <div>{selected ? <PickConsole key={selected.id} task={selected} /> : <div className="rounded-lg border bg-surface"><EmptyState title={tr("Select a task")} /></div>}</div>
           </div>
         </TabsContent>
+        {API_MODE && (
+          <TabsContent value="waves" className="mt-0">
+            <WavesPanel />
+          </TabsContent>
+        )}
         <TabsContent value="pack" className="mt-0">
           <PackStation />
         </TabsContent>

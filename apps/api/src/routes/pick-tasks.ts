@@ -10,12 +10,13 @@ const Id = z.string().uuid();
 const Site = z.object({ siteId: Id });
 const Task = Site.extend({ id: Id });
 
-export interface ConfirmInput { tenantId: string; userId: string | null; siteId: string; taskId: string; lineId: string; quantity: number; shortReason?: string }
+export interface ConfirmInput { tenantId: string; userId: string | null; siteId: string; taskId: string; lineId: string; quantity: number; shortReason?: string; /** Set by the wave code, which is the way to pick an order that belongs to a put-wall wave. */ fromWave?: boolean }
 /** Sets how much of a pick line has been picked; the last line picks the order. Used by people at a handheld and by automation. */
 export async function confirmLine(tx: Db | Tx, c: ConfirmInput): Promise<{ completed: boolean }> {
-  const t = (await tx.query("SELECT t.number, t.status, t.order_id, o.status AS ostatus, o.number AS onumber FROM pick_tasks t JOIN orders o ON o.id = t.order_id WHERE t.id = $1 AND t.tenant_id = $2 AND t.site_id = $3 FOR UPDATE OF t, o", [c.taskId, c.tenantId, c.siteId])).rows[0];
+  const t = (await tx.query("SELECT t.number, t.status, t.order_id, (SELECT kind FROM pick_waves w WHERE w.id = t.wave_id) AS wkind, o.status AS ostatus, o.number AS onumber FROM pick_tasks t JOIN orders o ON o.id = t.order_id WHERE t.id = $1 AND t.tenant_id = $2 AND t.site_id = $3 FOR UPDATE OF t, o", [c.taskId, c.tenantId, c.siteId])).rows[0];
   if (!t) throw notFound("Pick task");
   if (t.status === "completed" || t.ostatus !== "allocated") throw conflict("wrong_status", "This task can no longer be picked.");
+  if (t.wkind === "putwall" && !c.fromWave) throw conflict("in_put_wall_wave", "This order is in a put-wall wave. Pick it from the wave.");
   const r = await tx.query("UPDATE reservations SET picked_qty = LEAST(quantity, $2) WHERE id = $1 AND order_line_id IN (SELECT id FROM order_lines WHERE order_id = $3) RETURNING id", [c.lineId, c.quantity, t.order_id]);
   if (!r.rowCount) throw notFound("Pick line");
   if (c.shortReason) await audit(tx, { tenantId: c.tenantId, userId: c.userId, action: "pick.short", entity: t.onumber, details: { task: t.number, line: c.lineId, picked: c.quantity, reason: c.shortReason } });
