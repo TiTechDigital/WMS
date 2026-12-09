@@ -14,7 +14,7 @@ export const SYNC_EVERY_MINUTES = 5;
 interface AccountRow { id: string; tenantId: string; siteId: string; kind: string; name: string; customer: string; active: boolean; syncOrders: boolean; syncStock: boolean; cursor: Date | null; testMode: boolean }
 export interface SyncReport { imported: number; waiting: number; stockSent: number; stockFailed: number; error: string | null }
 
-export function createChannelService(carriers: CarrierService) {
+export function createChannelService(carriers: CarrierService, opts: { lookup?: (host: string) => Promise<string[]> } = {}) {
   async function load(db: Q, tenantId: string, id: string): Promise<{ row: AccountRow; adapter: ChannelAdapter; ctx: ChannelContext }> {
     const r = (await db.query(`SELECT id, tenant_id AS "tenantId", site_id AS "siteId", kind, name, customer, active, sync_orders AS "syncOrders", sync_stock AS "syncStock", orders_cursor AS cursor,
         config, credentials FROM channel_accounts WHERE id = $1 AND tenant_id = $2`, [id, tenantId])).rows[0];
@@ -22,7 +22,7 @@ export function createChannelService(carriers: CarrierService) {
     const adapter = channelFor(r.kind);
     if (!adapter) throw new HttpError(422, "unknown_channel", "This sales channel is not supported.");
     const test = Boolean((r.config as Record<string, unknown>).sandbox);
-    return { row: { ...r, testMode: test }, adapter, ctx: { config: r.config, credentials: carriers.open(r.credentials), testMode: test, fetch: carriers.fetch } };
+    return { row: { ...r, testMode: test }, adapter, ctx: { config: r.config, credentials: carriers.open(r.credentials), testMode: test, fetch: carriers.fetch, lookup: opts.lookup } };
   }
 
   /** Brings one channel order in. Never throws for a problem with the order itself: it is saved as an "issue" and tried again at the next sync. */

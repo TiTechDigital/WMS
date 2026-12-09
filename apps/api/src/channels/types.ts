@@ -17,7 +17,7 @@ export interface ChannelOrder {
 }
 export interface StockItem { sku: string; quantity: number }
 export interface StockResult { sku: string; ok: boolean; message?: string }
-export interface ChannelContext { config: Record<string, unknown>; credentials: Record<string, string>; testMode: boolean; fetch: Fetch }
+export interface ChannelContext { config: Record<string, unknown>; credentials: Record<string, string>; testMode: boolean; fetch: Fetch; /** Resolves a host name to addresses; replaced in tests. */ lookup?: (host: string) => Promise<string[]> }
 
 export interface ChannelAdapter {
   kind: string;

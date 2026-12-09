@@ -20,7 +20,7 @@ export const woocommerce: ChannelAdapter = {
   ],
   validate(config, credentials) { needFields(config, credentials, ["storeUrl"], ["consumerKey", "consumerSecret"]); base({ config, credentials, testMode: false, fetch: undefined as never }); },
   /** The store is an address a customer typed in: refuse anything that points back at this server or a private network. */
-  async guard(ctx) { return checkEndpointUrl(String(ctx.config.storeUrl ?? "")); },
+  async guard(ctx) { return checkEndpointUrl(String(ctx.config.storeUrl ?? ""), ctx.lookup); },
   async test(ctx) {
     const r = await call(ctx.fetch, `${base(ctx)}/system_status`, { headers: hdr(ctx) });
     if (r.status === 404) { const o = await call(ctx.fetch, `${base(ctx)}/orders?per_page=1`, { headers: hdr(ctx) }); ensureOk(o, "reading orders"); return { ok: true, message: "Connected to your WooCommerce store." }; }

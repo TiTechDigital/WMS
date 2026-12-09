@@ -54,7 +54,7 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { mfa?: MfaOptions; carriers?: CarrierOptions; platformReviewers?: string[]; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; channelWorker?: boolean; snapshotWorker?: boolean; auditSealWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
+export interface AppOptions { mfa?: MfaOptions; carriers?: CarrierOptions; platformReviewers?: string[]; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; channelWorker?: boolean; channelLookup?: (host: string) => Promise<string[]>; snapshotWorker?: boolean; auditSealWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
 
 /**
  * Fastify refuses to count hops on its own (it fails closed), so a hop count becomes an explicit rule here:
@@ -195,7 +195,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     carrierRoutes(scope, db, carrierService, { reviewers: reviewers.map((e) => e.trim()).filter(Boolean) });
     platformRoutes(scope, db, reviewers);
     shipmentRoutes(scope, db, carrierService);
-    const channelService = createChannelService(carrierService);
+    const channelService = createChannelService(carrierService, { lookup: opts.channelLookup });
     channelRoutes(scope, db, channelService);
     channelSync = channelService;
     dockQualityRoutes(scope, db);
