@@ -12,6 +12,14 @@ const hdr = (ctx: AdapterContext) => ({ Authorization: basic(ctx.credentials.api
 const addr = (a: Address) => ({ name: a.name, company: a.company, street1: a.street1, street2: a.street2, city: a.city, state: a.province, zip: a.postalCode, country: a.country, phone: a.phone, email: a.email });
 const oz = (kg: number) => Math.max(0.1, Math.round(kg * 35.274 * 10) / 10);
 const parcel = (p: Parcel) => ({ weight: oz(p.weightKg), length: p.lengthCm ? p.lengthCm / 2.54 : undefined, width: p.widthCm ? p.widthCm / 2.54 : undefined, height: p.heightCm ? p.heightCm / 2.54 : undefined });
+/** The label's real type, read from its first bytes (EasyPost sends a PNG when no PDF exists for the carrier). */
+const kindOf = (b64: string, zpl: boolean): "pdf" | "png" | "zpl" | "gif" => {
+  const h = Buffer.from(b64.slice(0, 16), "base64");
+  if (h.subarray(0, 4).toString() === "%PDF") return "pdf";
+  if (h[0] === 0x89 && h.subarray(1, 4).toString() === "PNG") return "png";
+  if (h.subarray(0, 3).toString() === "GIF") return "gif";
+  return zpl ? "zpl" : "pdf";
+};
 const key = (carrier: string, service: string) => `${carrier}|${service}`;
 
 async function newShipment(ctx: AdapterContext, req: ShipmentRequest, p: Parcel) {
@@ -61,7 +69,7 @@ export const easypost: CarrierAdapter = {
       throw e;
     }
     return { carrierShipmentId: bought.map((b) => b.shipmentId).join(","), cost: money(bought.reduce((s, b) => s + b.cost, 0)), currency: bought[0].currency,
-      parcels: req.parcels.map((p, i) => ({ code: p.code, tracking: bought[i].tracking, carrierParcelId: bought[i].shipmentId, label: bought[i].label ? { format: (ctx.config.labelFormat === "zpl" ? "zpl" : "pdf") as "zpl" | "pdf", data: bought[i].label! } : null })) };
+      parcels: req.parcels.map((p, i) => ({ code: p.code, tracking: bought[i].tracking, carrierParcelId: bought[i].shipmentId, label: bought[i].label ? { format: kindOf(bought[i].label!, ctx.config.labelFormat === "zpl"), data: bought[i].label! } : null })) };
   },
   async void(ctx, s) {
     for (const id of s.carrierShipmentId.split(",")) {
