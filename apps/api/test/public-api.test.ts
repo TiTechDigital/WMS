@@ -11,7 +11,7 @@ async function mkKey(scopes: string[], extra: Record<string, unknown> = {}) {
   expect(r.statusCode).toBe(201);
   return r.json() as { id: string; key: string; prefix: string };
 }
-const ALL = ["products:read", "products:write", "stock:read", "orders:read", "orders:write", "inbound:read", "inbound:write", "webhooks:manage", "edi:read", "edi:write"];
+const ALL = ["products:read", "products:write", "stock:read", "orders:read", "orders:write", "inbound:read", "inbound:write", "shipments:read", "webhooks:manage", "edi:read", "edi:write"];
 const api = (key: string, method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: unknown, headers: Record<string, string> = {}) =>
   ctx.app.inject({ method, url, headers: { authorization: `Bearer ${key}`, ...headers }, payload: payload as never });
 const stock = (qty: number) => withTx(ctx.db, (tx) => postMovement(tx, { tenantId: ctx.world.tenantId, siteId: ctx.world.siteId, productId: ctx.world.productId, locationId: ctx.world.locationId, delta: qty, reason: "Receipt" } as never));
@@ -142,5 +142,23 @@ describe("webhooks through the API", () => {
     expect((await ctx.db.query("SELECT count(*)::int AS n FROM automation_deliveries")).rows[0].n).toBe(2);
     const rot = (await ctx.app.inject({ method: "POST", url: `/automation/endpoints/${sub.id}/rotate-secret`, headers: { cookie } })).json();
     expect(rot.secret).not.toBe(sub.secret);
+  });
+});
+
+describe("shipments and tracking", () => {
+  it("lists shipments with cartons and tracking events", async () => {
+    const k = await mkKey(ALL);
+    const w = ctx.world;
+    const o = (await ctx.db.query("INSERT INTO orders(tenant_id, site_id, number, customer, status) VALUES ($1,$2,'SO-9','C','shipped') RETURNING id", [w.tenantId, w.siteId])).rows[0].id;
+    const s = (await ctx.db.query("INSERT INTO shipments(tenant_id, site_id, number, order_id, carrier, service, tracking_status) VALUES ($1,$2,'SH-1',$3,'DHL','Express','in_transit') RETURNING id", [w.tenantId, w.siteId, o])).rows[0].id;
+    await ctx.db.query("INSERT INTO shipment_cartons(tenant_id, shipment_id, seq, carton_code, weight_kg, tracking, items) VALUES ($1,$2,1,'C1',2.5,'TRK123456','[]')", [w.tenantId, s]);
+    await ctx.db.query("INSERT INTO tracking_events(tenant_id, shipment_id, tracking, status, description, occurred_at) VALUES ($1,$2,'TRK123456','in_transit','Departed hub', now())", [w.tenantId, s]);
+    const res = await api(k.key, "GET", "/v1/shipments?order=SO-9"); if (res.statusCode !== 200) console.log(res.body);
+    const list = res.json().data;
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ number: "SH-1", orderNumber: "SO-9", carrier: "DHL", trackingStatus: "in_transit", cartons: [{ carton: "C1", tracking: "TRK123456", weightKg: 2.5 }] });
+    expect((await api(k.key, "GET", "/v1/shipments/SH-1")).json().number).toBe("SH-1");
+    expect((await api(k.key, "GET", "/v1/shipments/SH-1/events")).json().data[0]).toMatchObject({ tracking: "TRK123456", description: "Departed hub" });
+    expect((await api(k.key, "GET", "/v1/shipments/NOPE")).statusCode).toBe(404);
   });
 });

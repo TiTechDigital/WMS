@@ -5,13 +5,14 @@ import { ZodError } from "zod";
 import type { Db } from "./db.js";
 import { config } from "./config.js";
 import { createHub } from "./realtime.js";
-import { createLimiter } from "./rate-limit.js";
+import { hitShared } from "./rate-limit-shared.js";
 import { localeOf, translate } from "./i18n.js";
 import { deviceRoutes } from "./routes/devices.js";
 import { printDesignRoutes } from "./routes/print-designs.js";
 import { publicApiRoutes } from "./routes/public-api.js";
 import { apiKeyRoutes } from "./routes/api-keys.js";
 import { ediRoutes } from "./routes/edi.js";
+import { runEdiTransports, type TransportDeps } from "./services/edi-transport.js";
 import { HttpError } from "./errors.js";
 import { resolveEdge } from "./edge.js";
 import { authPlugin } from "./plugins/auth.js";
@@ -63,7 +64,7 @@ import type { LlmProvider } from "./ai/types.js";
 
 const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS ?? "http://localhost:3000,http://localhost:3100").split(","));
 
-export interface AppOptions { mfa?: MfaOptions; carriers?: CarrierOptions; platformReviewers?: string[]; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; channelWorker?: boolean; dockWorker?: boolean; channelLookup?: (host: string) => Promise<string[]>; snapshotWorker?: boolean; auditSealWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
+export interface AppOptions { mfa?: MfaOptions; carriers?: CarrierOptions; platformReviewers?: string[]; edgeSecrets?: string[]; edgeEnforce?: boolean; logger?: boolean; logStream?: { write(line: string): void }; loginsPerIp?: number; requestsPerMinute?: number; databaseUrl?: string; trustProxy?: false | number | string[]; aiProvider?: LlmProvider; aiMessagesPerMinute?: number; aiSleep?: (ms: number) => Promise<void>; printerSend?: (host: string, port: number, data: string) => Promise<void>; printPolicy?: import("./net-policy.js").PrintPolicy; automationWorker?: boolean; channelWorker?: boolean; dockWorker?: boolean; ediWorker?: boolean; ediDeps?: TransportDeps; channelLookup?: (host: string) => Promise<string[]>; snapshotWorker?: boolean; auditSealWorker?: boolean; automationPost?: Post; automationLookup?: (host: string) => Promise<string[]> }
 
 /**
  * Fastify refuses to count hops on its own (it fails closed), so a hop count becomes an explicit rule here:
@@ -100,6 +101,9 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   // Marks late bookings as no-shows and warns when a truck stays on site beyond its free time, once a minute.
   let dockTimer: ReturnType<typeof setInterval> | null = null;
   app.addHook("onReady", async () => { if (opts.dockWorker) dockTimer = setInterval(() => { dockAlertsAll(db, app.log).catch((e) => app.log.error(e, "dock alerts failed")); }, 60 * 1000); });
+  // Collects from partners' SFTP folders and sends waiting EDI messages (SFTP, AS2) every minute.
+  let ediTimer: ReturnType<typeof setInterval> | null = null;
+  app.addHook("onReady", async () => { if (opts.ediWorker) ediTimer = setInterval(() => { runEdiTransports(db, opts.ediDeps, (e, m) => app.log.error(e, m)).catch((e) => app.log.error(e, "edi pass failed")); }, 60 * 1000); });
   let snapper: ReturnType<typeof setInterval> | null = null;
   app.addHook("onReady", async () => {
     if (!opts.snapshotWorker) return;
@@ -110,7 +114,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   // Seals new audit rows into the tamper-evident chain every ten minutes (rows must be five minutes old first).
   let sealer: ReturnType<typeof setInterval> | null = null;
   app.addHook("onReady", async () => { if (opts.auditSealWorker) sealer = setInterval(() => { sealAudit(db).catch((e) => app.log.error(e, "audit sealing failed")); }, 10 * 60 * 1000); });
-  app.addHook("onClose", async () => { if (sender) clearInterval(sender); if (channelTimer) clearInterval(channelTimer); if (dockTimer) clearInterval(dockTimer); if (snapper) clearInterval(snapper); if (sealer) clearInterval(sealer); await hub.close(); });
+  app.addHook("onClose", async () => { if (sender) clearInterval(sender); if (channelTimer) clearInterval(channelTimer); if (dockTimer) clearInterval(dockTimer); if (ediTimer) clearInterval(ediTimer); if (snapper) clearInterval(snapper); if (sealer) clearInterval(sealer); await hub.close(); });
 
   // Basic hardening on every response; API answers are never cached.
   app.addHook("onSend", async (req, reply) => {
@@ -121,8 +125,8 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   });
 
   // Throttling: a tight limit on sign-in attempts per address (spraying across accounts), a loose one on everything else.
-  const loginLimit = createLimiter(opts.loginsPerIp ?? config.loginsPerIp, config.loginWindowMs);
-  const generalLimit = createLimiter(opts.requestsPerMinute ?? config.requestsPerMinute, 60_000);
+  // Counters live in the database, so several API instances share one count.
+  const loginMax = opts.loginsPerIp ?? config.loginsPerIp, generalMax = opts.requestsPerMinute ?? config.requestsPerMinute;
   // /sync reads many endpoints in-process; those internal reads carry a per-process secret no client can know, and are not counted again.
   const syncSecret = randomBytes(24).toString("hex");
   const edgeSecrets = opts.edgeSecrets ?? config.edgeSecrets;
@@ -136,13 +140,14 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     req.clientIp = e.ip; req.viaEdge = e.viaEdge;
     req.internal = req.headers["x-internal-sync"] === syncSecret; // an in-process sub-request of a /sync call that was already checked
     const path = req.url.split("?")[0];
-    if (edgeEnforce && !e.viaEdge && path !== "/health" && path !== "/ping" && req.headers["x-internal-sync"] !== syncSecret) {
+    if (edgeEnforce && !e.viaEdge && path !== "/health" && path !== "/ping" && !path.startsWith("/v1/") && path !== "/edi/as2" && req.headers["x-internal-sync"] !== syncSecret) {
       throw new HttpError(403, "edge_required", "This API is reached through the web app only.");
     }
   });
   app.addHook("onRequest", async (req, reply) => {
     if (req.url === "/health" || req.url === "/ping" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret) return;
-    const wait = (req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll" || req.url === "/integrations/titecherp/pair/redeem" || req.url.startsWith("/public/dock/") && req.url.endsWith("/book")) ? loginLimit : generalLimit).hit(req.clientIp);
+    const strict = req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll" || req.url === "/integrations/titecherp/pair/redeem" || req.url.startsWith("/public/dock/") && req.url.endsWith("/book"));
+    const wait = strict ? await hitShared(db, `login:${req.clientIp}`, loginMax, config.loginWindowMs) : await hitShared(db, `ip:${req.clientIp}`, generalMax, 60_000);
     if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests. Try again in ${wait} seconds.`); }
   });
 
@@ -221,7 +226,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     deviceRoutes(scope, db, { send: opts.printerSend, printPolicy: opts.printPolicy });
     printDesignRoutes(scope, db);
     apiKeyRoutes(scope, db);
-    ediRoutes(scope, db);
+    ediRoutes(scope, db, opts.ediDeps);
     publicApiRoutes(scope, db);
     automationRoutes(scope, db, { post: opts.automationPost, lookup: opts.automationLookup });
     workflowRoutes(scope, db);

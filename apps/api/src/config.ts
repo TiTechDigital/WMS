@@ -42,6 +42,8 @@ export const config = {
   loginWindowMs: 10 * 60 * 1000,
   requestsPerMinute: Number(process.env.RATE_LIMIT_MAX ?? 600),
   apiKeyRequestsPerMinute: Number(process.env.API_KEY_RATE_LIMIT ?? 300),
+  /** Encrypts EDI credentials at rest (AS2 private keys, SFTP passwords). 32 bytes as hex or base64. */
+  ediSecretKey: process.env.EDI_SECRET_KEY ?? "",
   /** Email through Resend. Without a key nothing is sent (the reset link is only logged in development). */
   resendApiKey: process.env.RESEND_API_KEY ?? "",
   mailFrom: process.env.MAIL_FROM ?? "Stokka <onboarding@resend.dev>",

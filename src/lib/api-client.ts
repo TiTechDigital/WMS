@@ -33,8 +33,16 @@ export interface WorkflowRow { id: string; name: string; event: string; active: 
 export interface WorkflowMeta { [event: string]: { label: string; fields: Record<string, "number" | "text"> } }
 export interface AutomationEndpoint { id: string; name: string; kind: "conveyor" | "robot" | "pick_to_light" | "generic"; url: string; events: string[]; active: boolean; pending: number; failed: number }
 export interface ApiKeyRow { id: string; name: string; prefix: string; scopes: string[]; siteId: string | null; expiresAt: string | null; lastUsedAt: string | null; revokedAt: string | null; createdAt: string }
-export interface EdiPartner { id: string; name: string; partnerId: string; partnerQualifier: string; ourId: string; ourQualifier: string; siteId: string; customer: string; sendDesadv: boolean; active: boolean }
-export interface EdiMessageRow { id: string; partner: string | null; direction: "in" | "out"; type: string; reference: string; status: "processed" | "error" | "pending" | "sent"; orderNumber: string | null; error: string | null; createdAt: string }
+export interface EdiConfig { host?: string; port?: number; username?: string; hostFingerprint?: string; inboundDir?: string; outboundDir?: string; url?: string; as2From?: string; as2To?: string; encrypt?: boolean; allowUnsigned?: boolean }
+export interface EdiProfile { version?: "D96A" | "D01B"; unit?: string; echoBuyerSku?: boolean; gtinQualifier?: string }
+export interface EdiPartner {
+  id: string; name: string; partnerId: string; partnerQualifier: string; ourId: string; ourQualifier: string; siteId: string; customer: string;
+  sendDesadv: boolean; sendOrdrsp: boolean; sendInvoic: boolean; sendContrl: boolean; active: boolean;
+  transport: "api" | "sftp" | "as2"; config: EdiConfig; profile: EdiProfile; partnerCert: string | null; ourCert: string | null; hasSecrets: boolean;
+}
+export type EdiPartnerInput = Omit<EdiPartner, "id" | "hasSecrets"> & { password?: string; privateKey?: string; ourKey?: string }
+export interface EdiXref { id: string; partnerId: string | null; partner: string | null; kind: "gtin" | "buyer_sku"; code: string; sku: string; unitsPer: number }
+export interface EdiMessageRow { id: string; partner: string | null; direction: "in" | "out"; type: string; reference: string; status: "processed" | "error" | "pending" | "sent" | "acked" | "nacked"; attempts?: number; orderNumber: string | null; error: string | null; createdAt: string }
 export interface AutomationDelivery { id: string; endpoint: string; event: string; status: "pending" | "delivered" | "failed"; attempts: number; error: string | null; createdAt: string }
 export interface PrintJobRow { id: string; printer: string; status: "queued" | "printing" | "printed" | "failed"; error: string | null; createdAt: string; finishedAt: string | null }
 export interface DeviceHealth { battery?: number; charging?: boolean; network?: string; version?: string; online?: boolean }
@@ -390,10 +398,17 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     createApiKey: (b: { name: string; scopes: string[]; siteId: string | null; expiresAt: string | null }) => call<{ id: string; key: string; prefix: string }>("POST", "/api-keys", b),
     revokeApiKey: (id: string) => call<{ ok: boolean }>("POST", `/api-keys/${id}/revoke`),
     ediPartners: () => call<{ partners: EdiPartner[] }>("GET", "/edi/partners"),
-    saveEdiPartner: (b: Omit<EdiPartner, "id">, id?: string) => (id ? call<{ ok: boolean }>("PUT", `/edi/partners/${id}`, b) : call<{ id: string }>("POST", "/edi/partners", b)),
+    saveEdiPartner: (b: EdiPartnerInput, id?: string) => (id ? call<{ ok: boolean }>("PUT", `/edi/partners/${id}`, b) : call<{ id: string }>("POST", "/edi/partners", b)),
     deleteEdiPartner: (id: string) => call<{ ok: boolean }>("DELETE", `/edi/partners/${id}`),
     ediMessages: () => call<{ messages: EdiMessageRow[] }>("GET", "/edi/messages"),
     ediMessage: (id: string) => call<{ id: string; raw: string; error: string | null }>("GET", `/edi/messages/${id}`),
+    testEdiPartner: (id: string) => call<{ ok: boolean; checks: { name: string; ok: boolean; detail: string }[] }>("POST", `/edi/partners/${id}/test`),
+    syncEdiPartner: (id: string) => call<{ received: number; rejected: number; sent: number }>("POST", `/edi/partners/${id}/sync`),
+    generateEdiCertificate: (id: string) => call<{ certificate: string; subject: string; notAfter: string; fingerprint: string }>("POST", `/edi/partners/${id}/generate-certificate`),
+    retryEdiMessage: (id: string) => call<{ ok: boolean }>("POST", `/edi/messages/${id}/retry`),
+    ediXrefs: () => call<{ xrefs: EdiXref[] }>("GET", "/edi/xrefs"),
+    addEdiXref: (b: { partnerId: string | null; kind: "gtin" | "buyer_sku"; code: string; sku: string; unitsPer: number }) => call<{ id: string }>("POST", "/edi/xrefs", b),
+    deleteEdiXref: (id: string) => call<{ ok: boolean }>("DELETE", `/edi/xrefs/${id}`),
     uploadEdi: (text: string) => call<{ duplicate: boolean; orders: string[]; partner: string }>("POST", "/edi/messages", { text }),
     replayDelivery: (id: string) => call<{ id: string }>("POST", `/automation/deliveries/${id}/replay`),
     rotateEndpointSecret: (id: string) => call<{ secret: string }>("POST", `/automation/endpoints/${id}/rotate-secret`),

@@ -4,7 +4,7 @@ import * as React from "react";
 
 const api = vi.hoisted(() => ({
   apiKeys: vi.fn(), createApiKey: vi.fn(), revokeApiKey: vi.fn(), sites: vi.fn(),
-  ediPartners: vi.fn(), ediMessages: vi.fn(), ediMessage: vi.fn(), uploadEdi: vi.fn(), saveEdiPartner: vi.fn(), deleteEdiPartner: vi.fn(),
+  ediPartners: vi.fn(), ediXrefs: vi.fn(), ediMessages: vi.fn(), ediMessage: vi.fn(), uploadEdi: vi.fn(), saveEdiPartner: vi.fn(), deleteEdiPartner: vi.fn(),
 }));
 vi.mock("@/lib/api-session", () => ({ api, API_MODE: true }));
 vi.mock("@/store/auth", () => ({ useAuth: () => ({ can: () => true }) }));
@@ -30,9 +30,10 @@ describe("API keys card", () => {
 
 describe("EDI card", () => {
   it("lists partners and messages, and shows the raw message", async () => {
-    api.ediPartners.mockResolvedValue({ partners: [{ id: "p1", name: "BigRetail", partnerId: "111", partnerQualifier: "14", ourId: "222", ourQualifier: "14", siteId: "s1", customer: "", sendDesadv: true, active: true }] });
+    api.ediPartners.mockResolvedValue({ partners: [{ id: "p1", name: "BigRetail", partnerId: "111", partnerQualifier: "14", ourId: "222", ourQualifier: "14", siteId: "s1", customer: "", sendDesadv: true, sendOrdrsp: false, sendInvoic: false, sendContrl: false, active: true, transport: "sftp", config: {}, profile: {}, partnerCert: null, ourCert: null, hasSecrets: false }] });
     api.ediMessages.mockResolvedValue({ messages: [{ id: "m1", partner: "BigRetail", direction: "in", type: "ORDERS", reference: "R1#1", status: "error", orderNumber: null, error: "No product with GTIN 1", createdAt: "2026-01-01T00:00:00Z" }] });
     api.sites.mockResolvedValue({ sites: [{ id: "s1", code: "ATL", name: "Atlanta" }] });
+    api.ediXrefs.mockResolvedValue({ xrefs: [] });
     api.ediMessage.mockResolvedValue({ id: "m1", raw: "UNB+UNOC:3'", error: null });
     render(<EdiCard />);
     expect((await screen.findAllByText("BigRetail")).length).toBe(2);

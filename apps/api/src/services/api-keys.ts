@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 export const SCOPES = [
   "products:read", "products:write", "stock:read", "orders:read", "orders:write",
-  "inbound:read", "inbound:write", "webhooks:manage", "edi:read", "edi:write",
+  "inbound:read", "inbound:write", "shipments:read", "webhooks:manage", "edi:read", "edi:write",
 ] as const;
 export type Scope = (typeof SCOPES)[number];
 

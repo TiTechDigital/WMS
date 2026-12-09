@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { withTx, type Db } from "../db.js";
 import { audit } from "../audit.js";
+import { queueInvoic } from "../services/edi.js";
 import { requireAuth, requirePermission } from "../plugins/auth.js";
 import { conflict, HttpError, notFound } from "../errors.js";
 import { buildInvoice, DEFAULT_RATE_CARD, validateRateCard, type StorageUse } from "@/lib/domain/billing";
@@ -91,6 +92,7 @@ export function billingRoutes(app: FastifyInstance, db: Db) {
       for (const r of orows) await tx.query("INSERT INTO invoice_orders(invoice_id, tenant_id, order_id) VALUES ($1,$2,$3)", [id, u.tenantId, r.id]);
       const storageBilled = inv.lines.some((l) => l.description.startsWith("Pallet positions") || l.description.startsWith("Units stored"));
       if (storageBilled && stored.days.length) await tx.query("INSERT INTO invoice_storage_days(tenant_id, customer, day, invoice_id) SELECT $1, $2, unnest($3::date[]), $4", [u.tenantId, b.customer, stored.days, id]);
+      await queueInvoic(tx, u.tenantId, { number, customer: b.customer, periodFrom: b.from, periodTo: b.to, lines: inv.lines, subtotal: inv.subtotal, tax: inv.tax, total: inv.total, orderNumbers: orows.map((r) => r.number as string) });
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "invoice.issued", entity: number, details: { customer: b.customer, total: inv.total, orders: orows.length } });
       return { id, number, total: inv.total };
     });

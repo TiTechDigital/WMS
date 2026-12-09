@@ -18,7 +18,7 @@ import { useAuth } from "@/store/auth";
 
 const SCOPE_LABEL: Record<string, () => string> = {
   "products:read": () => t("Read products"), "products:write": () => t("Create and update products"), "stock:read": () => t("Read stock levels"),
-  "orders:read": () => t("Read orders"), "orders:write": () => t("Create and cancel orders"), "inbound:read": () => t("Read inbound deliveries"), "inbound:write": () => t("Announce inbound deliveries"),
+  "orders:read": () => t("Read orders"), "orders:write": () => t("Create and cancel orders"), "inbound:read": () => t("Read inbound deliveries"), "shipments:read": () => t("Read shipments and tracking"), "inbound:write": () => t("Announce inbound deliveries"),
   "webhooks:manage": () => t("Manage webhooks"), "edi:read": () => t("Collect EDI messages"), "edi:write": () => t("Send EDI messages"),
 };
 

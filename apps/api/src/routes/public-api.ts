@@ -5,7 +5,7 @@ import { audit } from "../audit.js";
 import { config } from "../config.js";
 import { enterTenantScope, withTx, type Db } from "../db.js";
 import { conflict, HttpError, notFound } from "../errors.js";
-import { createLimiter } from "../rate-limit.js";
+import { hitShared } from "../rate-limit-shared.js";
 import { hashKey, KEY_FORMAT, type Scope } from "../services/api-keys.js";
 import { checkEndpointUrl, emit, EVENTS } from "../services/automation.js";
 import { createInbound, createOrder } from "../services/intake.js";
@@ -27,7 +27,6 @@ export interface PublicApiOptions { requestsPerMinute?: number; lookup?: (host: 
 export function publicApiRoutes(app: FastifyInstance, db: Db, opts: PublicApiOptions = {}) {
   app.register(async (v1) => {
     v1.decorateRequest("apiKey", null);
-    const limiter = createLimiter(opts.requestsPerMinute ?? config.apiKeyRequestsPerMinute, 60_000);
     // EDIFACT arrives as plain text.
     v1.addContentTypeParser(["application/edifact", "text/edifact", "application/edi-edifact", "text/plain"], { parseAs: "string", bodyLimit: 2_000_000 }, (_req, body, done) => done(null, body));
 
@@ -40,7 +39,7 @@ export function publicApiRoutes(app: FastifyInstance, db: Db, opts: PublicApiOpt
       if (!row) throw new HttpError(401, "bad_key", "This API key is not valid.");
       if (row.revoked_at) throw new HttpError(401, "key_revoked", "This API key has been revoked.");
       if (row.expires_at && row.expires_at.getTime() <= Date.now()) throw new HttpError(401, "key_expired", "This API key has expired.");
-      const wait = limiter.hit(row.id);
+      const wait = await hitShared(db, `key:${row.id}`, opts.requestsPerMinute ?? config.apiKeyRequestsPerMinute, 60_000);
       reply.header("x-ratelimit-limit", String(opts.requestsPerMinute ?? config.apiKeyRequestsPerMinute));
       if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests for this key. Try again in ${wait} seconds.`); }
       req.apiKey = { id: row.id, tenantId: row.tenant_id, name: row.name, scopes: row.scopes, siteId: row.site_id };
@@ -225,6 +224,34 @@ export function publicApiRoutes(app: FastifyInstance, db: Db, opts: PublicApiOpt
         await emit(tx, k.tenantId, "order.cancelled", { order: number });
         return { number, status: "cancelled" };
       });
+    });
+
+    // ---- shipments and tracking ----
+    const shipmentSelect = `SELECT s.number, o.number AS "orderNumber", s.carrier, s.service, s.status, s.tracking_status AS "trackingStatus", s.created_at AS "createdAt",
+        (SELECT json_agg(json_build_object('carton', c.carton_code, 'tracking', c.tracking, 'weightKg', c.weight_kg) ORDER BY c.carton_code) FROM shipment_cartons c WHERE c.shipment_id = s.id) AS cartons
+        FROM shipments s JOIN orders o ON o.id = s.order_id`;
+    v1.get("/v1/shipments", async (req) => {
+      const k = need(req, "shipments:read");
+      const q = z.object({ site: z.string().max(60).optional(), order: z.string().max(40).optional(), limit: Limit }).parse(req.query);
+      const siteId = await siteOf(k, q.site);
+      const args: unknown[] = [k.tenantId, siteId];
+      let extra = "";
+      if (q.order) { args.push(q.order); extra = ` AND o.number = $${args.length}`; }
+      return { data: (await db.query(`${shipmentSelect} WHERE s.tenant_id = $1 AND s.site_id = $2${extra} ORDER BY s.created_at DESC LIMIT ${q.limit}`, args)).rows };
+    });
+    v1.get("/v1/shipments/:number", async (req) => {
+      const k = need(req, "shipments:read");
+      const { number } = z.object({ number: z.string().max(40) }).parse(req.params);
+      const r = (await db.query(`${shipmentSelect} WHERE s.tenant_id = $1 AND s.number = $2`, [k.tenantId, number])).rows[0];
+      if (!r) throw notFound("Shipment");
+      return r;
+    });
+    v1.get("/v1/shipments/:number/events", async (req) => {
+      const k = need(req, "shipments:read");
+      const { number } = z.object({ number: z.string().max(40) }).parse(req.params);
+      const s = (await db.query("SELECT id FROM shipments WHERE tenant_id = $1 AND number = $2", [k.tenantId, number])).rows[0];
+      if (!s) throw notFound("Shipment");
+      return { data: (await db.query(`SELECT tracking, status, description, occurred_at AS "occurredAt" FROM tracking_events WHERE shipment_id = $1 ORDER BY occurred_at DESC LIMIT 200`, [s.id])).rows };
     });
 
     // ---- inbound (advance shipping notices) ----

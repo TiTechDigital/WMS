@@ -185,3 +185,143 @@ export function buildDesadv(i: DesadvInput): string {
     seg("UNZ", "1", i.interchangeRef),
   ].join("\n") + "\n";
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// More messages, and per-partner variants.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+export type MessageType = "ORDERS" | "ORDRSP" | "DESADV" | "INVOIC" | "RECADV" | "CONTRL";
+
+/** The variations retailers' implementation guides differ in. Everything has a standard default; a partner profile overrides only what its guide says. */
+export interface Profile {
+  version: "D96A" | "D01B";
+  /** UNH association-assigned code per message, e.g. { DESADV: "EAN005" }. Empty means none. */
+  association: Partial<Record<MessageType, string>>;
+  /** Unit of measure code for quantities. */
+  unit: string;
+  /** Echo the buyer's own article number (PIA+1 BP) on despatch advices. */
+  echoBuyerSku: boolean;
+  /** Identifier qualifier of the product code on LIN: EN (EAN/GTIN) or UP (UPC). */
+  gtinQualifier: string;
+}
+const ASSOC_96A: Partial<Record<MessageType, string>> = { ORDERS: "EAN008", ORDRSP: "EAN005", DESADV: "EAN005", INVOIC: "EAN008", RECADV: "EAN005" };
+export function profileOf(raw: unknown): Profile {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<Profile>;
+  const version = r.version === "D01B" ? "D01B" : "D96A";
+  return {
+    version,
+    association: { ...(version === "D96A" ? ASSOC_96A : {}), ...(r.association ?? {}) },
+    unit: typeof r.unit === "string" && /^[A-Z0-9]{1,3}$/.test(r.unit) ? r.unit : "PCE",
+    echoBuyerSku: r.echoBuyerSku === true,
+    gtinQualifier: typeof r.gtinQualifier === "string" && /^[A-Z]{2}$/.test(r.gtinQualifier) ? r.gtinQualifier : "EN",
+  };
+}
+const unh = (type: MessageType, ref: string, p: Profile) => seg("UNH", ref, [type, "D", p.version.slice(1), "UN", p.association[type] ?? ""]);
+
+export interface Envelope0 { sender: { id: string; qualifier: string }; recipient: { id: string; qualifier: string }; interchangeRef: string; at: Date }
+function wrap(e: Envelope0, body: string[], syntax: [string, string] = ["UNOC", "3"]): string {
+  return [
+    "UNA:+.? '",
+    seg("UNB", syntax, [e.sender.id, e.sender.qualifier], [e.recipient.id, e.recipient.qualifier], [stamp(e.at).slice(2, 8), stamp(e.at).slice(8, 12)], e.interchangeRef),
+    ...body,
+    seg("UNZ", "1", e.interchangeRef),
+  ].join("\n") + "\n";
+}
+const close = (body: string[], ref: string) => [...body, seg("UNT", String(body.length + 1), ref)];
+const parties = (i: { buyer: string; supplier: string; deliveryParty?: string }) => [
+  ...(i.supplier ? [seg("NAD", "SU", [i.supplier, "", "9"])] : []),
+  ...(i.buyer ? [seg("NAD", "BY", [i.buyer, "", "9"])] : []),
+  ...(i.deliveryParty ? [seg("NAD", "DP", [i.deliveryParty, "", "9"])] : []),
+];
+
+export interface Common extends Envelope0 { messageRef?: string; buyer: string; supplier: string; deliveryParty?: string; profile?: Profile }
+export interface LineOut { gtin: string; sku: string; buyerSku?: string; quantity: number; ordered?: number }
+
+/** DESADV with profile variants. buildDesadv above keeps the plain defaults. */
+export function buildDesadvP(i: Common & { despatchNumber: string; orderNumber: string; lines: LineOut[] }): string {
+  const p = i.profile ?? profileOf({}), ref = i.messageRef ?? "1";
+  const body = [unh("DESADV", ref, p), seg("BGM", "351", i.despatchNumber, "9"), seg("DTM", ["137", stamp(i.at), "203"]), seg("DTM", ["11", stamp(i.at), "203"]), seg("RFF", ["ON", i.orderNumber]), ...parties(i), seg("CPS", "1")];
+  i.lines.forEach((l, n) => {
+    body.push(seg("LIN", String(n + 1), "", [l.gtin || l.sku, l.gtin ? p.gtinQualifier : "SRV"]));
+    if (l.sku) body.push(seg("PIA", "5", [l.sku, "SA"]));
+    if (p.echoBuyerSku && l.buyerSku) body.push(seg("PIA", "1", [l.buyerSku, "BP"]));
+    body.push(seg("QTY", ["12", String(l.quantity), p.unit]));
+  });
+  body.push(seg("CNT", ["2", String(i.lines.length)]));
+  return wrap(i, close(body, ref));
+}
+
+/** Order response. `status` 29 = accepted, 27 = not accepted, 4 = changed. */
+export function buildOrdrsp(i: Common & { orderNumber: string; status: "accepted" | "rejected" | "changed"; lines: LineOut[] }): string {
+  const p = i.profile ?? profileOf({}), ref = i.messageRef ?? "1";
+  const code = { accepted: "29", rejected: "27", changed: "4" }[i.status];
+  const body = [unh("ORDRSP", ref, p), seg("BGM", "231", i.orderNumber, code), seg("DTM", ["137", stamp(i.at), "203"]), seg("RFF", ["ON", i.orderNumber]), ...parties(i)];
+  i.lines.forEach((l, n) => {
+    const action = i.status === "rejected" ? "7" : l.quantity === (l.ordered ?? l.quantity) ? "5" : "3";
+    body.push(seg("LIN", String(n + 1), action, [l.gtin || l.sku, l.gtin ? p.gtinQualifier : "SRV"]));
+    if (l.buyerSku) body.push(seg("PIA", "1", [l.buyerSku, "BP"]));
+    body.push(seg("QTY", ["21", String(l.ordered ?? l.quantity), p.unit]));
+    body.push(seg("QTY", ["113", String(i.status === "rejected" ? 0 : l.quantity), p.unit]));
+  });
+  body.push(seg("UNS", "S"), seg("CNT", ["2", String(i.lines.length)]));
+  return wrap(i, close(body, ref));
+}
+
+export interface InvoiceLineOut { description: string; quantity: number; rate: number; amount: number }
+/** Commercial invoice (380). Amounts are in currency units with two decimals. */
+export function buildInvoic(i: Common & { number: string; currency: string; periodFrom?: string; periodTo?: string; orderNumbers: string[]; lines: InvoiceLineOut[]; subtotal: number; tax: number; total: number }): string {
+  const p = i.profile ?? profileOf({}), ref = i.messageRef ?? "1";
+  const d = (iso: string) => iso.replace(/-/g, "").slice(0, 8);
+  const n2 = (n: number) => n.toFixed(2);
+  const rate = i.subtotal > 0 ? Math.round((i.tax / i.subtotal) * 10000) / 100 : 0;
+  const body = [unh("INVOIC", ref, p), seg("BGM", "380", i.number, "9"), seg("DTM", ["137", stamp(i.at).slice(0, 8), "102"])];
+  if (i.periodFrom) body.push(seg("DTM", ["167", d(i.periodFrom), "102"]));
+  if (i.periodTo) body.push(seg("DTM", ["168", d(i.periodTo), "102"]));
+  for (const o of i.orderNumbers.slice(0, 99)) body.push(seg("RFF", ["ON", o]));
+  body.push(...parties(i), seg("CUX", ["2", i.currency, "4"]));
+  i.lines.forEach((l, n) => {
+    body.push(seg("LIN", String(n + 1)), seg("IMD", "F", "", ["", "", "", l.description.slice(0, 35), l.description.slice(35, 70)]), seg("QTY", ["47", String(l.quantity), p.unit]), seg("MOA", ["203", n2(l.amount)]), seg("PRI", ["AAA", n2(l.rate)]));
+  });
+  body.push(seg("UNS", "S"), seg("MOA", ["79", n2(i.subtotal)]), seg("MOA", ["125", n2(i.subtotal)]), seg("TAX", "7", "VAT", "", "", ["", "", "", String(rate)]), seg("MOA", ["124", n2(i.tax)]), seg("MOA", ["77", n2(i.total)]));
+  return wrap(i, close(body, ref));
+}
+
+/** Syntax acknowledgement. `error` is an UN/EDIFACT syntax error code (12 invalid value, 13 missing, 29 too many repetitions, ...). */
+export function buildContrl(i: Envelope0 & { messageRef?: string; ackRef: string; ackSender: string; ackSenderQualifier: string; ackRecipient: string; ackRecipientQualifier: string; accepted: boolean; error?: string; messageTypes?: { ref: string; type: string; version?: string }[] }): string {
+  const ref = i.messageRef ?? "1";
+  const body = [seg("UNH", ref, ["CONTRL", "D", "3", "UN"]), seg("UCI", i.ackRef, [i.ackSender, i.ackSenderQualifier], [i.ackRecipient, i.ackRecipientQualifier], i.accepted ? "7" : "4", i.accepted ? "" : i.error || "12")];
+  for (const m of i.messageTypes ?? []) body.push(seg("UCM", m.ref, [m.type, "D", m.version ?? "96A", "UN"], i.accepted ? "7" : "4"));
+  return wrap(i, close(body, ref), ["UNOC", "3"]);
+}
+
+export interface ControlResult { interchangeRef: string; accepted: boolean; error: string }
+/** Reads a CONTRL: was the interchange we sent accepted (UCI action 7 or 8) or rejected (4)? */
+export function readContrl(segments: Segment[]): ControlResult {
+  const uci = segments.find((s) => s.tag === "UCI");
+  if (!uci) throw new EdiError("edi_contrl", "A CONTRL needs a UCI segment.");
+  const action = uci.elements[3]?.[0] ?? "";
+  return { interchangeRef: uci.elements[0]?.[0] ?? "", accepted: action === "7" || action === "8", error: action === "7" || action === "8" ? "" : `Rejected by the partner (syntax error ${uci.elements[4]?.[0] || "unspecified"}).` };
+}
+
+export interface RecadvMessage { number: string; despatchRef: string; orderNumber: string; lines: { gtin: string; sku: string; received: number; despatched: number | null }[] }
+/** Reads a receiving advice: what the partner says arrived against our DESADV (RFF+DQ) or order (RFF+ON). Quantity 194 is received, 12 is despatched. */
+export function readRecadv(segments: Segment[]): RecadvMessage {
+  const el = (s: Segment, i: number, j = 0) => s.elements[i]?.[j] ?? "";
+  const m: RecadvMessage = { number: "", despatchRef: "", orderNumber: "", lines: [] };
+  let line: RecadvMessage["lines"][number] | null = null;
+  for (const s of segments) {
+    if (s.tag === "BGM") m.number = el(s, 1);
+    else if (s.tag === "RFF" && !line) { if (el(s, 0) === "DQ") m.despatchRef = el(s, 0, 1); else if (el(s, 0) === "ON") m.orderNumber = el(s, 0, 1); }
+    else if (s.tag === "LIN") { line = { gtin: el(s, 2), sku: "", received: 0, despatched: null }; m.lines.push(line); }
+    else if (s.tag === "PIA" && line && el(s, 1, 1) === "SA") line.sku = el(s, 1);
+    else if (s.tag === "QTY" && line) {
+      const q = Number(el(s, 0, 1).replace(",", "."));
+      if (el(s, 0) === "194") line.received = q; else if (el(s, 0) === "12") line.despatched = q;
+    }
+  }
+  if (!m.number) throw new EdiError("edi_recadv", "The receiving advice has no number (BGM element 2).");
+  if (!m.despatchRef && !m.orderNumber) throw new EdiError("edi_recadv", "The receiving advice names neither the despatch advice (RFF+DQ) nor the order (RFF+ON).");
+  if (!m.lines.length) throw new EdiError("edi_recadv", "The receiving advice has no lines.");
+  for (const l of m.lines) if (!Number.isInteger(l.received) || l.received < 0) throw new EdiError("edi_recadv", "A line has no whole received quantity (QTY+194).");
+  return m;
+}

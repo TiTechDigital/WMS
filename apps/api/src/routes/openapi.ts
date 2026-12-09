@@ -39,6 +39,9 @@ export function openApi(events: readonly string[]) {
         get: { summary: "Inbound orders / ASNs (scope inbound:read)", parameters: [site, limit], responses: ok() },
         post: { summary: "Announce an inbound delivery (scope inbound:write)", parameters: [site, idem], responses: { "201": { description: "Created" }, "409": err, "422": err } },
       },
+      "/v1/shipments": { get: { summary: "Shipments with cartons and tracking (scope shipments:read)", parameters: [site, limit, { name: "order", in: "query", schema: { type: "string" } }], responses: ok() } },
+      "/v1/shipments/{number}": { get: { summary: "One shipment", responses: ok() } },
+      "/v1/shipments/{number}/events": { get: { summary: "Tracking events of a shipment", responses: ok() } },
       "/v1/webhooks": {
         get: { summary: "Your webhook subscriptions (scope webhooks:manage)", responses: ok() },
         post: { summary: "Subscribe a URL to events; the signing secret is returned once", requestBody: { content: { "application/json": { schema: { type: "object", required: ["name", "url", "events"], properties: { name: { type: "string" }, url: { type: "string", format: "uri" }, events: { type: "array", items: { $ref: "#/components/schemas/WebhookEvent" } } } } } } }, responses: { "201": { description: "Created" }, "422": err } },

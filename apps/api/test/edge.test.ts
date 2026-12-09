@@ -134,3 +134,16 @@ describe("direct access when the edge is enforced", () => {
     await app.close(); await db.end();
   });
 });
+
+describe("customers' systems and partners reach the open endpoints directly", () => {
+  it("lets /v1 and the AS2 receiver through when direct access is otherwise refused, and still refuses the rest", async () => {
+    const app = buildApp(runtimeDb(), { edgeSecrets: [S1], edgeEnforce: true });
+    await app.ready();
+    try {
+      expect((await app.inject({ method: "GET", url: "/v1/openapi.json" })).statusCode).toBe(200);
+      expect((await app.inject({ method: "GET", url: "/v1/me" })).statusCode).toBe(401); // reached the key check, not the edge check
+      expect((await app.inject({ method: "POST", url: "/edi/as2", payload: "x" })).statusCode).toBe(400);
+      expect((await app.inject({ method: "GET", url: "/sites" })).json().error).toBe("edge_required");
+    } finally { await app.close(); }
+  });
+});
