@@ -26,6 +26,9 @@ const toEur = (ctx: AdapterContext, p: P, amount: number, currency: string) => {
 };
 const price = (t: Terms, cost: number, parcels: number) => money(cost * (1 + t.markupPct / 100) + t.labelFee * parcels);
 
+/** Carriers Stokka connects directly (the customer's own contract). They are never sold through the aggregators. */
+const DIRECT = /^(ups|fedex|gls|brt|bartolini|dhl[ _]?express)/i;
+
 interface Priced { rate: Rate; p: P; cost: number; price: number; inner: string }
 async function priced(ctx: AdapterContext, req: ShipmentRequest): Promise<Priced[]> {
   const t = terms(ctx);
@@ -35,6 +38,7 @@ async function priced(ctx: AdapterContext, req: ShipmentRequest): Promise<Priced
     if (!c) return;
     try {
       for (const r of await PREFIX[p].rates(c, req)) {
+        if (DIRECT.test(r.serviceName)) continue;
         let cost: number; try { cost = money(toEur(ctx, p, r.cost, r.currency)); } catch { continue; }
         out.push({ p, inner: r.service, cost, price: price(t, cost, req.parcels.length), rate: { ...r, service: `${p}:${r.service}`, cost: price(t, cost, req.parcels.length), currency: "EUR", estimated: r.estimated || r.currency.toUpperCase() !== "EUR" } });
       }

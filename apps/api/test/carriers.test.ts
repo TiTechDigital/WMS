@@ -458,11 +458,11 @@ describe("Sendcloud", () => {
 describe("Stokka Shipping", () => {
   const happy = () => {
     script = (c) => {
-      if (c.url.endsWith("/v2/shipments")) return { status: 200, body: { id: "shp_1", rates: [{ id: "r1", carrier: "USPS", service: "Priority", rate: "10.00", currency: "USD", delivery_days: 3 }] } };
+      if (c.url.endsWith("/v2/shipments")) return { status: 200, body: { id: "shp_1", rates: [{ id: "r1", carrier: "USPS", service: "Priority", rate: "10.00", currency: "USD", delivery_days: 3 }, { id: "r2", carrier: "UPS", service: "Ground", rate: "5.00", currency: "USD" }, { id: "r3", carrier: "FedExDefault", service: "FIRST_OVERNIGHT", rate: "50.00", currency: "USD" }] } };
       if (/\/shipments\/shp_1\/buy$/.test(c.url)) return { status: 200, body: { tracking_code: "EP1", postage_label: { label_pdf_url: "https://easypost-files.s3.us-west-2.amazonaws.com/l.pdf" } } };
       if (c.url.startsWith("https://easypost-files")) return { status: 200, body: "%PDF-ep" };
       if (c.url.endsWith("/refund")) return { status: 200, body: {} };
-      if (c.url.includes("/shipping_methods")) return { status: 200, body: { shipping_methods: [{ id: 11, name: "Home", carrier: "dpd", min_weight: "0.001", max_weight: "5", countries: [{ iso_2: "IT", price: 6 }] }] } };
+      if (c.url.includes("/shipping_methods")) return { status: 200, body: { shipping_methods: [{ id: 11, name: "Home", carrier: "dpd", min_weight: "0.001", max_weight: "5", countries: [{ iso_2: "IT", price: 6 }] }, { id: 12, name: "Standard", carrier: "gls", min_weight: "0.001", max_weight: "5", countries: [{ iso_2: "IT", price: 4 }] }] } };
       if (c.url.endsWith("/api/v2/parcels")) return { status: 200, body: { parcel: { id: 5, tracking_number: "SC5", label: { label_printer: "https://panel.sendcloud.sc/api/v2/labels/5" } } } };
       if (c.url.endsWith("/labels/5")) return { status: 200, body: "%PDF-sc" };
       if (c.url.endsWith("/parcels/5/cancel")) return { status: 200, body: {} };
