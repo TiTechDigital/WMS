@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { bodyKey, once } from "../services/once.js";
 import { withTx, type Db } from "../db.js";
 import { audit } from "../audit.js";
 import { postMovement } from "../services/ledger.js";
@@ -35,7 +36,7 @@ export function adjustmentRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const b = Req.parse(req.body);
-    const id = await withTx(db, async (tx) => {
+    const id = await withTx(db, (tx) => once(tx, u.tenantId, bodyKey(req.body), async () => {
       const inv = (await tx.query("SELECT i.total, p.unit_cost FROM inventory i JOIN products p ON p.id = i.product_id WHERE i.id = $1 AND i.tenant_id = $2 AND i.site_id = $3", [b.inventoryId, u.tenantId, siteId])).rows[0];
       if (!inv) throw notFound("Stock record");
       const units = Math.abs(b.kind === "adjustment" ? b.delta : b.countedQty - inv.total);
@@ -45,7 +46,7 @@ export function adjustmentRoutes(app: FastifyInstance, db: Db) {
         [u.tenantId, siteId, b.kind, b.inventoryId, b.kind === "adjustment" ? b.delta : null, b.kind === "count" ? b.countedQty : null, inv.total, b.reason, u.id]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: `${b.kind}.requested`, entity: r.rows[0].id });
       return r.rows[0].id as string;
-    });
+    }));
     return reply.code(201).send({ id });
   });
 

@@ -1,4 +1,5 @@
-import type { CycleCount, InboundShipment, InventoryRecord, Location, Order, PickTask } from "@/types";
+import type { CycleCount, InboundShipment, InventoryRecord, Location, Lpn, Order, PickTask, Product, ReturnOrder, StockAdjustment } from "@/types";
+import { toAdjustment, toInbound, toOrder, toReturn } from "@/lib/api-mappers";
 import type { QueuedCall } from "@/lib/offline-queue";
 
 /**
@@ -14,8 +15,11 @@ export interface OverlayIds {
   inboundIds: Map<string, string>;
   inboundLineIds: Map<string, string>;
   locationIds: Map<string, { id: string; code: string; type: string }[]>;
+  /** Site code to the id the server knows it by. */
+  siteIds: Map<string, string>;
+  lpnIds: Map<string, string>;
 }
-export interface OverlayPayload { inventory: InventoryRecord[]; locations: Location[]; orders: Order[]; inbound: InboundShipment[]; counts: CycleCount[]; pickTasks: PickTask[] }
+export interface OverlayPayload { inventory: InventoryRecord[]; locations: Location[]; orders: Order[]; inbound: InboundShipment[]; counts: CycleCount[]; pickTasks: PickTask[]; products: Product[]; adjustments: StockAdjustment[]; returns: ReturnOrder[]; lpns: Lpn[] }
 
 const keyOf = <V,>(m: Map<string, V>, value: V) => { for (const [k, v] of m) if (v === value) return k; return undefined; };
 const idOf = (path: string, seg: string) => new RegExp(`/${seg}/([^/]+)`).exec(path)?.[1];
@@ -25,7 +29,10 @@ export function overlayQueued<P extends OverlayPayload>(base: P, queue: QueuedCa
   const received = new Map<string, number>();
   const calls = queue.filter((c) => !c.failed);
   if (!calls.length) return { payload: base, received };
-  let inventory = base.inventory, locations = base.locations, orders = base.orders, inbound = base.inbound, counts = base.counts, pickTasks = base.pickTasks;
+  let inventory = base.inventory, locations = base.locations, orders = base.orders, inbound = base.inbound, counts = base.counts, pickTasks = base.pickTasks, adjustments = base.adjustments, returns = base.returns, lpns = base.lpns;
+  const product = (id: string) => base.products.find((p) => p.id === id);
+  const wid = (path: string) => { const sid = idOf(path, "sites"); return (sid && keyOf(ids.siteIds, sid)) as Order["warehouseId"] | undefined; };
+  const lineRows = (lines: unknown) => ((lines ?? []) as { productId: string; quantity: number }[]).map((l) => ({ productId: l.productId, sku: product(l.productId)?.sku ?? "", name: product(l.productId)?.name ?? "", quantity: l.quantity, expected: l.quantity, received: 0, unitPrice: product(l.productId)?.unitPrice ?? 0 }));
   const where = (id: string) => { for (const list of ids.locationIds.values()) { const l = list.find((x) => x.id === id); if (l) return l; } return undefined; };
   const addStock = (warehouseId: string, productId: string, sku: string, name: string, category: InventoryRecord["category"], locationId: string, lot: string, qty: number, from?: InventoryRecord, extra?: { expiresAt?: string }) => {
     const there = inventory.find((r) => r.locationId === locationId && r.productId === productId && r.lot === lot);
@@ -69,6 +76,21 @@ export function overlayQueued<P extends OverlayPayload>(base: P, queue: QueuedCa
       inventory = inventory.map((r) => (r === src ? { ...r, total: r.total - qty, available: r.available - qty, updatedAt: now } : r)).filter((r) => r.total > 0 || r.reserved > 0);
       addStock(src.warehouseId, src.productId, src.sku, src.productName, src.category, to, src.lot, qty, src);
       occupy(src.locationId, -qty); occupy(to, qty);
+    } else if (/\/sites\/[^/]+\/orders$/.test(path)) {
+      const w = wid(path), number = String(body.number ?? "");
+      if (w && number && !orders.some((o) => o.id === number)) orders = [toOrder({ number, customer: body.customer ?? "", status: "new", createdAt: now, lines: lineRows(body.lines) }, w, now), ...orders];
+    } else if (/\/sites\/[^/]+\/inbound$/.test(path)) {
+      const w = wid(path), number = String(body.number ?? "");
+      if (w && number && !inbound.some((o) => o.id === number)) inbound = [toInbound({ number, poNumber: body.poNumber ?? "", supplier: body.supplier ?? "", expectedAt: body.expectedAt, status: "expected", lines: lineRows(body.lines) }, w, now), ...inbound];
+    } else if (/\/sites\/[^/]+\/adjustments$/.test(path)) {
+      const w = wid(path), rec = inventory.find((r) => r.id === body.inventoryId);
+      if (w && rec) adjustments = [toAdjustment({ id: `offline${c.id.replace(/\W/g, "")}`, kind: "adjustment", systemQty: rec.total, delta: Number(body.delta) || 0, reason: body.reason, productId: rec.productId, sku: rec.sku, name: rec.productName, locationCode: rec.locationCode, requestedBy: "", status: "pending", createdAt: now, unitCost: product(rec.productId)?.unitCost ?? 0 }, w), ...adjustments];
+    } else if (/\/sites\/[^/]+\/rma$/.test(path)) {
+      const w = wid(path), number = String(body.number ?? "");
+      if (w && number && !returns.some((o) => o.id === number)) returns = [toReturn({ number, orderNumber: body.orderNumber ?? "", customer: body.customer ?? "", reason: body.reason, status: "requested", createdAt: now, lines: lineRows(body.lines) }, w), ...returns];
+    } else if (/\/lpns\/[^/]+\/move$/.test(path)) {
+      const sid = idOf(path, "lpns"), num = sid && keyOf(ids.lpnIds, sid), to = where(String(body.locationId));
+      if (num && to) lpns = lpns.map((l) => (l.id === num ? { ...l, locationCode: to.code } : l));
     } else if (/\/inbound\/[^/]+\/receive$/.test(path)) {
       const sid = idOf(path, "inbound"), num = sid && keyOf(ids.inboundIds, sid);
       const lines = (body.lines ?? []) as { lineId: string; locationId: string; quantity: number; lot?: string }[];
@@ -89,5 +111,5 @@ export function overlayQueued<P extends OverlayPayload>(base: P, queue: QueuedCa
       inbound = inbound.map((s) => (s.id === num ? next : s));
     }
   }
-  return { payload: { ...base, inventory, locations, orders, inbound, counts, pickTasks }, received };
+  return { payload: { ...base, inventory, locations, orders, inbound, counts, pickTasks, adjustments, returns, lpns }, received };
 }

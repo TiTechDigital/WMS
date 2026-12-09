@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { bodyKey, once } from "../services/once.js";
 import { withTx, type Db } from "../db.js";
 import { audit } from "../audit.js";
 import { postMovement } from "../services/ledger.js";
@@ -34,7 +35,7 @@ export function rmaRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const b = Create.parse(req.body);
-    const id = await withTx(db, async (tx) => {
+    const id = await withTx(db, (tx) => once(tx, u.tenantId, bodyKey(req.body), async () => {
       let r;
       try { r = await tx.query("INSERT INTO rma_orders(tenant_id, site_id, number, order_number, customer, reason, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id", [u.tenantId, siteId, b.number, b.orderNumber, b.customer, b.reason, u.id]); }
       catch (e) { if ((e as { code?: string }).code === "23505") throw conflict("duplicate_number", "A return with that number already exists."); throw e; }
@@ -44,7 +45,7 @@ export function rmaRoutes(app: FastifyInstance, db: Db) {
       }
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "rma.requested", entity: b.number });
       return r.rows[0].id as string;
-    });
+    }));
     return reply.code(201).send({ id });
   });
 
@@ -69,7 +70,7 @@ export function rmaRoutes(app: FastifyInstance, db: Db) {
     const { siteId, id } = Site.extend({ id: Id }).parse(req.params);
     requireSite(u, siteId);
     const b = Receive.parse(req.body);
-    return withTx(db, async (tx) => {
+    return withTx(db, (tx) => once(tx, u.tenantId, bodyKey(req.body), async () => {
       const r = (await tx.query("SELECT number, status FROM rma_orders WHERE id = $1 AND tenant_id = $2 AND site_id = $3 FOR UPDATE", [id, u.tenantId, siteId])).rows[0];
       if (!r) throw notFound("Return");
       if (r.status !== "authorized") throw conflict("wrong_status", `This return is ${r.status}; only an authorized return can be received.`);
@@ -88,6 +89,6 @@ export function rmaRoutes(app: FastifyInstance, db: Db) {
       await tx.query("UPDATE rma_orders SET status = 'closed', closed_at = now() WHERE id = $1", [id]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "rma.received", entity: r.number, details: { restocked } });
       return { status: "closed", restocked };
-    });
+    }));
   });
 }

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { bodyKey, once } from "../services/once.js";
 import { emit } from "../services/automation.js";
 import { withTx, type Db, type Tx } from "../db.js";
 import { audit } from "../audit.js";
@@ -72,7 +73,7 @@ export function inboundRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const b = NewInbound.parse(req.body);
-    const id = await withTx(db, async (tx) => {
+    const id = await withTx(db, (tx) => once(tx, u.tenantId, bodyKey(req.body), async () => {
       let o;
       try {
         o = await tx.query("INSERT INTO inbound_orders(tenant_id, site_id, number, po_number, supplier, expected_at, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id", [u.tenantId, siteId, b.number, b.poNumber, b.supplier, b.expectedAt ?? null, u.id]);
@@ -88,7 +89,7 @@ export function inboundRoutes(app: FastifyInstance, db: Db) {
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "inbound.created", entity: b.number });
       await emit(tx, u.tenantId, "inbound.created", { inbound: b.number, supplier: b.supplier, source: "app" });
       return o.rows[0].id as string;
-    });
+    }));
     return reply.code(201).send({ id });
   });
 

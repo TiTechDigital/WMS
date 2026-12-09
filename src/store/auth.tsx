@@ -5,6 +5,7 @@ import { applySession, CURRENT_USER, type SessionUser } from "@/lib/session";
 import { API_MODE, api, apiSession } from "@/lib/api-session";
 import { clearSnapshot, readAnySnapshot } from "@/lib/offline-cache";
 import { offlineSessionAllowed } from "@/lib/offline-session";
+import { hasPin } from "@/lib/device-lock";
 import { cleanQueue, setQueueOwner } from "@/lib/offline-queue";
 import { ApiError } from "@/lib/api-client";
 import { can as canRole, ROLES, type AppRole, type Permission } from "@/lib/domain/permissions";
@@ -61,7 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (e instanceof ApiError && e.status === 401) { void clearSnapshot(); setQueueOwner(null); setStatus("anon"); return; }
         // No answer at all (no connection): on a handheld that was signed in before, carry on from this device's copy, for a limited time.
         const snap = e instanceof ApiError && e.status < 500 ? null : await readAnySnapshot();
-        if (snap && offlineSessionAllowed(snap.savedAt, location.pathname)) {
+        if (snap && hasPin(snap.user.accountKey) && offlineSessionAllowed(snap.savedAt, location.pathname)) {
           const s = snap.user;
           applySession(s);
           setQueueOwner(s.accountKey ?? null);

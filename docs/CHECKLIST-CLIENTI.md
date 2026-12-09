@@ -17,6 +17,7 @@ Segna ogni voce solo dopo averla **verificata**, non solo configurata. Dove una 
 
 ### A2. Sicurezza
 - [ ] `MFA_ENABLED=1`; ogni Admin con secondo fattore attivo.
+- [ ] Palmari: ogni operatore ha impostato il PIN; cifratura del disco e blocco schermo (o MDM) attivi sui dispositivi.
 - [ ] `EDI_SECRET_KEY` impostata (32 byte, hex o base64) **e custodita fuori dal sistema**: se si perde, password SFTP e chiavi AS2 salvate non sono recuperabili.
 - [ ] Nessun segreto nel repo; chiavi AI (`GROQ_API_KEY`) e `RESEND_API_KEY` solo nelle variabili d'ambiente.
 - [ ] Risorse demo e account di test rimossi o disattivati dall'ambiente di produzione.
@@ -121,7 +122,7 @@ Fai un giro completo con dati reali del cliente, con le persone del cliente:
 - [ ] Fattura del periodo di prova controllata a mano.
 - [ ] **Controllo contabile:** giacenza per prodotto = somma del libro movimenti (il sistema ha il controllo del ledger; usalo).
 - [ ] Prestazioni con il volume reale (liste di ordini, ricerca, import grandi).
-- [ ] **Prova offline sul palmare vero**: accedi online, apri ogni schermata una volta, metti in modalità aereo, spegni e riaccendi il palmare, poi preleva, conta, ricevi e sposta. Riattiva la rete: l'icona nuvola si svuota e le giacenze tornano giuste. Prova anche uno scanner Bluetooth/wedge e la scadenza (`NEXT_PUBLIC_OFFLINE_MAX_HOURS`).
+- [ ] **Prova offline sul palmare vero**: accedi online, apri ogni schermata una volta, metti in modalità aereo, spegni e riaccendi il palmare, poi preleva, conta, ricevi e sposta. Riattiva la rete: l'icona nuvola si svuota e le giacenze tornano giuste. Prova anche: il PIN (impostarlo, sbagliarlo 5 volte, blocco dopo inattività), uno scanner Bluetooth/wedge, la scadenza (`NEXT_PUBLIC_OFFLINE_MAX_HOURS`, `NEXT_PUBLIC_LOCK_MINUTES`) e il rinvio dopo rete instabile (nessun ordine/ricezione doppia).
 - [ ] Accessibilità e lingua: italiano (o albanese) corretto nelle schermate che usano.
 
 ### B8. Avvio

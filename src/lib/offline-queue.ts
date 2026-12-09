@@ -9,15 +9,25 @@ import * as React from "react";
 export interface QueuedCall { id: string; method: string; path: string; body?: unknown; at: number; locale: string; failed?: string; /** The tenant and account that created the change. A queued change is only ever sent by that same person. */ by?: string }
 
 const KEY = "wms.offlineQueue";
-const SAFE: RegExp[] = [
+/** Calls that set an absolute value (a counted quantity, a picked quantity, a task status): sending one twice does the same as sending it once. */
+const ABSOLUTE: RegExp[] = [
   /^\/sites\/[^/]+\/pick-tasks\/[^/]+\/(confirm|status)$/,
   /^\/sites\/[^/]+\/counts\/[^/]+\/(record|start)$/,
-  /^\/sites\/[^/]+\/transfers$/,
-  /^\/sites\/[^/]+\/stock\/movements$/,
-  /^\/sites\/[^/]+\/inbound\/[^/]+\/receive$/,
 ];
-export const isQueueable = (method: string, path: string, body: unknown) =>
-  method === "POST" && SAFE.some((r) => r.test(path.split("?")[0])) && (path.includes("/transfers") || path.includes("/stock/movements") || path.includes("/receive") ? typeof (body as { idempotencyKey?: string } | undefined)?.idempotencyKey === "string" : true);
+/** Calls that do something once each time: they carry a key, and the server answers a repeat with the first answer. */
+const KEYED: RegExp[] = [
+  /^\/sites\/[^/]+\/(transfers|orders|inbound|adjustments|rma|stock\/movements|lpns\/generate|lpns\/merge)$/,
+  /^\/sites\/[^/]+\/inbound\/[^/]+\/receive$/,
+  /^\/sites\/[^/]+\/rma\/[^/]+\/receive$/,
+  /^\/sites\/[^/]+\/kits\/[^/]+\/build$/,
+  /^\/sites\/[^/]+\/lpns\/[^/]+\/(move|split)$/,
+];
+export const isQueueable = (method: string, path: string, body: unknown) => {
+  if (method !== "POST") return false;
+  const p = path.split("?")[0];
+  if (ABSOLUTE.some((r) => r.test(p))) return true;
+  return KEYED.some((r) => r.test(p)) && typeof (body as { idempotencyKey?: string } | undefined)?.idempotencyKey === "string";
+};
 
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());

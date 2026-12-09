@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { bodyKey, once } from "../services/once.js";
 import { withTx, type Db } from "../db.js";
 import { audit } from "../audit.js";
 import { postMovement } from "../services/ledger.js";
@@ -101,7 +102,7 @@ export function serialKitRoutes(app: FastifyInstance, db: Db) {
     const { siteId, id } = Site.extend({ id: Id }).parse(req.params);
     requireSite(u, siteId);
     const b = z.object({ number: z.string().trim().min(1).max(40), quantity: z.number().int().min(1).max(100_000) }).parse(req.body);
-    await withTx(db, async (tx) => {
+    await withTx(db, (tx) => once(tx, u.tenantId, bodyKey(req.body), async () => {
       const kit = (await tx.query("SELECT sku FROM kits WHERE id = $1 AND tenant_id = $2", [id, u.tenantId])).rows[0];
       if (!kit) throw notFound("Kit");
       const comps = (await tx.query("SELECT product_id, quantity FROM kit_components WHERE kit_id = $1 ORDER BY product_id", [id])).rows;
@@ -121,7 +122,7 @@ export function serialKitRoutes(app: FastifyInstance, db: Db) {
       try { await tx.query("INSERT INTO kit_builds(tenant_id, site_id, number, kit_id, quantity, user_id) VALUES ($1,$2,$3,$4,$5,$6)", [u.tenantId, siteId, b.number, id, b.quantity, u.id]); }
       catch (e) { if ((e as { code?: string }).code === "23505") throw conflict("duplicate_number", "A build with that number already exists."); throw e; }
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "kit.built", entity: kit.sku, details: { quantity: b.quantity } });
-    });
+    }));
     return reply.code(201).send({ ok: true });
   });
 }

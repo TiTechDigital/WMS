@@ -151,6 +151,13 @@ test("a restarted handheld with no connection reopens from its saved copy, works
   const sup = await api("Supervisor");
   const src = await freeStock(sup, 5);
   await signIn(page, "Supervisor");
+  // Without a PIN a device is never reopened offline: the person is asked for one on the home screen.
+  await page.goto("/handheld");
+  await page.getByTestId("pin-setup").click();
+  await page.getByLabel("New PIN").fill("4821");
+  await page.getByLabel("Repeat PIN").fill("4821");
+  await page.getByRole("button", { name: "Save PIN" }).click();
+  await expect(page.getByTestId("pin-setup")).toHaveCount(0);
   await page.goto("/handheld/lookup");
   await scan(page, src.sku);
   await expect(page.getByText(src.locationCode).first()).toBeVisible(); // online first: the page and a copy of the data are saved
@@ -161,8 +168,14 @@ test("a restarted handheld with no connection reopens from its saved copy, works
 
   await context.setOffline(true);
   await page.reload();
-  // The same person, from this device's own copy, flagged as unverified until the server answers.
+  // The same person, from this device's own copy, behind the PIN, flagged as unverified until the server answers.
   await expect(page).toHaveURL(/\/handheld\/lookup/);
+  await expect(page.getByTestId("lock-screen")).toBeVisible();
+  await page.getByLabel("PIN").fill("0000");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Wrong PIN" })).toBeVisible();
+  await page.getByLabel("PIN").fill("4821");
+  await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByTestId("offline-session")).toBeVisible();
   await scan(page, src.sku);
   await expect(page.getByText(src.locationCode).first()).toBeVisible();

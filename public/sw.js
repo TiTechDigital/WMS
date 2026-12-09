@@ -70,7 +70,7 @@ self.addEventListener("fetch", (event) => {
           }
           return res;
         })
-        .catch(async () => (await caches.match(req)) || (await caches.match(url.pathname)) || (await caches.match("/offline.html")))
+        .catch(async () => (await caches.match(req, { ignoreVary: true })) || (await caches.match(url.pathname, { ignoreVary: true })) || (await caches.match("/offline.html")))
     );
   }
 });

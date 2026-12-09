@@ -22,6 +22,8 @@ export function nextTask(d: { picks: number; urgentPick: boolean; receipts: numb
   return null;
 }
 
+import { PinSetup } from "./lock";
+
 export function HandheldHome() {
   const { inbound, cycleCounts, inventory, locations } = useWms();
   const { can } = useAuth();
@@ -41,6 +43,7 @@ export function HandheldHome() {
   ];
   return (
     <div className="space-y-3">
+      <PinSetup />
       {next ? (
         <Link href={next.href} data-testid="next-task" className="flex items-center gap-3 rounded-xl bg-primary p-4 text-primary-foreground active:scale-[0.99]">
           <MapPinned className="size-8" aria-hidden />

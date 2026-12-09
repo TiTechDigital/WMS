@@ -5,6 +5,7 @@ import { queueDesadv } from "./edi.js";
 import { enforceWorkflows } from "../services/workflow.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { bodyKey, once } from "../services/once.js";
 import { withTx, type Db, type Tx } from "../db.js";
 import { audit } from "../audit.js";
 import { postMovement, release } from "../services/ledger.js";
@@ -73,7 +74,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const b = NewOrder.parse(req.body);
-    const id = await withTx(db, async (tx) => {
+    const id = await withTx(db, (tx) => once(tx, u.tenantId, bodyKey(req.body), async () => {
       let o;
       try { o = await tx.query("INSERT INTO orders(tenant_id, site_id, number, customer, created_by, ship_to, carrier) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id", [u.tenantId, siteId, b.number, b.customer, u.id, b.shipTo ? JSON.stringify(b.shipTo) : null, b.carrier]); }
       catch (e) { if ((e as { code?: string }).code === "23505") throw conflict("duplicate_number", "An order with that number already exists."); throw e; }
@@ -86,7 +87,7 @@ export function orderRoutes(app: FastifyInstance, db: Db) {
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "order.created", entity: b.number });
       await emit(tx, u.tenantId, "order.created", { order: b.number, customer: b.customer, source: "app" });
       return o.rows[0].id as string;
-    });
+    }));
     return reply.code(201).send({ id });
   });
 

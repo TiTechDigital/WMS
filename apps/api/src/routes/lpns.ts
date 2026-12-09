@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { bodyKey, once } from "../services/once.js";
 import { withTx, type Db, type Tx } from "../db.js";
 import { audit } from "../audit.js";
 import { postMovement } from "../services/ledger.js";
@@ -70,7 +71,7 @@ export function lpnRoutes(app: FastifyInstance, db: Db) {
     const u = requirePermission(req, "lpn.manage");
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
-    return withTx(db, async (tx) => {
+    return withTx(db, (tx) => once(tx, u.tenantId, bodyKey(req.body), async () => {
       const base = await nextNumber(tx, u.tenantId);
       const { lpns, effective } = await load(tx, u.tenantId, siteId, true);
       await settle(tx, lpns, effective);
@@ -89,7 +90,7 @@ export function lpnRoutes(app: FastifyInstance, db: Db) {
       }
       if (made) await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "lpn.generated", entity: siteId, details: { count: made } });
       return { created: made };
-    });
+    }));
   });
 
   app.post("/sites/:siteId/lpns/:id/move", async (req) => {
@@ -97,7 +98,7 @@ export function lpnRoutes(app: FastifyInstance, db: Db) {
     const { siteId, id } = Site.extend({ id: Id }).parse(req.params);
     requireSite(u, siteId);
     const { locationId } = z.object({ locationId: Id }).parse(req.body);
-    return withTx(db, async (tx) => {
+    return withTx(db, (tx) => once(tx, u.tenantId, bodyKey(req.body), async () => {
       const { lpns, effective } = await load(tx, u.tenantId, siteId, true);
       await settle(tx, lpns, effective);
       const l = lpns.find((x) => x.id === id);
@@ -123,7 +124,7 @@ export function lpnRoutes(app: FastifyInstance, db: Db) {
       await tx.query("UPDATE lpns SET location_id = $2 WHERE id = $1", [id, locationId]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "lpn.moved", entity: l.number, details: { to: dest.code, quantity: l.quantity } });
       return { number: l.number };
-    });
+    }));
   });
 
   app.post("/sites/:siteId/lpns/:id/split", async (req) => {
@@ -131,7 +132,7 @@ export function lpnRoutes(app: FastifyInstance, db: Db) {
     const { siteId, id } = Site.extend({ id: Id }).parse(req.params);
     requireSite(u, siteId);
     const { quantity } = z.object({ quantity: z.number().int().min(1).max(10_000_000) }).parse(req.body);
-    return withTx(db, async (tx) => {
+    return withTx(db, (tx) => once(tx, u.tenantId, bodyKey(req.body), async () => {
       const n = await nextNumber(tx, u.tenantId);
       const { lpns, effective } = await load(tx, u.tenantId, siteId, true);
       await settle(tx, lpns, effective);
@@ -143,7 +144,7 @@ export function lpnRoutes(app: FastifyInstance, db: Db) {
       await tx.query("INSERT INTO lpns(tenant_id, site_id, number, type, location_id, product_id, lot, expires_at, quantity) SELECT tenant_id, site_id, $2, type, location_id, product_id, lot, expires_at, $3 FROM lpns WHERE id = $1", [id, number, quantity]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "lpn.split", entity: l.number, details: { quantity, created: number } });
       return { created: number };
-    });
+    }));
   });
 
   app.post("/sites/:siteId/lpns/merge", async (req) => {
@@ -151,7 +152,7 @@ export function lpnRoutes(app: FastifyInstance, db: Db) {
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const { ids } = z.object({ ids: z.array(Id).min(2).max(50) }).parse(req.body);
-    return withTx(db, async (tx) => {
+    return withTx(db, (tx) => once(tx, u.tenantId, bodyKey(req.body), async () => {
       const { lpns, effective } = await load(tx, u.tenantId, siteId, true);
       await settle(tx, lpns, effective);
       const chosen = ids.map((i) => lpns.find((l) => l.id === i && l.quantity > 0));
@@ -163,6 +164,6 @@ export function lpnRoutes(app: FastifyInstance, db: Db) {
       await tx.query("UPDATE lpns SET quantity = $2 WHERE id = $1", [first.id, total]);
       await audit(tx, { tenantId: u.tenantId, userId: u.id, action: "lpn.merged", entity: first.number, details: { merged: rest.map((l) => l.number), quantity: total } });
       return { number: first.number, quantity: total };
-    });
+    }));
   });
 }
