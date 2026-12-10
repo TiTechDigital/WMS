@@ -84,3 +84,12 @@ export const FAQ: { q: string; a: string; href: string; label: string }[] = [
   { q: "Quanto costa?", a: "Dipende da sedi, utenti e integrazioni. Dopo una prima conversazione ti inviamo una proposta scritta.", href: "/blog/quanto-costa-un-wms-in-italia/", label: "Quanto costa un WMS in Italia" },
   { q: "I miei dati restano miei?", a: "Sì. Puoi esportarli e le richieste di uscita si chiariscono prima di iniziare. Le informazioni sulla sicurezza sono pubbliche nel registro CSA STAR.", href: "/blog/sicurezza-stokka-wms-csa-star/", label: "Sicurezza di Stokka WMS e CSA STAR" },
 ];
+
+/** Guide sul sito principale: in fondo a ogni pagina pubblica (link interni utili anche alla SEO). */
+export const GUIDES: [string, string][] = [
+  ["/blog/cos-e-un-wms-definizione-funzioni/", "Cos'è un WMS"],
+  ["/blog/serve-un-wms-se-hai-un-erp/", "Serve un WMS se hai già un ERP?"],
+  ["/blog/da-excel-a-wms-quando-passare/", "Da Excel a un WMS"],
+  ["/blog/quanto-costa-un-wms-in-italia/", "Quanto costa un WMS in Italia"],
+  ["/stokka/wms-novara/", "WMS a Novara"],
+];

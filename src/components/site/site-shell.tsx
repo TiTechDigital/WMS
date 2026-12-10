@@ -3,7 +3,7 @@ import { LogoMark, PRODUCT_NAME } from "@/components/layout/logo";
 import { buttonVariants } from "@/components/ui/button";
 import { AuthCta } from "./auth-cta";
 import { MobileNav } from "./mobile-nav";
-import { CONTACT, MAIN_SITE } from "@/lib/site-content";
+import { CONTACT, GUIDES, MAIN_SITE } from "@/lib/site-content";
 
 const NAV = [
   { href: "/funzioni", label: "Funzioni" },
@@ -33,7 +33,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
       </header>
       <main id="contenuto">{children}</main>
       <footer className="border-t border-border bg-surface">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 text-sm sm:grid-cols-3 sm:px-6">
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 text-sm sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
           <div className="space-y-2">
             <div className="flex items-center gap-2 font-semibold"><LogoMark className="size-6" /> {PRODUCT_NAME} WMS</div>
             <p className="text-muted-foreground">Il software di magazzino sviluppato a {CONTACT.city} da TiTech Digital.</p>
@@ -44,11 +44,14 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             <Link href="/login" className="block text-muted-foreground hover:text-foreground">Accedi</Link>
           </div>
           <div className="space-y-2">
+            <p className="font-medium">Guide</p>
+            {GUIDES.map(([href, label]) => <a key={href} href={`${MAIN_SITE}${href}`} className="block text-muted-foreground hover:text-foreground">{label}</a>)}
+          </div>
+          <div className="space-y-2">
             <p className="font-medium">TiTech Digital · {CONTACT.city}</p>
             <a href={`mailto:${CONTACT.email}`} className="block text-muted-foreground hover:text-foreground">{CONTACT.email}</a>
             <a href={CONTACT.phoneHref} className="block text-muted-foreground hover:text-foreground">{CONTACT.phone}</a>
-            <a href={`${MAIN_SITE}/stokka/wms-novara/`} className="block text-muted-foreground hover:text-foreground">WMS a Novara</a>
-            <a href={`${MAIN_SITE}/blog/`} className="block text-muted-foreground hover:text-foreground">Guide sul magazzino</a>
+            <a href={`${MAIN_SITE}/blog/`} className="block text-muted-foreground hover:text-foreground">Tutte le guide</a>
           </div>
         </div>
         <p className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">© 2026 TiTech Digital · P. IVA 02829190038</p>
@@ -60,11 +63,11 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
 export function PageHead({ eyebrow, title, lead, children }: { eyebrow: string; title: string; lead: string; children?: React.ReactNode }) {
   return (
     <section className="border-b border-border bg-surface">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
-        <p className="text-xs font-medium uppercase tracking-wide text-primary-text">{eyebrow}</p>
-        <h1 className="mt-2 max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
-        <p className="mt-4 max-w-2xl text-base text-muted-foreground">{lead}</p>
-        {children ? <div className="mt-6 flex flex-wrap gap-3">{children}</div> : null}
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+        <p className="text-sm text-muted-foreground">{eyebrow}</p>
+        <h1 className="mt-3 max-w-3xl text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-6xl">{title}</h1>
+        <p className="mt-5 max-w-2xl text-lg text-muted-foreground">{lead}</p>
+        {children ? <div className="mt-8 flex flex-wrap gap-3">{children}</div> : null}
       </div>
     </section>
   );
@@ -72,33 +75,37 @@ export function PageHead({ eyebrow, title, lead, children }: { eyebrow: string; 
 
 export function Block({ title, lead, children, id }: { title: string; lead?: string; children: React.ReactNode; id?: string }) {
   return (
-    <section id={id} className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
-      <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h2>
-      {lead ? <p className="mt-2 max-w-2xl text-muted-foreground">{lead}</p> : null}
-      <div className="mt-6">{children}</div>
+    <section id={id} className="mx-auto max-w-6xl scroll-mt-20 border-t border-border px-4 py-14 first-of-type:border-t-0 sm:px-6 sm:py-20">
+      <div className="grid gap-8 lg:grid-cols-[1fr_2fr] lg:gap-16">
+        <div>
+          <h2 className="text-balance text-2xl font-semibold tracking-[-0.03em] sm:text-3xl">{title}</h2>
+          {lead ? <p className="mt-3 text-muted-foreground">{lead}</p> : null}
+        </div>
+        <div>{children}</div>
+      </div>
     </section>
   );
 }
 
 export function Cards({ items }: { items: { title: string; text: string }[] }) {
   return (
-    <div className={`grid gap-4 sm:grid-cols-2 ${items.length % 4 === 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+    <ul className="grid gap-x-10 sm:grid-cols-2">
       {items.map((i) => (
-        <article key={i.title} className="rounded-lg border border-border bg-surface p-5 shadow-card">
-          <h3 className="font-medium">{i.title}</h3>
-          <p className="mt-1.5 text-sm text-muted-foreground">{i.text}</p>
-        </article>
+        <li key={i.title} className="border-t border-border py-4">
+          <h3 className="font-semibold">{i.title}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{i.text}</p>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
 export function Faq({ items }: { items: { q: string; a: string; href?: string; label?: string }[] }) {
   return (
-    <div className="divide-y divide-border rounded-lg border border-border bg-surface">
+    <div className="divide-y divide-border border-y border-border">
       {items.map((f) => (
-        <details key={f.q} className="group p-4">
-          <summary className="cursor-pointer list-none font-medium marker:hidden">{f.q}</summary>
+        <details key={f.q} className="group py-4">
+          <summary className="flex cursor-pointer list-none items-start justify-between gap-4 font-medium marker:hidden [&::-webkit-details-marker]:hidden">{f.q}<span aria-hidden="true" className="text-xl leading-none text-muted-foreground transition-transform group-open:rotate-45">+</span></summary>
           <p className="mt-2 text-sm text-muted-foreground">{f.a}</p>
           {f.href ? <a href={`${MAIN_SITE}${f.href}`} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary-text hover:underline">{f.label ?? "Approfondisci"} →</a> : null}
         </details>
@@ -109,13 +116,14 @@ export function Faq({ items }: { items: { q: string; a: string; href?: string; l
 
 export function CtaBand() {
   return (
-    <section className="relative overflow-hidden bg-sidebar text-white">
-      <div className="relative mx-auto flex max-w-6xl flex-col items-start gap-4 px-4 py-16 sm:px-6 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Mostraci il tuo magazzino</h2>
-          <p className="mt-1 max-w-xl text-sm text-white/70">Dicci quanti articoli e quante ubicazioni hai e che gestionale usi. Prepariamo una prova con i tuoi dati.</p>
+    <section className="border-t border-border bg-surface">
+      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+        <h2 className="max-w-2xl text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-[2.6rem] sm:leading-[1.1]">Mostraci il tuo magazzino.</h2>
+        <p className="mt-4 max-w-xl text-muted-foreground">Dicci quanti articoli e quante ubicazioni hai e che gestionale usi. Prepariamo una prova con i tuoi dati.</p>
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Link href="/contatti" className={buttonVariants({ size: "xl", className: "w-full sm:w-auto" })}>Richiedi una prova</Link>
+          <a href={CONTACT.phoneHref} className={buttonVariants({ size: "xl", variant: "ghost", className: "w-full sm:w-auto" })}>Chiama {CONTACT.phone}</a>
         </div>
-        <Link href="/contatti" className={buttonVariants({ size: "lg" })}>Richiedi una prova</Link>
       </div>
     </section>
   );
