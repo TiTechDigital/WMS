@@ -214,12 +214,12 @@ export default function HomePage() {
             <p className="text-sm font-semibold text-primary-text">Come si parte</p>
             <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Quattro passi, senza fermare l&apos;attività</h2>
           </div>
-          <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ol className="mx-auto mt-10 max-w-3xl divide-y divide-border border-y border-border">
             {STEPS.map((s, i) => (
-              <li key={s.title} className="rounded-xl border border-border bg-background p-5">
-                <span className="inline-flex size-7 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{i + 1}</span>
-                <h3 className="mt-3 font-semibold">{s.title}</h3>
-                <p className="mt-1.5 text-sm text-muted-foreground">{s.text}</p>
+              <li key={s.title} className="grid grid-cols-[2rem_1fr] gap-x-4 py-5 sm:grid-cols-[3rem_14rem_1fr] sm:gap-x-6">
+                <span className="font-mono text-sm text-muted-foreground sm:pt-0.5">0{i + 1}</span>
+                <h3 className="font-semibold">{s.title}</h3>
+                <p className="col-start-2 mt-1 text-sm text-muted-foreground sm:col-start-3 sm:mt-0">{s.text}</p>
               </li>
             ))}
           </ol>
@@ -231,11 +231,11 @@ export default function HomePage() {
           <p className="text-sm font-semibold text-primary-text">Per chi è</p>
           <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Pensato per magazzini reali</h2>
         </div>
-        <ul className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <ul className="mx-auto mt-10 max-w-3xl divide-y divide-border border-y border-border">
           {SECTORS.map((s) => (
-            <li key={s.title} className="rounded-xl border border-border bg-surface p-5 shadow-card">
+            <li key={s.title} className="grid gap-x-6 py-5 sm:grid-cols-[14rem_1fr]">
               <h3 className="font-semibold">{s.title}</h3>
-              <p className="mt-1.5 text-sm text-muted-foreground">{s.text}</p>
+              <p className="mt-1 text-sm text-muted-foreground sm:mt-0">{s.text}</p>
             </li>
           ))}
         </ul>
