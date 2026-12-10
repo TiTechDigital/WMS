@@ -101,3 +101,10 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Home pubblica: ingresso morbido delle sezioni e griglia a punti */
+.dots { background-image: radial-gradient(hsl(var(--foreground) / 0.12) 1px, transparent 1px); background-size: 22px 22px; }
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
+.reveal.is-in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } }
+@media print { .reveal { opacity: 1; transform: none; } }

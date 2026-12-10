@@ -108,10 +108,11 @@ export function Faq({ items }: { items: { q: string; a: string }[] }) {
 
 export function CtaBand() {
   return (
-    <section className="border-t border-border bg-sidebar text-white">
-      <div className="mx-auto flex max-w-6xl flex-col items-start gap-4 px-4 py-12 sm:px-6 md:flex-row md:items-center md:justify-between">
+    <section className="relative overflow-hidden bg-sidebar text-white">
+      <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-0 h-72 w-[720px] -translate-x-1/2 rounded-full bg-primary/30 blur-3xl" />
+      <div className="relative mx-auto flex max-w-6xl flex-col items-start gap-4 px-4 py-16 sm:px-6 md:flex-row md:items-center md:justify-between">
         <div>
-          <h2 className="text-xl font-semibold">Mostraci il tuo magazzino</h2>
+          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Mostraci il tuo magazzino</h2>
           <p className="mt-1 max-w-xl text-sm text-white/70">Dicci quanti articoli e quante ubicazioni hai e che gestionale usi. Prepariamo una prova con i tuoi dati.</p>
         </div>
         <Link href="/contatti" className={buttonVariants({ size: "lg" })}>Richiedi una prova</Link>

@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Boxes, Check, MapPin, PackageCheck, ScanLine, Truck, WifiOff, Building2, ClipboardCheck } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { Reveal } from "@/components/site/reveal";
 import { CtaBand, Faq } from "@/components/site/site-shell";
 import { CSA_REGISTRY, FAQ, MAIN_SITE, SECTORS, SITE_URL, STEPS } from "@/lib/site-content";
 
@@ -88,13 +89,14 @@ export default function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
 
       <section className="relative overflow-hidden bg-surface">
+        <div aria-hidden="true" className="dots pointer-events-none absolute inset-x-0 top-0 h-[640px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[560px] bg-[radial-gradient(60%_60%_at_50%_0%,hsl(221_83%_53%/0.16),transparent_70%)]" />
         <div className="relative mx-auto max-w-6xl px-4 pt-14 text-center sm:px-6 sm:pt-20">
           <Link href="/funzioni#palmare" className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted-foreground shadow-card hover:text-foreground">
             <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">Novità</span>
             Palmare che lavora anche senza rete <ArrowRight className="size-3" />
           </Link>
-          <h1 className="mx-auto mt-6 max-w-4xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl">
+          <h1 className="mx-auto mt-6 max-w-4xl text-balance text-[2.6rem] font-semibold leading-[1.04] tracking-[-0.035em] sm:text-7xl">
             Il magazzino sotto controllo, ogni giorno
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-balance text-lg text-muted-foreground">
@@ -129,6 +131,9 @@ export default function HomePage() {
                 <source src="/site/stokka-in-azione.mp4" type="video/mp4" />
               </video>
             </div>
+            <div className="absolute -bottom-10 -right-4 hidden w-[170px] overflow-hidden rounded-[1.5rem] border border-border bg-surface shadow-pop lg:block xl:-right-10 xl:w-[200px]">
+              <Image src="/site/palmare.webp" alt="Il palmare di Stokka" width={780} height={1316} sizes="200px" className="h-auto w-full" />
+            </div>
           </div>
         </div>
       </section>
@@ -140,22 +145,38 @@ export default function HomePage() {
           <h2 className="mt-2 text-balance text-3xl font-semibold tracking-tight sm:text-4xl">Tutto quello che serve a un magazzino</h2>
           <p className="mt-3 text-muted-foreground">Un unico sistema per le operazioni di ogni giorno, dal camion al cliente.</p>
         </div>
-        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURES.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="rounded-xl border border-border bg-surface p-5 shadow-card transition-shadow hover:shadow-pop">
+        <div className="mt-10 grid gap-4 lg:grid-cols-3">
+          <Reveal className="relative overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-card lg:col-span-2">
+            <span className="inline-flex size-9 items-center justify-center rounded-lg bg-primary-soft text-primary-text"><MapPin className="size-5" /></span>
+            <h3 className="mt-4 text-xl font-semibold tracking-tight">Ubicazioni e giacenze</h3>
+            <p className="mt-1.5 max-w-md text-sm text-muted-foreground">Giacenza per sede, zona e scaffale, con la planimetria interattiva del magazzino. Rettifiche con approvazione e storico di ogni movimento.</p>
+            <div className="mt-6 -mb-6 overflow-hidden rounded-t-lg border border-b-0 border-border shadow-pop sm:ml-10">
+              <Image src="/site/ubicazioni.webp" alt="La mappa delle ubicazioni di Stokka con l’utilizzo per zona" width={1800} height={1125} sizes="(min-width: 1024px) 640px, 100vw" className="h-auto w-full" />
+            </div>
+          </Reveal>
+          <Reveal delay={80} className="relative overflow-hidden rounded-2xl border border-border bg-foreground p-6 text-surface shadow-card">
+            <span className="inline-flex size-9 items-center justify-center rounded-lg bg-white/10 text-white"><ScanLine className="size-5" /></span>
+            <h3 className="mt-4 text-xl font-semibold tracking-tight">Picking guidato</h3>
+            <p className="mt-1.5 text-sm text-white/70">Scansione di ubicazione e articolo: il palmare ferma l’errore prima che parta l’ordine.</p>
+            <div className="mx-auto mt-6 -mb-14 w-[190px] overflow-hidden rounded-[1.5rem] border border-white/20">
+              <Image src="/site/palmare-prelievo.webp" alt="Il prelievo guidato sul palmare di Stokka" width={780} height={1688} sizes="190px" className="h-auto w-full" />
+            </div>
+          </Reveal>
+          {FEATURES.filter((f) => !["Ubicazioni", "Picking guidato"].includes(f.title)).map(({ icon: Icon, title, text }, i) => (
+            <Reveal key={title} delay={(i % 3) * 80} className="rounded-2xl border border-border bg-surface p-6 shadow-card transition-shadow hover:shadow-pop">
               <span className="inline-flex size-9 items-center justify-center rounded-lg bg-primary-soft text-primary-text"><Icon className="size-5" /></span>
               <h3 className="mt-4 font-semibold">{title}</h3>
               <p className="mt-1.5 text-sm text-muted-foreground">{text}</p>
-            </li>
+            </Reveal>
           ))}
-        </ul>
+        </div>
         <p className="mt-6 text-center text-sm"><Link href="/funzioni" className="font-medium text-primary-text hover:underline">Vedi tutte le funzioni →</Link></p>
       </section>
 
       {ROWS.map((r, i) => (
         <section key={r.tag} className={i % 2 === 0 ? "border-y border-border bg-surface" : ""}>
           <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2 lg:gap-16">
-            <div className={i % 2 === 1 ? "lg:order-2" : ""}>
+            <Reveal className={i % 2 === 1 ? "lg:order-2" : ""}>
               <p className="text-sm font-semibold text-primary-text">{r.tag}</p>
               <h2 className="mt-2 text-balance text-3xl font-semibold tracking-tight sm:text-4xl">{r.title}</h2>
               <p className="mt-3 text-muted-foreground">{r.text}</p>
@@ -163,33 +184,34 @@ export default function HomePage() {
                 {r.points.map((p) => <li key={p} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" />{p}</li>)}
               </ul>
               <p className="mt-6 text-sm"><Link href={r.link[0]} className="font-medium text-primary-text hover:underline">{r.link[1]} →</Link></p>
-            </div>
-            <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-pop">
+            </Reveal>
+            <Reveal delay={120} className="overflow-hidden rounded-xl border border-border bg-surface shadow-pop">
               <Shot {...r.shot} />
-            </div>
+            </Reveal>
           </div>
         </section>
       ))}
 
-      <section className="border-y border-border bg-surface">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1fr_auto] lg:gap-20">
+      <section className="relative overflow-hidden bg-sidebar text-white">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-40 top-0 size-[520px] rounded-full bg-primary/30 blur-3xl" />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-24 lg:grid-cols-[1fr_auto] lg:gap-20">
           <div className="max-w-xl">
-            <p className="text-sm font-semibold text-primary-text">Palmare</p>
+            <p className="text-sm font-semibold text-blue-300">Palmare</p>
             <h2 className="mt-2 text-balance text-3xl font-semibold tracking-tight sm:text-4xl">Il palmare lavora anche se la rete cade</h2>
-            <p className="mt-3 text-muted-foreground">Ricevimento, stoccaggio, picking e conteggi con la scansione dei codici. Le operazioni restano sul dispositivo e si sincronizzano quando il collegamento torna, senza movimenti duplicati. Dopo un po&apos; di inattività il dispositivo si blocca e riparte con il PIN dell&apos;operatore.</p>
-            <p className="mt-6 text-sm"><Link href="/funzioni#palmare" className="font-medium text-primary-text hover:underline">Le funzioni del palmare →</Link></p>
+            <p className="mt-3 text-white/70">Ricevimento, stoccaggio, picking e conteggi con la scansione dei codici. Le operazioni restano sul dispositivo e si sincronizzano quando il collegamento torna, senza movimenti duplicati. Dopo un po&apos; di inattività il dispositivo si blocca e riparte con il PIN dell&apos;operatore.</p>
+            <p className="mt-6 text-sm"><Link href="/funzioni#palmare" className="font-medium text-blue-300 hover:underline">Le funzioni del palmare →</Link></p>
           </div>
-          <div className="mx-auto w-[240px] overflow-hidden rounded-[1.75rem] border border-border shadow-pop sm:w-[270px]">
+          <div className="mx-auto w-[240px] overflow-hidden rounded-[1.75rem] border border-white/20 shadow-pop sm:w-[270px]">
             <Image src="/site/palmare.webp" sizes="280px" alt="Il menu del palmare di Stokka: ricevi, stoccaggio, preleva, conteggio, sposta, cerca" width={780} height={1316} className="h-auto w-full" />
           </div>
         </div>
       </section>
 
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
-        <dl className="grid grid-cols-2 gap-y-8 text-center lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-y-8 text-center lg:grid-cols-4 lg:divide-x lg:divide-border">
           {STATS.map(([n, l]) => (
             <div key={l}>
-              <dt className="text-4xl font-semibold tracking-tight sm:text-5xl">{n}</dt>
+              <dt className="text-5xl font-semibold tracking-[-0.04em] sm:text-6xl">{n}</dt>
               <dd className="mx-auto mt-1 max-w-[12rem] text-sm text-muted-foreground">{l}</dd>
             </div>
           ))}
