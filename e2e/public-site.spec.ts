@@ -26,3 +26,18 @@ test("search engines get a sitemap of the public pages only", async ({ request }
   expect(sitemap).not.toContain("/dashboard");
   expect(await (await request.get("/robots.txt")).text()).toContain("Disallow: /dashboard");
 });
+
+test("on a phone the home has a working menu and does not scroll sideways", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const errs = watchErrors(page);
+  await page.goto("/");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.getByRole("button", { name: "Apri il menu" }).click();
+  await expect(page.getByRole("link", { name: "Accedi" }).first()).toBeVisible();
+  await page.getByRole("navigation", { name: "Principale (mobile)" }).getByRole("link", { name: "Funzioni" }).click();
+  await expect(page).toHaveURL(/\/funzioni$/);
+  await expect(page.getByRole("button", { name: "Apri il menu" })).toBeVisible();
+  errs.expectClean();
+  await ctx.close();
+});

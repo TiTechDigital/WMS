@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LogoMark, PRODUCT_NAME } from "@/components/layout/logo";
 import { buttonVariants } from "@/components/ui/button";
 import { AuthCta } from "./auth-cta";
+import { MobileNav } from "./mobile-nav";
 import { CONTACT, MAIN_SITE } from "@/lib/site-content";
 
 const NAV = [
@@ -26,12 +27,9 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           <div className="ml-auto flex items-center gap-2">
             <AuthCta className="hidden sm:inline-flex" />
             <Link href="/contatti" className={buttonVariants({ size: "default" })}>Richiedi una prova</Link>
+            <MobileNav items={NAV} />
           </div>
         </div>
-        <nav aria-label="Principale (mobile)" className="flex gap-1 overflow-x-auto border-t border-border px-3 py-1.5 md:hidden">
-          {NAV.map((n) => <Link key={n.href} href={n.href} className="whitespace-nowrap rounded-md px-3 py-1 text-[13px] text-muted-foreground hover:bg-accent">{n.label}</Link>)}
-          <AuthCta className="ml-auto h-7 text-xs sm:hidden" />
-        </nav>
       </header>
       <main id="contenuto">{children}</main>
       <footer className="border-t border-border bg-surface">
