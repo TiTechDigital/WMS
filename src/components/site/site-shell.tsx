@@ -87,13 +87,14 @@ export function Block({ title, lead, children, id }: { title: string; lead?: str
   );
 }
 
-export function Cards({ items }: { items: { title: string; text: string }[] }) {
+export function Cards({ items }: { items: { title: string; text: string; href?: string }[] }) {
   return (
     <ul className="grid gap-x-10 sm:grid-cols-2">
       {items.map((i) => (
         <li key={i.title} className="border-t border-border py-4">
           <h3 className="font-semibold">{i.title}</h3>
           <p className="mt-1 text-sm text-muted-foreground">{i.text}</p>
+          {i.href ? <a href={`${MAIN_SITE}${i.href}`} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-primary-text hover:underline">Leggi la guida →</a> : null}
         </li>
       ))}
     </ul>

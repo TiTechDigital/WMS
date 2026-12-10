@@ -60,12 +60,20 @@ export const GROUPS: FeatureGroup[] = [
   },
 ];
 
-export const SECTORS: { title: string; text: string }[] = [
+export const SECTORS: { title: string; text: string; href?: string }[] = [
   { title: "Distributori e grossisti", text: "Molti articoli, ordini frequenti e orari di chiusura stretti: ubicazioni chiare e picking guidato riducono errori e tempi." },
-  { title: "Aziende manifatturiere", text: "Materie prime, semilavorati e prodotto finito, con lotti, scadenze e inventario ciclico senza fermare la linea." },
-  { title: "Operatori logistici e conto terzi", text: "Più clienti nello stesso magazzino, giacenze separate, tracking e documenti per cliente." },
-  { title: "E-commerce con magazzino proprio", text: "Ordini da più canali, spedizioni giornaliere, resi e un palmare in mano agli operatori." },
+  { title: "Aziende manifatturiere", text: "Materie prime, semilavorati e prodotto finito, con lotti, scadenze e inventario ciclico senza fermare la linea.", href: "/blog/gestionale-magazzino-aziende-manifatturiere-novarese/" },
+  { title: "Operatori logistici e conto terzi", text: "Più clienti nello stesso magazzino, giacenze separate, tracking e documenti per cliente.", href: "/blog/wms-operatori-logistici-conto-terzi-novara/" },
+  { title: "E-commerce con magazzino proprio", text: "Ordini da più canali, spedizioni giornaliere, resi e un palmare in mano agli operatori.", href: "/blog/magazzino-ecommerce-piccole-dimensioni/" },
   { title: "Gruppi con più sedi", text: "Trasferimenti tra siti e viste di rete, con un solo accesso per tutte le aziende del gruppo." },
+];
+
+/** Attività senza capannone: stesse funzioni, guide sul sito principale. */
+export const SMALL_SECTORS: { title: string; text: string; href: string }[] = [
+  { title: "Negozi e punti vendita", text: "Il retrobottega con un indirizzo, scorte minime che avvisano prima, merce tra più negozi.", href: "/blog/gestione-scorte-negozio-punto-vendita/" },
+  { title: "Studi dentistici e medici", text: "Materiali di consumo, lotti e scadenze, armadi e cassetti come ubicazioni, più sedi.", href: "/blog/gestione-materiali-studio-dentistico-medico/" },
+  { title: "Ristoranti, bar e catering", text: "Dispensa e celle, il primo che scade esce per primo, avvisi prima del servizio.", href: "/blog/magazzino-ristorante-scorte-scadenze/" },
+  { title: "Officine e impiantisti", text: "Il furgone come magazzino, materiale per cantiere, numeri di serie dei pezzi installati.", href: "/blog/magazzino-officina-impiantisti-furgoni/" },
 ];
 
 export const STEPS: Feature[] = [
@@ -91,5 +99,6 @@ export const GUIDES: [string, string][] = [
   ["/blog/serve-un-wms-se-hai-un-erp/", "Serve un WMS se hai già un ERP?"],
   ["/blog/da-excel-a-wms-quando-passare/", "Da Excel a un WMS"],
   ["/blog/quanto-costa-un-wms-in-italia/", "Quanto costa un WMS in Italia"],
+  ["/blog/wms-per-ogni-settore/", "Un WMS per ogni settore"],
   ["/stokka/wms-novara/", "WMS a Novara"],
 ];
