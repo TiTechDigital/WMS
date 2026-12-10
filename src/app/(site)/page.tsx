@@ -175,7 +175,7 @@ export default function HomePage() {
               </ul>
               <p className="mt-6 text-sm"><Link href={r.link[0]} className="font-medium text-primary-text hover:underline">{r.link[1]} →</Link></p>
             </Reveal>
-            <Reveal delay={120} className="overflow-hidden rounded-xl shadow-pop ring-1 ring-black/5">
+            <Reveal delay={120} className="sm:overflow-hidden sm:rounded-xl sm:shadow-pop sm:ring-1 sm:ring-black/5">
               <Shot {...r.shot} />
             </Reveal>
           </div>
