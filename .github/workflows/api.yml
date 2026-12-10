@@ -6,7 +6,7 @@ on:
     paths: ["apps/api/**", "e2e-api/**", "src/**"]
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -27,7 +27,7 @@ jobs:
         working-directory: apps/api
   e2e:
     # Browser tests against the real backend: fresh database, API on 4100, web app built in API mode on 3200.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
