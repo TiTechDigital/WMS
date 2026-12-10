@@ -89,7 +89,6 @@ export default function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
 
       <section className="relative overflow-hidden bg-surface">
-        <div aria-hidden="true" className="dots pointer-events-none absolute inset-x-0 top-0 h-[640px] [mask-image:linear-gradient(to_bottom,black,transparent)]" />
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[560px] bg-[radial-gradient(60%_60%_at_50%_0%,hsl(221_83%_53%/0.16),transparent_70%)]" />
         <div className="relative mx-auto max-w-6xl px-4 pt-14 text-center sm:px-6 sm:pt-20">
           <Link href="/funzioni#palmare" className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted-foreground shadow-card hover:text-foreground">
@@ -113,11 +112,7 @@ export default function HomePage() {
           </ul>
 
           <div className="relative mx-auto mt-12 max-w-5xl">
-            <div aria-hidden="true" className="absolute -inset-x-6 -top-6 bottom-0 -z-10 rounded-[2rem] bg-gradient-to-b from-primary/10 to-transparent blur-2xl" />
-            <div className="mx-auto w-[260px] overflow-hidden rounded-[1.75rem] border border-border bg-surface shadow-pop sm:hidden">
-              <Image src="/site/m-dashboard.webp" alt="Il cruscotto di Stokka su telefono: ordini in ritardo, giacenze e capacità" width={780} height={1400} sizes="260px" priority className="h-auto w-full" />
-            </div>
-            <div className="hidden overflow-hidden rounded-t-xl border border-b-0 border-border bg-surface shadow-pop sm:block">
+            <div className="overflow-hidden rounded-t-xl border border-b-0 border-border bg-surface shadow-pop">
               <div className="flex items-center gap-1.5 border-b border-border bg-subtle px-3 py-2.5" aria-hidden="true">
                 <span className="size-2.5 rounded-full bg-border" /><span className="size-2.5 rounded-full bg-border" /><span className="size-2.5 rounded-full bg-border" />
                 <span className="mx-auto rounded-md bg-surface px-3 py-0.5 text-[11px] text-muted-foreground">wms.titechdigital.it</span>
