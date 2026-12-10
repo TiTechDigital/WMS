@@ -110,7 +110,6 @@ export function Faq({ items }: { items: { q: string; a: string; href?: string; l
 export function CtaBand() {
   return (
     <section className="relative overflow-hidden bg-sidebar text-white">
-      <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-0 h-72 w-[720px] -translate-x-1/2 rounded-full bg-primary/30 blur-3xl" />
       <div className="relative mx-auto flex max-w-6xl flex-col items-start gap-4 px-4 py-16 sm:px-6 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Mostraci il tuo magazzino</h2>

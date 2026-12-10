@@ -182,14 +182,13 @@ export default function HomePage() {
         </section>
       ))}
 
-      <section className="relative overflow-hidden bg-sidebar text-white">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-40 top-0 size-[520px] rounded-full bg-primary/30 blur-3xl" />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-24 lg:grid-cols-[1fr_auto] lg:gap-20">
+      <section className="border-y border-border bg-surface">
+        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-24 lg:grid-cols-[1fr_auto] lg:gap-20">
           <div className="max-w-xl">
-            <p className="text-sm font-semibold text-blue-300">Palmare</p>
+            <p className="text-sm font-semibold text-primary-text">Palmare</p>
             <h2 className="mt-2 text-balance text-3xl font-semibold tracking-tight sm:text-4xl">Il palmare lavora anche se la rete cade</h2>
-            <p className="mt-3 text-white/70">Ricevimento, stoccaggio, picking e conteggi con la scansione dei codici. Le operazioni restano sul dispositivo e si sincronizzano quando il collegamento torna, senza movimenti duplicati. Dopo un po&apos; di inattività il dispositivo si blocca e riparte con il PIN dell&apos;operatore.</p>
-            <p className="mt-6 text-sm"><Link href="/funzioni#palmare" className="font-medium text-blue-300 hover:underline">Le funzioni del palmare →</Link></p>
+            <p className="mt-3 text-muted-foreground">Ricevimento, stoccaggio, picking e conteggi con la scansione dei codici. Le operazioni restano sul dispositivo e si sincronizzano quando il collegamento torna, senza movimenti duplicati. Dopo un po&apos; di inattività il dispositivo si blocca e riparte con il PIN dell&apos;operatore.</p>
+            <p className="mt-6 text-sm"><Link href="/funzioni#palmare" className="font-medium text-primary-text hover:underline">Le funzioni del palmare →</Link></p>
           </div>
           <div className="mx-auto w-[240px] overflow-hidden rounded-[1.75rem] shadow-pop sm:w-[270px]">
             <Image src="/site/palmare.webp" sizes="280px" alt="Il menu del palmare di Stokka: ricevi, stoccaggio, preleva, conteggio, sposta, cerca" width={780} height={1316} className="h-auto w-full" />
