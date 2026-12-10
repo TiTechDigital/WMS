@@ -54,7 +54,8 @@ test("inbound: a partial receipt books in only what was counted, even if confirm
   await page.getByRole("row").filter({ hasText: number }).click();
   const dlg = page.getByRole("dialog");
   await dlg.getByRole("button", { name: "Check in" }).click();
-  await dlg.locator('input[aria-label^="Received "]').first().fill("18");
+  // the cross-dock panel (shown when the product has open demand) also has a "Received" field: use the one in the lines table
+  await dlg.getByRole("table").locator('input[aria-label^="Received "]').first().fill("18");
   await dlg.getByRole("button", { name: "Send to QC" }).click();
   await dlg.getByRole("button", { name: "Approve QC" }).click();
   await dlg.getByRole("button", { name: "Confirm putaway" }).click();
@@ -178,26 +179,27 @@ test("shipping: buy a label for a picked order and void it", async ({ page }) =>
   await expect.poll(async () => (await find())?.status).toBe("voided");
 });
 
-test("dock: book a door, refuse a double booking, check in", async ({ page }) => {
+test("dock: book a slot (the door is chosen for you) and check the truck in", async ({ page }) => {
+  const sup = await api("Supervisor");
+  // the e2e database has no opening hours yet: open the dock all day, every day, so the booking form has slots to offer
+  const hours = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [String(d), [["00:00", "23:59"]]]));
+  const saved = await sup.ctx.put(`/sites/${sup.siteId}/dock-settings`, { data: { timezone: "UTC", hours, notifyEmail: "", alertDetention: true, slotMinutes: 60, leadHours: 0, maxDaysAhead: 30, graceMinutes: 30, freeMinutes: 120 } });
+  expect(saved.ok()).toBeTruthy();
   await signIn(page, "Supervisor");
   await go(page, /^Dock/);
   const carrier = uniq("CARRIER");
-  await page.getByLabel("Carrier").fill(carrier);
-  await page.getByLabel("Door").selectOption({ index: 1 });
-  await page.getByRole("button", { name: "Book appointment" }).click();
-  await expectToast(page, /Appointment APT-\d+ booked/);
-  const sup = await api("Supervisor");
+  // the booking form offers the free slots of the day; the server picks the door, and never double-books it (covered by apps/api/test/dock-yard.test.ts)
+  await page.getByRole("list", { name: "Available slots" }).locator("button:not([disabled])").first().click();
+  await page.getByLabel("Carrier", { exact: true }).fill(carrier);
+  await page.getByRole("button", { name: "Book", exact: true }).click();
+  await expectToast(page, /DOCK-\d+ booked on /);
   const list = () => sup.get<{ appointments: { number: string; carrier: string; status: string }[] }>(`/sites/${sup.siteId}/dock-appointments`).then((r) => r.appointments);
   const mine = (await list()).find((a) => a.carrier === carrier)!;
   expect(mine.status).toBe("scheduled");
-  // the same door and time again is refused with the reason
-  await expect(page.getByText(mine.number).first()).toBeVisible();
-  await page.getByLabel("Carrier").fill(`${carrier}-2`);
-  await page.getByLabel("Door").selectOption({ index: 1 });
-  await page.getByRole("button", { name: "Book appointment" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: /already booked/ })).toBeVisible();
-  await page.getByRole("button", { name: `Check in ${mine.number}` }).click();
-  await expectToast(page, `${mine.number}: checked in`);
+  const card = page.getByRole("listitem").filter({ hasText: mine.number });
+  await expect(card.first()).toBeVisible();
+  await card.getByRole("button", { name: "Check in", exact: true }).click();
+  await expectToast(page, "Checked in");
   await expect.poll(async () => (await list()).find((a) => a.number === mine.number)?.status).toBe("checked_in");
 });
 
