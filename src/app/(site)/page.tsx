@@ -95,7 +95,7 @@ export default function HomePage() {
             Palmare che lavora anche senza rete <ArrowRight className="size-3" />
           </Link>
           <h1 className="mx-auto mt-6 max-w-4xl text-balance text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl">
-            Il magazzino sotto controllo, <span className="bg-gradient-to-r from-primary to-violet-500 bg-clip-text text-transparent">ogni giorno</span>
+            Il magazzino sotto controllo, ogni giorno
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-balance text-lg text-muted-foreground">
             Stokka è il WMS cloud sviluppato a Novara: ricevi, stocca, preleva e spedisci sapendo sempre cosa c&apos;è e dove.
@@ -111,7 +111,7 @@ export default function HomePage() {
           </ul>
 
           <div className="relative mx-auto mt-12 max-w-5xl">
-            <div aria-hidden="true" className="absolute -inset-x-6 -top-6 bottom-0 -z-10 rounded-[2rem] bg-gradient-to-b from-primary/20 via-violet-500/10 to-transparent blur-2xl" />
+            <div aria-hidden="true" className="absolute -inset-x-6 -top-6 bottom-0 -z-10 rounded-[2rem] bg-gradient-to-b from-primary/10 to-transparent blur-2xl" />
             <div className="mx-auto w-[260px] overflow-hidden rounded-[1.75rem] border border-border bg-surface shadow-pop sm:hidden">
               <Image src="/site/m-dashboard.webp" alt="Il cruscotto di Stokka su telefono: ordini in ritardo, giacenze e capacità" width={780} height={1400} sizes="260px" priority className="h-auto w-full" />
             </div>
