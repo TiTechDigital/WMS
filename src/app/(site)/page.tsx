@@ -39,8 +39,15 @@ const GUIDES = [
   ["/stokka/wms-novara/", "WMS a Novara: software sviluppato sul territorio"],
 ];
 
-function Shot({ src, alt, w, h, priority, className }: { src: string; alt: string; w: number; h: number; priority?: boolean; className?: string }) {
-  return <Image src={src} alt={alt} width={w} height={h} priority={priority} sizes="(min-width: 1152px) 1100px, 100vw" className={className} />;
+function Shot({ src, mobile, alt, w, h, priority }: { src: string; mobile: string; alt: string; w: number; h: number; priority?: boolean }) {
+  return (
+    <>
+      <div className="mx-auto w-[250px] overflow-hidden rounded-[1.5rem] border border-border shadow-pop sm:hidden">
+        <Image src={mobile} alt={alt} width={780} height={1400} priority={priority} sizes="250px" className="h-auto w-full" />
+      </div>
+      <Image src={src} alt={alt} width={w} height={h} priority={priority} sizes="(min-width: 1152px) 1100px, 100vw" className="hidden h-auto w-full sm:block" />
+    </>
+  );
 }
 
 export default function HomePage() {
@@ -61,7 +68,7 @@ export default function HomePage() {
           </div>
           <figure className="mt-12">
             <div className="overflow-hidden rounded-t-xl border border-b-0 border-border shadow-pop">
-              <Shot src="/site/dashboard.webp" alt="Il cruscotto di Stokka: ordini in ritardo, giacenze, spedizioni e capacità del magazzino" w={1920} h={1200} priority className="ml-[-35%] h-auto w-[200%] max-w-none sm:ml-0 sm:w-full" />
+              <Shot src="/site/dashboard.webp" mobile="/site/m-dashboard.webp" alt="Il cruscotto di Stokka: ordini in ritardo, giacenze, spedizioni e capacità del magazzino" w={1920} h={1200} priority />
             </div>
           </figure>
         </div>
@@ -80,21 +87,21 @@ export default function HomePage() {
         </ol>
       </Block>
 
-      <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_1.5fr] lg:gap-14">
+      <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1fr_1.5fr] lg:gap-14">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Giacenze per ubicazione, sempre aggiornate</h2>
           <p className="mt-3 text-muted-foreground">Ogni articolo, lotto e ubicazione in una tabella che puoi filtrare, ordinare ed esportare. Rettifiche con approvazione e storico di ogni movimento.</p>
           <p className="mt-4 text-sm"><Link href="/funzioni#operazioni" className="font-medium text-primary-text underline-offset-4 hover:underline">Le funzioni di magazzino</Link></p>
         </div>
         <div className="overflow-hidden rounded-lg border border-border shadow-pop">
-          <Shot src="/site/giacenze.webp" alt="La schermata delle giacenze di Stokka, con SKU, ubicazione, quantità e stato" w={1920} h={1200} className="ml-[-35%] h-auto w-[200%] max-w-none sm:ml-0 sm:w-full" />
+          <Shot src="/site/giacenze.webp" mobile="/site/m-giacenze.webp" alt="La schermata delle giacenze di Stokka, con SKU, ubicazione, quantità e stato" w={1920} h={1200} />
         </div>
       </section>
 
       <section className="border-y border-border bg-surface">
-        <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[auto_1fr] lg:gap-16">
+        <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[auto_1fr] lg:gap-16">
           <div className="mx-auto w-[240px] overflow-hidden rounded-[1.75rem] border border-border shadow-pop sm:w-[260px]">
-            <Shot src="/site/palmare.webp" alt="Il menu del palmare di Stokka: ricevi, stoccaggio, preleva, conteggio, sposta, cerca" w={780} h={1316} className="h-auto w-full" />
+            <Image src="/site/palmare.webp" sizes="280px" alt="Il menu del palmare di Stokka: ricevi, stoccaggio, preleva, conteggio, sposta, cerca" width={780} height={1316} className="h-auto w-full" />
           </div>
           <div className="max-w-xl">
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Il palmare lavora anche se la rete cade</h2>
@@ -117,7 +124,7 @@ export default function HomePage() {
       </Block>
 
       <section className="border-y border-border bg-surface">
-        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
           <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">Come iniziamo</h2>
           <p className="mt-2 max-w-2xl text-muted-foreground">Un passo alla volta, senza fermare l&apos;attività.</p>
           <ol className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">

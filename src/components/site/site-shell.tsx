@@ -72,7 +72,7 @@ export function PageHead({ eyebrow, title, lead, children }: { eyebrow: string; 
 
 export function Block({ title, lead, children, id }: { title: string; lead?: string; children: React.ReactNode; id?: string }) {
   return (
-    <section id={id} className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <section id={id} className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
       <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h2>
       {lead ? <p className="mt-2 max-w-2xl text-muted-foreground">{lead}</p> : null}
       <div className="mt-6">{children}</div>
