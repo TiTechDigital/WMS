@@ -51,7 +51,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-6xl px-4 pb-14 pt-14 sm:px-6 sm:pb-20 sm:pt-24">
           <div className="max-w-3xl">
             <h1 className="text-balance text-[2.7rem] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-7xl">
-              Ogni collo al suo posto. Anche quando cade il Wi-Fi.
+              Ogni collo al suo posto in magazzino. Anche quando cade il Wi-Fi.
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground sm:text-xl">
               Stokka è il WMS che sviluppiamo a Novara: ricevimento, ubicazioni, prelievo e spedizioni, con un palmare che continua a lavorare offline.
