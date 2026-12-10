@@ -3,5 +3,6 @@ import { SITE_URL } from "@/lib/site-content";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date("2026-12-09");
-  return ["", "/funzioni", "/settori", "/sicurezza", "/contatti"].map((p) => ({ url: `${SITE_URL}${p}`, lastModified, priority: p === "" ? 1 : 0.7 }));
+  // Home, features and security are canonicalised to the matching pages on www.titechdigital.it, so they are not listed here.
+  return ["/settori", "/contatti"].map((p) => ({ url: `${SITE_URL}${p}`, lastModified, priority: 0.7 }));
 }

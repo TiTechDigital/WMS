@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { Block, CtaBand, Faq } from "@/components/site/site-shell";
-import { CSA_REGISTRY, FAQ, SECTORS, SITE_URL, STEPS } from "@/lib/site-content";
+import { CSA_REGISTRY, FAQ, MAIN_SITE, SECTORS, SITE_URL, STEPS } from "@/lib/site-content";
 
 const TITLE = "Stokka WMS: software di magazzino sviluppato a Novara";
 const DESC = "Stokka è il WMS cloud di TiTech Digital: ricevimento, ubicazioni, picking, spedizioni, tracciabilità e palmare anche offline. Sviluppato a Novara, non rivenduto.";
@@ -11,7 +11,7 @@ const DESC = "Stokka è il WMS cloud di TiTech Digital: ricevimento, ubicazioni,
 export const metadata: Metadata = {
   title: { absolute: TITLE },
   description: DESC,
-  alternates: { canonical: "/" },
+  alternates: { canonical: "https://www.titechdigital.it/stokka/" },
   openGraph: { title: TITLE, description: DESC, url: SITE_URL, siteName: "Stokka WMS", locale: "it_IT", type: "website" },
 };
 
@@ -29,6 +29,14 @@ const FLOW = [
   ["Stocca", "Ogni articolo ha la sua ubicazione: la giacenza è sempre per scaffale."],
   ["Preleva", "Picking guidato con la scansione di ubicazione e articolo."],
   ["Spedisci", "Imballaggio, etichette, documenti e tracking per il destinatario."],
+];
+
+const GUIDES = [
+  ["/blog/cos-e-un-wms-definizione-funzioni/", "Cos'è un WMS: definizione e funzioni"],
+  ["/blog/serve-un-wms-se-hai-un-erp/", "Serve un WMS se hai già un ERP?"],
+  ["/blog/da-excel-a-wms-quando-passare/", "Da Excel a un WMS: quando passare"],
+  ["/blog/quanto-costa-un-wms-in-italia/", "Quanto costa un WMS in Italia"],
+  ["/stokka/wms-novara/", "WMS a Novara: software sviluppato sul territorio"],
 ];
 
 function Shot({ src, alt, w, h, priority, className }: { src: string; alt: string; w: number; h: number; priority?: boolean; className?: string }) {
@@ -123,6 +131,14 @@ export default function HomePage() {
           </ol>
         </div>
       </section>
+
+      <Block title="Guide per chi gestisce un magazzino" lead="Risposte pratiche, scritte da chi sviluppa Stokka.">
+        <ul className="grid gap-x-10 md:grid-cols-2">
+          {GUIDES.map(([href, label]) => (
+            <li key={href} className="border-t border-border"><a href={`${MAIN_SITE}${href}`} className="block py-3 font-medium hover:text-primary-text">{label}</a></li>
+          ))}
+        </ul>
+      </Block>
 
       <Block title="Chi siamo, in breve">
         <ul className="grid gap-x-10 text-sm md:grid-cols-2">

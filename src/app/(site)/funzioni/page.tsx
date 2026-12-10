@@ -7,7 +7,7 @@ import { GROUPS } from "@/lib/site-content";
 export const metadata: Metadata = {
   title: "Funzioni del WMS",
   description: "Tutte le funzioni di Stokka WMS: scorte e ubicazioni, ricevimento, picking, spedizioni, lotti, resi, palmare offline, multi-sito, tracking, API ed EDI.",
-  alternates: { canonical: "/funzioni" },
+  alternates: { canonical: "https://www.titechdigital.it/stokka/cosa-puo-fare-stokka/" },
 };
 
 export default function Page() {

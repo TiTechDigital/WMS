@@ -22,7 +22,9 @@ test("public pages are reachable without a session and the app stays protected",
 
 test("search engines get a sitemap of the public pages only", async ({ request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();
-  for (const p of ["/funzioni", "/settori", "/sicurezza", "/contatti"]) expect(sitemap).toContain(p);
+  for (const p of ["/settori", "/contatti"]) expect(sitemap).toContain(p);
+  // Canonicalised to the main site, so not listed here.
+  for (const p of ["/funzioni", "/sicurezza"]) expect(sitemap).not.toContain(p);
   expect(sitemap).not.toContain("/dashboard");
   expect(await (await request.get("/robots.txt")).text()).toContain("Disallow: /dashboard");
 });

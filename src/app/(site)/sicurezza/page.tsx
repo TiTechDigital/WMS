@@ -5,7 +5,7 @@ import { CSA_REGISTRY, MAIN_SITE } from "@/lib/site-content";
 export const metadata: Metadata = {
   title: "Sicurezza e CSA STAR",
   description: "Sicurezza di Stokka WMS: accesso con verifica in due passaggi, ruoli e permessi, registro delle operazioni e documentazione pubblica nel registro CSA STAR.",
-  alternates: { canonical: "/sicurezza" },
+  alternates: { canonical: "https://www.titechdigital.it/stokka/sicurezza/" },
 };
 
 const ITEMS = [
