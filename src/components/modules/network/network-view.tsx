@@ -188,6 +188,8 @@ function TransfersTab({ load, draft, onDraft }: { load: ReturnType<typeof useLoa
   const [filter, setFilter] = React.useState("open");
   const { confirm, dialog } = useConfirm();
   const { can } = useAuth();
+  // apiSession.siteIds is module state: recompute when the loaded network data changes
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const mySites = React.useMemo(() => new Set(Array.from(apiSession.siteIds.values())), [data]);
   if (!data) return <Loading error={error} loading={loading} />;
   const rows = data.transfers.filter((t) => (filter === "open" ? t.status === "requested" || t.status === "in_transit" : filter === "all" || t.status === filter));

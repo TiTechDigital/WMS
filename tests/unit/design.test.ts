@@ -163,7 +163,7 @@ describe("ZPL", () => {
   it("wraps with a field block and keeps line breaks only when wrapping", () => {
     const d = label([{ id: "a", type: "text", x: 0, y: 0, w: 40, h: 20, text: "a\nb", size: 3, wrap: true }]);
     expect(renderZpl(d, {})).toContain("a\\&b");
-    expect(renderZpl(label([{ ...d.elements[0] as any, wrap: false }]), {})).toContain("^FDa b");
+    expect(renderZpl(label([{ ...d.elements[0], wrap: false } as never]), {})).toContain("^FDa b");
   });
   it("skips empty text and strips ZPL control characters from data", () => {
     const d = label([{ id: "a", type: "text", x: 0, y: 0, w: 40, h: 6, text: "{x}", size: 3 }, { id: "b", type: "text", x: 0, y: 10, w: 40, h: 6, text: "a^b~c", size: 3 }]);

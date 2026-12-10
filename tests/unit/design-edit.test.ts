@@ -56,7 +56,7 @@ describe("editing", () => {
     const e = d.elements.find((x) => x.id === id)!;
     expect(e.rotation).toBe(90);
     const b = boundsOf(e);
-    expect(fromBounds(e, b)).toEqual({ x: e.x, y: e.y, w: (e as any).w, h: (e as any).h });
+    expect(fromBounds(e, b)).toEqual({ x: e.x, y: e.y, w: (e as unknown as { w: number }).w, h: (e as unknown as { h: number }).h });
     expect(rotateElements(d, [id], -90).elements.find((x) => x.id === id)!.rotation).toBe(0);
     expect(rotateElements(rotateElements(d, [id], -90), [id], -90).elements.find((x) => x.id === id)!.rotation).toBe(270);
   });
@@ -78,7 +78,7 @@ describe("editing", () => {
     const d = defaultDesign("location");
     const s = resizePage(d, 50, 25, true);
     expect(s.page).toEqual({ w: 50, h: 25 });
-    expect((s.elements[1] as any).w).toBeLessThan((d.elements[1] as any).w);
+    expect((s.elements[1] as unknown as { w: number }).w).toBeLessThan((d.elements[1] as unknown as { w: number }).w);
     expect(designIssues(s)).toEqual([]);
     const small = clampToPage(resizePage(d, 40, 20));
     const b = boundsOf(small.elements[1]);

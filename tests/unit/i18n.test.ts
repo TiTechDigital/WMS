@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { setCurrentLocale, t, tx } from "@/lib/i18n";
 import { it as itDict } from "@/lib/i18n/it";
 import { sq as sqDict } from "@/lib/i18n/sq";
