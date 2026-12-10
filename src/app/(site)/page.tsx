@@ -68,12 +68,24 @@ export default function HomePage() {
           </div>
           <figure className="mt-12">
             <div className="overflow-hidden rounded-t-xl border border-b-0 border-border shadow-pop">
-              <Shot src="/site/dashboard.webp" mobile="/site/m-dashboard.webp" alt="Il cruscotto di Stokka: ordini in ritardo, giacenze, spedizioni e capacità del magazzino" w={1920} h={1200} priority />
+              <video
+                className="block h-auto w-full bg-surface"
+                autoPlay
+                muted
+                loop
+                playsInline
+                controls
+                preload="metadata"
+                poster="/site/stokka-in-azione-poster.webp"
+                aria-label="Stokka in azione: cruscotto, giacenze, ricevimento, prelievo guidato, ubicazioni, ordini e trasferimenti"
+              >
+                <source src="/site/stokka-in-azione.mp4" type="video/mp4" />
+              </video>
             </div>
           </figure>
         </div>
       </section>
-      <p className="mx-auto max-w-6xl px-4 pt-3 text-xs text-muted-foreground sm:px-6">Schermate reali di Stokka con dati dimostrativi.</p>
+      <p className="mx-auto max-w-6xl px-4 pt-3 text-xs text-muted-foreground sm:px-6">Video registrato sull’app reale di Stokka, con dati dimostrativi.</p>
 
       <Block title="Dal camion al cliente" lead="Ogni movimento aggiorna la giacenza per ubicazione. Nessun foglio da ricopiare a fine giornata.">
         <ol className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
