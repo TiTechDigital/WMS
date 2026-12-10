@@ -196,4 +196,94 @@ describe("TiTechERP order connector", () => {
       expect((await approve(operator)).statusCode).toBe(403);
     });
   });
+  describe("counter sales", () => {
+    const sales = "/integrations/titecherp/counter-sales";
+    const sale = { number: "TP-1234567890abcdef1234567890abcdef", lines: [{ sku: "WIDGET-1", quantity: 3 }] };
+    const total = async () => Number((await ctx.db.query("SELECT coalesce(sum(total),0) AS n FROM inventory")).rows[0].n);
+    const stockIn = (locationId: string, delta: number, lot = "", expiresAt?: Date) => withTx(ctx.db, (tx) => postMovement(tx, {
+      tenantId: ctx.world.tenantId, siteId: ctx.world.siteId, productId: ctx.world.productId, locationId, delta, reason: "Receipt", lot, expiresAt: expiresAt ?? null,
+    }));
+
+    it("books a till sale once, however often it is sent, and refuses a changed one", async () => {
+      await stockIn(ctx.world.locationId, 10);
+      expect((await ctx.app.inject({ method: "POST", url: sales, payload: sale })).statusCode).toBe(401);
+      const first = await ctx.app.inject({ method: "POST", url: sales, headers, payload: sale });
+      expect(first.statusCode).toBe(201);
+      expect(first.json()).toMatchObject({ number: sale.number, status: "booked", lines: [{ sku: "WIDGET-1", requested: 3, applied: 3 }], shortfall: [] });
+      expect(await total()).toBe(7);
+      const again = await ctx.app.inject({ method: "POST", url: sales, headers, payload: sale });
+      expect(again.statusCode).toBe(200);
+      expect(again.json()).toEqual(first.json());
+      expect(await total()).toBe(7);
+      expect((await ctx.app.inject({ method: "POST", url: sales, headers, payload: { ...sale, lines: [{ sku: "WIDGET-1", quantity: 4 }] } })).statusCode).toBe(409);
+      expect((await ctx.app.inject({ method: "POST", url: sales, headers, payload: { ...sale, lines: [...sale.lines, { sku: "WIDGET-2", quantity: 1 }] } })).statusCode).toBe(409);
+      expect(await total()).toBe(7);
+      const { ledgerMismatches } = await import("../src/services/ledger.js");
+      expect(await ledgerMismatches(ctx.db, ctx.world.tenantId)).toEqual([]);
+      expect((await ctx.db.query("SELECT reason, ref, delta FROM ledger WHERE reason = 'Counter sale'")).rows).toEqual([{ reason: "Counter sale", ref: sale.number, delta: -3 }]);
+    });
+
+    it("never takes units reserved for orders and reports what is missing", async () => {
+      await stockIn(ctx.world.locationId, 5);
+      await ctx.db.query("UPDATE inventory SET reserved = 3 WHERE location_id = $1", [ctx.world.locationId]);
+      const res = await ctx.app.inject({ method: "POST", url: sales, headers, payload: sale });
+      expect(res.statusCode).toBe(201);
+      expect(res.json().lines).toEqual([{ sku: "WIDGET-1", requested: 3, applied: 2 }]);
+      expect(res.json().shortfall).toEqual([{ sku: "WIDGET-1", missing: 1 }]);
+      expect(await total()).toBe(3);
+      expect((await ctx.db.query("SELECT reserved FROM inventory")).rows[0].reserved).toBe(3);
+      const again = await ctx.app.inject({ method: "POST", url: sales, headers, payload: sale });
+      expect(again.statusCode).toBe(200);
+      expect(again.json().shortfall).toEqual([{ sku: "WIDGET-1", missing: 1 }]);
+      expect(await total()).toBe(3);
+    });
+
+    it("reports a full shortfall when there is no free stock, without failing", async () => {
+      const res = await ctx.app.inject({ method: "POST", url: sales, headers, payload: sale });
+      expect(res.statusCode).toBe(201);
+      expect(res.json().shortfall).toEqual([{ sku: "WIDGET-1", missing: 3 }]);
+      expect(await total()).toBe(0);
+    });
+
+    it("takes the earliest expiry first, across locations, and skips held stock", async () => {
+      await stockIn(ctx.world.locationId, 2, "LATE", new Date("2030-01-01T00:00:00Z"));
+      await stockIn(ctx.world.location2Id, 2, "SOON", new Date("2026-06-01T00:00:00Z"));
+      await stockIn(ctx.world.location2Id, 9, "BAD");
+      await ctx.db.query("UPDATE inventory SET hold = 'damaged' WHERE lot = 'BAD'");
+      const res = await ctx.app.inject({ method: "POST", url: sales, headers, payload: { ...sale, lines: [{ sku: "WIDGET-1", quantity: 3 }] } });
+      expect(res.json().shortfall).toEqual([]);
+      const lots = (await ctx.db.query("SELECT lot, total FROM inventory ORDER BY lot")).rows;
+      expect(lots).toEqual([{ lot: "BAD", total: 9 }, { lot: "LATE", total: 1 }, { lot: "SOON", total: 0 }]);
+    });
+
+    it("refuses unknown SKUs without changing anything, and unknown or malformed numbers", async () => {
+      await stockIn(ctx.world.locationId, 5);
+      const bad = await ctx.app.inject({ method: "POST", url: sales, headers, payload: { ...sale, lines: [{ sku: "WIDGET-1", quantity: 1 }, { sku: "NOPE", quantity: 1 }] } });
+      expect(bad.statusCode).toBe(422);
+      expect(await total()).toBe(5);
+      expect((await ctx.db.query("SELECT count(*)::int AS n FROM ledger WHERE reason = 'Counter sale'")).rows[0].n).toBe(0);
+      for (const payload of [{ ...sale, number: "TT-1234567890abcdef1234567890abcdef" }, { ...sale, lines: [] }, { ...sale, lines: [{ sku: "WIDGET-1", quantity: 0 }] }, { ...sale, extra: 1 }]) {
+        expect((await ctx.app.inject({ method: "POST", url: sales, headers, payload })).statusCode).toBe(400);
+      }
+    });
+
+    it("books once when the same sale arrives twice at the same moment", async () => {
+      await stockIn(ctx.world.locationId, 10);
+      const results = await Promise.all([1, 2, 3].map(() => ctx.app.inject({ method: "POST", url: sales, headers, payload: sale })));
+      expect(results.map((r) => r.statusCode).sort()).toEqual([200, 200, 201]);
+      expect(await total()).toBe(7);
+    });
+
+    it("does not let one connection see or replay another tenant's sale number", async () => {
+      await stockIn(ctx.world.locationId, 10);
+      expect((await ctx.app.inject({ method: "POST", url: sales, headers, payload: sale })).statusCode).toBe(201);
+      const other = await (await import("./helpers.js")).seedWorld(ctx.db, "other");
+      const admin = (await login(ctx.app, other.users.Admin.email, "other")).cookie;
+      const foreign = (await pair(admin, other.siteId)).json();
+      const res = await ctx.app.inject({ method: "POST", url: sales, headers: { authorization: `Bearer ${foreign.token}`, "x-titecherp-connection": foreign.id }, payload: sale });
+      expect(res.statusCode).toBe(201);
+      expect(res.json().shortfall).toEqual([{ sku: "WIDGET-1", missing: 3 }]);
+      expect(await total()).toBe(7);
+    });
+  });
 });

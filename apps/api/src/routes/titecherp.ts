@@ -28,6 +28,14 @@ const NewReceipt = z.object({
     quantity: z.number().int().min(1).max(1_000_000),
   }).strict()).min(1).max(500),
 }).strict().refine((receipt) => new Set(receipt.lines.map((line) => line.sku)).size === receipt.lines.length);
+const CounterSaleNumber = z.string().regex(/^TP-[a-f0-9]{32}$/);
+const NewCounterSale = z.object({
+  number: CounterSaleNumber,
+  lines: z.array(z.object({
+    sku: z.string().trim().min(1).max(140),
+    quantity: z.number().int().min(1).max(1_000_000),
+  }).strict()).min(1).max(500),
+}).strict().refine((sale) => new Set(sale.lines.map((line) => line.sku)).size === sale.lines.length);
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const Sku = z.string().trim().min(1).max(140);
 // Pairing only ever sends the browser back to, and posts shipments to, these two TiTechERP addresses.
@@ -274,6 +282,62 @@ export function titechErpRoutes(app: FastifyInstance, db: Db) {
       return { id, created: true };
     }));
     return reply.code(result.created ? 201 : 200).send({ id: result.id, number: receipt.number, status: "received" });
+  });
+
+  // Counter sale: the till already handed the goods over, so this only makes Stokka's stock agree. Units reserved for
+  // orders are never taken. If the free stock is short, the free part is booked and the rest is reported as a shortfall
+  // (the sale cannot be undone), for the warehouse to resolve with a count. Safe to repeat: same number and lines is a
+  // no-op that returns the first answer; the same number with other lines is refused.
+  app.post("/integrations/titecherp/counter-sales", async (req, reply) => {
+    const { id: connectionId, tenantId, siteId } = await connection(db, req);
+    const sale = NewCounterSale.parse(req.body);
+    const lines = [...sale.lines].sort((a, b) => a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0);
+    const hash = digest(JSON.stringify(lines));
+    const result = await runAsTenant(tenantId, () => withTx(db, async (tx) => {
+      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`${tenantId}:counter-sale:${sale.number}`]);
+      const prev = (await tx.query(
+        "SELECT details FROM audit_log WHERE tenant_id = $1 AND action = 'titecherp.counter_sale' AND entity = $2 ORDER BY id LIMIT 1",
+        [tenantId, sale.number],
+      )).rows[0];
+      if (prev) {
+        if (prev.details.hash !== hash || prev.details.connection !== connectionId) {
+          throw conflict("counter_sale_conflict", "This sale number is already in use or the sale changed.");
+        }
+        return { created: false, lines: prev.details.lines as { sku: string; requested: number; applied: number }[] };
+      }
+      const products = (await tx.query<{ id: string; sku: string }>(
+        "SELECT id, sku FROM products WHERE tenant_id = $1 AND sku = ANY($2::text[])", [tenantId, lines.map((line) => line.sku)],
+      )).rows;
+      const bySku = new Map(products.map((product) => [product.sku, product.id]));
+      const done: { sku: string; requested: number; applied: number }[] = [];
+      for (const line of lines) {
+        const productId = bySku.get(line.sku);
+        if (!productId) throw new HttpError(422, "unknown_sku", `No Stokka product for SKU ${line.sku}.`);
+        // Earliest expiry first, then pick bins, then the fullest row.
+        const rows = (await tx.query<{ id: string; location_id: string; lot: string; free: number }>(
+          `SELECT i.id, i.location_id, i.lot, i.total - i.reserved AS free
+             FROM inventory i JOIN locations l ON l.id = i.location_id
+            WHERE i.tenant_id = $1 AND i.site_id = $2 AND i.product_id = $3 AND i.hold IS NULL AND i.total > i.reserved
+            ORDER BY i.expires_at NULLS LAST, (l.type = 'pick-bin') DESC, free DESC, i.id FOR UPDATE OF i`,
+          [tenantId, siteId, productId],
+        )).rows;
+        let left = line.quantity;
+        for (const row of rows) {
+          if (left === 0) break;
+          const take = Math.min(left, row.free);
+          await postMovement(tx, {
+            tenantId, siteId, productId, locationId: row.location_id, lot: row.lot, delta: -take, reason: "Counter sale", ref: sale.number,
+            idempotencyKey: `titecherp:${connectionId}:${sale.number}:${row.id}`,
+          });
+          left -= take;
+        }
+        done.push({ sku: line.sku, requested: line.quantity, applied: line.quantity - left });
+      }
+      await audit(tx, { tenantId, action: "titecherp.counter_sale", entity: sale.number, details: { hash, connection: connectionId, lines: done } });
+      return { created: true, lines: done };
+    }));
+    const shortfall = result.lines.filter((line) => line.applied < line.requested).map((line) => ({ sku: line.sku, missing: line.requested - line.applied }));
+    return reply.code(result.created ? 201 : 200).send({ number: sale.number, status: "booked", lines: result.lines, shortfall });
   });
 
   app.post(route, async (req, reply) => {
