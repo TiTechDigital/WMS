@@ -3220,4 +3220,13 @@ export const sq: Record<string, string> = {
   "Put in {code}": "Vendose në {code}",
   "{code} is not a shelf at {site}.": "{code} nuk është raft në {site}.",
   "{n} units missing: recorded on the transfer.": "{n} njësi mungojnë: regjistruar te transferimi.",
+  "vs last week": "kundrejt javës së kaluar",
+  "Units on hand": "Njësi në stok",
+  "Inventory value": "Vlera e inventarit",
+  "Good morning": "Mirëmëngjes",
+  "Good afternoon": "Mirëdita",
+  "Good evening": "Mirëmbrëma",
+  "{v0} ago": "{v0} më parë",
+  "in {v0}": "për {v0}",
+  "just now": "tani",
 };

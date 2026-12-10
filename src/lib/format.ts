@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { REFERENCE_NOW } from "@/lib/constants";
 
 const nf = new Intl.NumberFormat("en-US");
@@ -60,11 +61,11 @@ export function formatRelative(iso: string, now: Date = REFERENCE_NOW) {
   const future = diff < 0;
   const m = Math.round(abs / 60000);
   let s: string;
-  if (m < 1) return "just now";
+  if (m < 1) return t("just now");
   if (m < 60) s = `${m}m`;
   else if (m < 60 * 24) s = `${Math.round(m / 60)}h`;
   else s = `${Math.round(m / 1440)}d`;
-  return future ? `in ${s}` : `${s} ago`;
+  return future ? t("in {v0}", { v0: s }) : t("{v0} ago", { v0: s });
 }
 export function toISODate(d: Date) {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;

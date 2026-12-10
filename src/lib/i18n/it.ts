@@ -3220,4 +3220,13 @@ export const it: Record<string, string> = {
   "Put in {code}": "Metti in {code}",
   "{code} is not a shelf at {site}.": "{code} non è uno scaffale di {site}.",
   "{n} units missing: recorded on the transfer.": "{n} unità mancanti: registrate sul trasferimento.",
+  "vs last week": "vs settimana scorsa",
+  "Units on hand": "Unità in giacenza",
+  "Inventory value": "Valore di magazzino",
+  "Good morning": "Buongiorno",
+  "Good afternoon": "Buon pomeriggio",
+  "Good evening": "Buonasera",
+  "{v0} ago": "{v0} fa",
+  "in {v0}": "tra {v0}",
+  "just now": "adesso",
 };

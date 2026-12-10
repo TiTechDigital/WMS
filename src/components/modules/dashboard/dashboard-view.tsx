@@ -159,7 +159,7 @@ export function DashboardView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title={`${greeting()}, ${CURRENT_USER.name.split(" ")[0]}`}
+        title={`${tr(greeting())}, ${CURRENT_USER.name.split(" ")[0]}`}
         description={tr("{name} · Morning shift · {length} operators on the floor", { name: warehouse.name, length: onShift.length })}
         actions={
           <>
