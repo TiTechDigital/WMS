@@ -38,7 +38,7 @@ const GUIDES = [
 function Shot({ src, mobile, alt, w, h }: { src: string; mobile: string; alt: string; w: number; h: number }) {
   return (
     <>
-      <div className="mx-auto w-[250px] overflow-hidden rounded-[1.5rem] border border-border shadow-pop sm:hidden">
+      <div className="mx-auto w-[250px] overflow-hidden rounded-[1.5rem] shadow-pop ring-1 ring-black/5 sm:hidden">
         <Image src={mobile} alt={alt} width={780} height={1400} sizes="250px" className="h-auto w-full" />
       </div>
       <Image src={src} alt={alt} width={w} height={h} sizes="(min-width: 1152px) 1100px, 100vw" className="hidden h-auto w-full sm:block" />
@@ -90,7 +90,7 @@ export default function HomePage() {
 
       <section className="relative overflow-hidden bg-surface">
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[560px] bg-[radial-gradient(60%_60%_at_50%_0%,hsl(221_83%_53%/0.16),transparent_70%)]" />
-        <div className="relative mx-auto max-w-6xl px-4 pt-14 text-center sm:px-6 sm:pt-20">
+        <div className="relative mx-auto max-w-6xl px-4 pb-16 pt-14 text-center sm:px-6 sm:pt-20">
           <Link href="/funzioni#palmare" className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-muted-foreground shadow-card hover:text-foreground">
             <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">Novità</span>
             Palmare che lavora anche senza rete <ArrowRight className="size-3" />
@@ -112,11 +112,7 @@ export default function HomePage() {
           </ul>
 
           <div className="relative mx-auto mt-12 max-w-5xl">
-            <div className="overflow-hidden rounded-t-xl border border-b-0 border-border bg-surface shadow-pop">
-              <div className="flex items-center gap-1.5 border-b border-border bg-subtle px-3 py-2.5" aria-hidden="true">
-                <span className="size-2.5 rounded-full bg-border" /><span className="size-2.5 rounded-full bg-border" /><span className="size-2.5 rounded-full bg-border" />
-                <span className="mx-auto rounded-md bg-surface px-3 py-0.5 text-[11px] text-muted-foreground">wms.titechdigital.it</span>
-              </div>
+            <div className="overflow-hidden rounded-xl shadow-pop ring-1 ring-black/5">
               <video
                 className="block h-auto w-full bg-surface"
                 autoPlay muted loop playsInline controls preload="metadata"
@@ -126,13 +122,12 @@ export default function HomePage() {
                 <source src="/site/stokka-in-azione.mp4" type="video/mp4" />
               </video>
             </div>
-            <div className="absolute -bottom-10 -right-4 hidden w-[170px] overflow-hidden rounded-[1.5rem] border border-border bg-surface shadow-pop lg:block xl:-right-10 xl:w-[200px]">
+            <div className="absolute -bottom-10 -right-4 hidden w-[170px] overflow-hidden rounded-[1.5rem] shadow-pop ring-1 ring-black/5 lg:block xl:-right-10 xl:w-[200px]">
               <Image src="/site/palmare.webp" alt="Il palmare di Stokka" width={780} height={1316} sizes="200px" className="h-auto w-full" />
             </div>
           </div>
         </div>
       </section>
-      <p className="border-b border-border bg-surface pb-3 text-center text-xs text-muted-foreground">Schermate e video registrati sull’app reale di Stokka, con dati dimostrativi.</p>
 
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
         <div className="mx-auto max-w-2xl text-center">
@@ -145,7 +140,7 @@ export default function HomePage() {
             <span className="inline-flex size-9 items-center justify-center rounded-lg bg-primary-soft text-primary-text"><MapPin className="size-5" /></span>
             <h3 className="mt-4 text-xl font-semibold tracking-tight">Ubicazioni e giacenze</h3>
             <p className="mt-1.5 max-w-md text-sm text-muted-foreground">Giacenza per sede, zona e scaffale, con la planimetria interattiva del magazzino. Rettifiche con approvazione e storico di ogni movimento.</p>
-            <div className="mt-6 -mb-6 overflow-hidden rounded-t-lg border border-b-0 border-border shadow-pop sm:ml-10">
+            <div className="mt-6 -mb-6 overflow-hidden rounded-t-lg shadow-pop ring-1 ring-black/5 sm:ml-10">
               <Image src="/site/ubicazioni.webp" alt="La mappa delle ubicazioni di Stokka con l’utilizzo per zona" width={1800} height={1125} sizes="(min-width: 1024px) 640px, 100vw" className="h-auto w-full" />
             </div>
           </Reveal>
@@ -153,7 +148,7 @@ export default function HomePage() {
             <span className="inline-flex size-9 items-center justify-center rounded-lg bg-white/10 text-white"><ScanLine className="size-5" /></span>
             <h3 className="mt-4 text-xl font-semibold tracking-tight">Picking guidato</h3>
             <p className="mt-1.5 text-sm text-white/70">Scansione di ubicazione e articolo: il palmare ferma l’errore prima che parta l’ordine.</p>
-            <div className="mx-auto mt-6 -mb-14 w-[190px] overflow-hidden rounded-[1.5rem] border border-white/20">
+            <div className="mx-auto mt-6 -mb-14 w-[190px] overflow-hidden rounded-[1.5rem]">
               <Image src="/site/palmare-prelievo.webp" alt="Il prelievo guidato sul palmare di Stokka" width={780} height={1688} sizes="190px" className="h-auto w-full" />
             </div>
           </Reveal>
@@ -180,7 +175,7 @@ export default function HomePage() {
               </ul>
               <p className="mt-6 text-sm"><Link href={r.link[0]} className="font-medium text-primary-text hover:underline">{r.link[1]} →</Link></p>
             </Reveal>
-            <Reveal delay={120} className="overflow-hidden rounded-xl border border-border bg-surface shadow-pop">
+            <Reveal delay={120} className="overflow-hidden rounded-xl shadow-pop ring-1 ring-black/5">
               <Shot {...r.shot} />
             </Reveal>
           </div>
@@ -196,7 +191,7 @@ export default function HomePage() {
             <p className="mt-3 text-white/70">Ricevimento, stoccaggio, picking e conteggi con la scansione dei codici. Le operazioni restano sul dispositivo e si sincronizzano quando il collegamento torna, senza movimenti duplicati. Dopo un po&apos; di inattività il dispositivo si blocca e riparte con il PIN dell&apos;operatore.</p>
             <p className="mt-6 text-sm"><Link href="/funzioni#palmare" className="font-medium text-blue-300 hover:underline">Le funzioni del palmare →</Link></p>
           </div>
-          <div className="mx-auto w-[240px] overflow-hidden rounded-[1.75rem] border border-white/20 shadow-pop sm:w-[270px]">
+          <div className="mx-auto w-[240px] overflow-hidden rounded-[1.75rem] shadow-pop sm:w-[270px]">
             <Image src="/site/palmare.webp" sizes="280px" alt="Il menu del palmare di Stokka: ricevi, stoccaggio, preleva, conteggio, sposta, cerca" width={780} height={1316} className="h-auto w-full" />
           </div>
         </div>
