@@ -75,12 +75,12 @@ export const STEPS: Feature[] = [
   { title: "Assistenza diretta", text: "Un unico referente. Le richieste di modifica arrivano a chi può farle." },
 ];
 
-export const FAQ: { q: string; a: string }[] = [
-  { q: "Stokka è un prodotto di TiTech Digital o lo rivendete?", a: "È un prodotto nostro: lo sviluppiamo e lo manteniamo noi, a Novara. Non rivendiamo software di terzi." },
-  { q: "Serve installare qualcosa?", a: "No. Stokka è un servizio cloud: si usa dal browser e dal palmare, senza server da gestire." },
-  { q: "Funziona con il mio gestionale?", a: "Ha API e webhook e si collega con scambio di eventi o di file. Si valuta in base al sistema che usi." },
-  { q: "Cosa succede se in magazzino manca la rete?", a: "Il palmare conserva le operazioni e le invia al ritorno del collegamento, senza perdere né duplicare movimenti." },
-  { q: "Come si prova?", a: "Con una prova guidata sui tuoi articoli e sulle tue ubicazioni, un flusso alla volta. Non usiamo dati di esempio." },
-  { q: "Quanto costa?", a: "Dipende da sedi, utenti e integrazioni. Dopo una prima conversazione ti inviamo una proposta scritta." },
-  { q: "I miei dati restano miei?", a: "Sì. Puoi esportarli e le richieste di uscita si chiariscono prima di iniziare. Le informazioni sulla sicurezza sono pubbliche nel registro CSA STAR." },
+export const FAQ: { q: string; a: string; href: string; label: string }[] = [
+  { q: "Stokka è un prodotto di TiTech Digital o lo rivendete?", a: "È un prodotto nostro: lo sviluppiamo e lo manteniamo noi, a Novara. Non rivendiamo software di terzi.", href: "/blog/come-nasce-stokka-wms/", label: "Come nasce Stokka WMS" },
+  { q: "Serve installare qualcosa?", a: "No. Stokka è un servizio cloud: si usa dal browser e dal palmare, senza server da gestire.", href: "/stokka/cosa-puo-fare-stokka/", label: "Cosa può fare Stokka WMS" },
+  { q: "Funziona con il mio gestionale?", a: "Ha API e webhook e si collega con scambio di eventi o di file. Si valuta in base al sistema che usi.", href: "/blog/integrazione-wms-erp/", label: "Integrazione WMS ed ERP: flussi e test" },
+  { q: "Cosa succede se in magazzino manca la rete?", a: "Il palmare conserva le operazioni e le invia al ritorno del collegamento, senza perdere né duplicare movimenti.", href: "/stokka/cosa-puo-fare-stokka/#palmare", label: "Il palmare offline, nel dettaglio" },
+  { q: "Come si prova?", a: "Con una prova guidata sui tuoi articoli e sulle tue ubicazioni, un flusso alla volta. Non usiamo dati di esempio.", href: "/stokka/prova-stokka-live/", label: "Prova Stokka dal vivo, con script e video" },
+  { q: "Quanto costa?", a: "Dipende da sedi, utenti e integrazioni. Dopo una prima conversazione ti inviamo una proposta scritta.", href: "/blog/quanto-costa-un-wms-in-italia/", label: "Quanto costa un WMS in Italia" },
+  { q: "I miei dati restano miei?", a: "Sì. Puoi esportarli e le richieste di uscita si chiariscono prima di iniziare. Le informazioni sulla sicurezza sono pubbliche nel registro CSA STAR.", href: "/blog/sicurezza-stokka-wms-csa-star/", label: "Sicurezza di Stokka WMS e CSA STAR" },
 ];

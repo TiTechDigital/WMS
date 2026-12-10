@@ -93,13 +93,14 @@ export function Cards({ items }: { items: { title: string; text: string }[] }) {
   );
 }
 
-export function Faq({ items }: { items: { q: string; a: string }[] }) {
+export function Faq({ items }: { items: { q: string; a: string; href?: string; label?: string }[] }) {
   return (
     <div className="divide-y divide-border rounded-lg border border-border bg-surface">
       {items.map((f) => (
         <details key={f.q} className="group p-4">
           <summary className="cursor-pointer list-none font-medium marker:hidden">{f.q}</summary>
           <p className="mt-2 text-sm text-muted-foreground">{f.a}</p>
+          {f.href ? <a href={`${MAIN_SITE}${f.href}`} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary-text hover:underline">{f.label ?? "Approfondisci"} →</a> : null}
         </details>
       ))}
     </div>
