@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { FlowTabs } from "@/components/site/flow-tabs";
 import { CtaBand, Faq } from "@/components/site/site-shell";
-import { CSA_REGISTRY, FAQ, SITE_URL, STEPS } from "@/lib/site-content";
+import { CSA_REGISTRY, CUSTOM, FAQ, SITE_URL, STEPS } from "@/lib/site-content";
 
 const TITLE = "Stokka WMS: software di magazzino sviluppato a Novara";
 const DESC = "Stokka è il WMS cloud di TiTech Digital: ricevimento, ubicazioni, picking, spedizioni, tracciabilità e palmare anche offline. Sviluppato a Novara, non rivenduto.";
@@ -120,6 +120,22 @@ export default function HomePage() {
       </section>
 
       <section className="border-t border-border bg-surface">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+          <h2 className={`max-w-3xl ${H2}`}>Pronto da usare. E, se serve, fatto su misura.</h2>
+          <p className="mt-4 max-w-2xl text-muted-foreground">Stokka si può avviare subito. Ma se hai un bisogno concreto che un software già pronto non copre, siamo qui: lo sviluppiamo con te, sopra Stokka o anche oltre.</p>
+          <ul className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2">
+            {CUSTOM.map((c) => (
+              <li key={c.title}>
+                <h3 className="text-lg font-semibold tracking-tight">{c.title}</h3>
+                <p className="mt-2 text-muted-foreground">{c.text}</p>
+              </li>
+            ))}
+          </ul>
+          <Link href="/contatti" className="mt-10 inline-flex items-center gap-1 text-sm font-medium text-primary-text hover:underline">Raccontaci cosa ti serve <ArrowRight className="size-3.5" /></Link>
+        </div>
+      </section>
+
+      <section className="border-t border-border">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[1fr_1.4fr] lg:gap-20">
           <div>
             <h2 className={H2}>Si parte senza fermare il magazzino.</h2>
