@@ -188,7 +188,12 @@ test("dock: book a slot (the door is chosen for you) and check the truck in", as
   await signIn(page, "Supervisor");
   await go(page, /^Dock/);
   const carrier = uniq("CARRIER");
-  // the booking form offers the free slots of the day; the server picks the door, and never double-books it (covered by apps/api/test/dock-yard.test.ts)
+  // the booking form offers the free slots of the chosen day. Late in the evening (UTC) today has none left, so book tomorrow then.
+  if (new Date().getUTCHours() >= 22) {
+    const form = page.locator("section", { has: page.getByRole("heading", { name: "Book a slot" }) });
+    await form.getByLabel("Day", { exact: true }).fill(new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
+  }
+  // the server picks the door, and never double-books it (covered by apps/api/test/dock-yard.test.ts)
   await page.getByRole("list", { name: "Available slots" }).locator("button:not([disabled])").first().click();
   await page.getByLabel("Carrier", { exact: true }).fill(carrier);
   await page.getByRole("button", { name: "Book", exact: true }).click();
