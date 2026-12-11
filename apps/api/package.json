@@ -10,6 +10,7 @@
     "seed": "tsx src/seed.ts",
     "onboard": "tsx src/onboard.ts",
     "seed:big": "tsx src/seed-big.ts",
+    "sandbox:reviewer": "tsx src/reviewer-sandbox.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

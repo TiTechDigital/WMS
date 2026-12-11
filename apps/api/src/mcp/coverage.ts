@@ -17,8 +17,6 @@ export const EXCLUDED: Exclusion[] = [
   { match: starts("/platform"), reason: "Operator-only screens of the platform owner." },
   { match: starts("/ai"), reason: "Stokka's own assistant: with Claude connected, Claude is the assistant." },
   { match: exact("GET /sync", "GET /events", "GET /health", "GET /ping"), reason: "Plumbing of the web app (page loading, live updates, uptime checks)." },
-  { match: exact("POST /api-keys", "POST /devices/:id/enrollment", "POST /users", "POST /users/:id/invite"),
-    reason: "Creates a secret or an account (API key, enrolment code, invitation). Left out until the owner decides whether these may be done from a chat." },
 ];
 
 export const excludedReason = (method: string, path: string) => EXCLUDED.find((e) => e.match(method, path))?.reason;
