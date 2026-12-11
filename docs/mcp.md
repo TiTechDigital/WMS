@@ -43,11 +43,16 @@ Take a backup before applying it in production.
 
 ## Coverage
 
-`src/mcp/tools.ts` holds the tools. `src/mcp/coverage.ts` lists the routes deliberately left out and why; `src/mcp/coverage-pending.ts` is the still-to-do list.
-`test/mcp-coverage.test.ts` fails when a route is added that is none of the three. Refresh the to-do list with `npx tsx scripts/mcp-routes.ts --write`.
+Every route of the app is a tool, is deliberately left out, or is on the to-do list (empty today). `src/mcp/tools.ts` holds the hand-written tools; `src/mcp/tools-table.ts` names and describes the rest,
+whose inputs are read from each handler's own schema by `scripts/mcp-extract.ts` into `src/mcp/tools-schemas.json` (rerun it when a route's input changes). `src/mcp/coverage.ts` lists what is left out and why.
+`test/mcp-coverage.test.ts` fails when a route is added that is none of the three.
 
-Left out on purpose: sign-in and password reset, two-step secrets and recovery codes, switching companies, the customer portal, public pages, device-key routes, the public API,
-platform-operator screens, Stokka's own assistant, and page plumbing. **Waiting for an owner decision:** creating API keys, device enrolment codes and user invitations (each creates a secret or an account).
+Left out on purpose: sign-in and password reset, two-step secrets and recovery codes, switching companies, the customer portal, public pages, routes called by a device key, by hardware or by the ERP server with their own key,
+the public API, platform-operator screens, Stokka's own assistant, page plumbing, and anything that moves a file or image (uploads, downloads, label PDFs, CSV streams, the plan background).
+Creating API keys, device enrolment codes and invitations **are** tools: the owner decided Claude may do everything a role allows except move money. Their secrets appear once in the conversation, and the app's fresh second-factor check still applies.
+
+How the tools are tested: every tool has a valid input schema; every read tool that needs only a site runs without a server error; a Viewer sees only the tools its role allows and every other tool is refused by name;
+writes reach the app's own validation. The handlers behind the tools keep their own tests.
 
 ## Before it goes live (checklist)
 

@@ -13,14 +13,17 @@ export interface ToolDef {
   name: string; title: string; description: string;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; path: string;
   perm?: Permission; params?: Record<string, Param>;
+  /** Tools generated from the route handlers (tools-auto.ts): the inputs are read from the handler's own schema. */
+  auto?: { pathParams: string[]; query: Shape; body: Shape; bodyUnparsed: boolean };
 }
+export type Shape = { properties: Record<string, Record<string, unknown>>; required: string[] } | null;
 
 const siteId: Param = { in: "path", type: "uuid", required: true, description: "The site (warehouse) id. Get it from list_sites." };
 const id = (what: string): Param => ({ in: "path", type: "uuid", required: true, description: `The ${what} id.` });
 const q = (type: ParamType, description: string, extra: Partial<Param> = {}): Param => ({ in: "query", type, description, ...extra });
 const b = (type: ParamType, description: string, extra: Partial<Param> = {}): Param => ({ in: "body", type, description, ...extra });
 
-export const TOOLS: ToolDef[] = [
+export const MANUAL_TOOLS: ToolDef[] = [
   // ---- orientation
   { name: "list_sites", title: "List sites", description: "Lists the warehouses (sites) this person can work in, with their ids and codes. Most other tools need a site id.", method: "GET", path: "/sites" },
   { name: "list_products", title: "List products", description: "Lists products (SKU, name, barcode data) of the company.", method: "GET", path: "/products" },
@@ -113,12 +116,27 @@ export const TOOLS: ToolDef[] = [
       idempotencyKey: b("string", "A unique text (8-80 characters) so a repeated call does not receive twice.", { required: true }) } },
 ];
 
+import { autoTools } from "./tools-auto.js";
+export const TOOLS: ToolDef[] = [...MANUAL_TOOLS, ...autoTools(new Set(MANUAL_TOOLS.map((t) => `${t.method} ${t.path}`)))];
 export const toolByName = (n: string) => TOOLS.find((t) => t.name === n);
 
 /** The JSON Schema Claude gets for a tool's input. */
 export function inputSchema(t: ToolDef) {
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
+  if (t.auto) {
+    for (const p of t.auto.pathParams) {
+      properties[p] = { type: "string", description: p === "siteId" ? "The site (warehouse) id. Get it from list_sites." : `The ${p} value (from the matching list tool).` };
+      required.push(p);
+    }
+    for (const shape of [t.auto.query, t.auto.body]) {
+      if (!shape) continue;
+      for (const [k, v] of Object.entries(shape.properties)) if (!(k in properties)) properties[k] = v;
+      for (const r of shape.required) if (!required.includes(r)) required.push(r);
+    }
+    if (t.auto.bodyUnparsed) properties.body = { type: "object", description: "The fields of the request as an object (see the tool description; the app answers with what is missing)." };
+    return { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false };
+  }
   for (const [name, p] of Object.entries(t.params ?? {})) {
     const base: Record<string, unknown> = { description: p.description };
     if (p.type === "uuid") Object.assign(base, { type: "string", format: "uuid" });

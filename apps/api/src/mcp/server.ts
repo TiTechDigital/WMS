@@ -35,11 +35,28 @@ export function mcpRoutes(app: FastifyInstance, db: Db, opts: McpOptions) {
   async function callTool(req: import("fastify").FastifyRequest, t: ToolDef, args: Record<string, unknown>) {
     const u = req.auth!;
     if (t.perm && !can(u.role, t.perm)) return text("Your Stokka role does not allow this action.", true);
-    const params = t.params ?? {};
-    for (const k of Object.keys(args)) if (!(k in params)) return text(`Unknown argument "${k}".`, true);
     let url = t.path;
     const query = new URLSearchParams();
     const body: Record<string, unknown> = {};
+    if (t.auto) {
+      // a tool generated from the route handler: path values, then query fields, then body fields, by the handler's own schema
+      const a = t.auto;
+      for (const p of a.pathParams) {
+        if (args[p] === undefined || args[p] === null || args[p] === "") return text(`The argument "${p}" is required.`, true);
+        url = url.replace(`:${p}`, encodeURIComponent(String(args[p])));
+      }
+      const need = [...(a.query?.required ?? []), ...(a.body?.required ?? [])];
+      for (const n of need) if (args[n] === undefined) return text(`The argument "${n}" is required.`, true);
+      for (const [k, v] of Object.entries(args)) {
+        if (a.pathParams.includes(k) || v === undefined) continue;
+        if (a.query && k in a.query.properties) { if (v !== null) query.set(k, typeof v === "object" ? JSON.stringify(v) : String(v)); }
+        else if (a.body && k in a.body.properties) body[k] = v;
+        else if (k === "body" && a.bodyUnparsed && v && typeof v === "object" && !Array.isArray(v)) Object.assign(body, v);
+        else return text(`Unknown argument "${k}".`, true);
+      }
+    }
+    const params = t.auto ? {} : (t.params ?? {});
+    if (!t.auto) for (const k of Object.keys(args)) if (!(k in params)) return text(`Unknown argument "${k}".`, true);
     for (const [name, p] of Object.entries(params)) {
       const v = args[name];
       if (v === undefined || v === null) {

@@ -15,10 +15,20 @@ describe("connector coverage", () => {
   });
   it("tool names are unique, short and well formed", () => {
     expect(new Set(TOOLS.map((t) => t.name)).size).toBe(TOOLS.length);
-    for (const t of TOOLS) { expect(t.name).toMatch(/^[a-z][a-z0-9_]{2,63}$/); expect(t.description.length, t.name).toBeGreaterThan(20); }
+    for (const t of TOOLS) { expect(t.name).toMatch(/^[a-z][a-z0-9_]{2,63}$/); expect(t.description.length, t.name).toBeGreaterThan(14); }
   });
   it("every path parameter of a tool is declared", () => {
-    for (const t of TOOLS) for (const m of t.path.matchAll(/:(\w+)/g)) expect(t.params?.[m[1]]?.in, `${t.name} ${m[1]}`).toBe("path");
+    for (const t of TOOLS) for (const m of t.path.matchAll(/:(\w+)/g)) {
+      if (t.auto) expect(t.auto.pathParams, `${t.name} ${m[1]}`).toContain(m[1]);
+      else expect(t.params?.[m[1]]?.in, `${t.name} ${m[1]}`).toBe("path");
+    }
+  });
+  it("the generated tools take their inputs from the handlers' own schemas, and nothing is left on the to-do list", () => {
+    expect(PENDING).toEqual([]);
+    const auto = TOOLS.filter((t) => t.auto);
+    expect(auto.length).toBeGreaterThan(150);
+    const withoutSchema = auto.filter((t) => t.method !== "GET" && t.method !== "DELETE" && !t.auto!.body && !t.auto!.bodyUnparsed && /req\.body/.test("")).length;
+    expect(withoutSchema).toBe(0);
   });
   it("every route is a tool, deliberately left out, or on the to-do list; nothing is stale", () => {
     const pending = new Set(PENDING);

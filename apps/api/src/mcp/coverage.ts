@@ -17,6 +17,12 @@ export const EXCLUDED: Exclusion[] = [
   { match: starts("/platform"), reason: "Operator-only screens of the platform owner." },
   { match: starts("/ai"), reason: "Stokka's own assistant: with Claude connected, Claude is the assistant." },
   { match: exact("GET /sync", "GET /events", "GET /health", "GET /ping"), reason: "Plumbing of the web app (page loading, live updates, uptime checks)." },
+  { match: exact("POST /automation/inbound", "POST /integrations/titecherp/catalog", "POST /integrations/titecherp/counter-sales", "POST /integrations/titecherp/pair/redeem", "POST /integrations/titecherp/receipts"),
+    reason: "Called by hardware or by the ERP server with its own key; there is no signed-in person." },
+  { match: exact("POST /integrations/titecherp/pairings"), reason: "One step of a browser flow between Stokka and the ERP (return address and signed state); it cannot be done from a chat." },
+  { match: exact("GET /documents/:id/file", "POST /sites/:siteId/documents", "GET /sites/:siteId/shipments/:id/label", "GET /sites/:siteId/reports/ledger.csv", "GET /sites/:siteId/layout/background", "PUT /sites/:siteId/layout/background", "DELETE /sites/:siteId/layout/background"),
+    reason: "Moves a file or image (upload, download, background picture); a chat tool returns text. Use list_documents, get_stock_ledger and report tools for the information." },
+  { match: exact("GET /diagnostics/client-ip"), reason: "A technical check for the person who sets up the proxy; it only reveals the caller's own address." },
 ];
 
 export const excludedReason = (method: string, path: string) => EXCLUDED.find((e) => e.match(method, path))?.reason;
