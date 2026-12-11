@@ -121,8 +121,8 @@ export default function HomePage() {
 
       <section className="border-t border-border bg-surface">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
-          <h2 className={`max-w-3xl ${H2}`}>Pronto da usare. E, se serve, fatto su misura.</h2>
-          <p className="mt-4 max-w-2xl text-muted-foreground">Stokka si può avviare subito. Ma se hai un bisogno concreto che un software già pronto non copre, siamo qui: lo sviluppiamo con te, sopra Stokka o anche oltre.</p>
+          <h2 className={`max-w-3xl ${H2}`}>Già su misura. E, se serve, ancora di più.</h2>
+          <p className="mt-4 max-w-2xl text-muted-foreground">Stokka non è un WMS generico: lo costruiamo noi e cresce con i bisogni dei clienti, dalla piccola impresa alla realtà con più sedi. Se ti serve qualcosa di più particolare, lo aggiungiamo sopra Stokka o anche oltre.</p>
           <ul className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2">
             {CUSTOM.map((c) => (
               <li key={c.title}>
