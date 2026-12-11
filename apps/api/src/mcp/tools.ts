@@ -120,6 +120,14 @@ import { autoTools } from "./tools-auto.js";
 export const TOOLS: ToolDef[] = [...MANUAL_TOOLS, ...autoTools(new Set(MANUAL_TOOLS.map((t) => `${t.method} ${t.path}`)))];
 export const toolByName = (n: string) => TOOLS.find((t) => t.name === n);
 
+/** Fields that hold a password or key for another service. They are never taken through the connector: people type them into the Stokka web app. */
+export const SECRET_FIELDS = new Set(["password", "privateKey", "ourKey", "credentials"]);
+/** Tools that cannot do anything useful without those secrets: the connector hands the person a link to the web app instead. */
+export const WEB_APP_ONLY = new Set(["create_carrier_account", "create_channel_account"]);
+const HANDOFF = " Passwords and keys for the other service are never entered here: they are typed in the Stokka web app (Settings).";
+const hasSecretField = (t: ToolDef) => Boolean(t.auto ? [t.auto.query, t.auto.body].some((sh) => sh && Object.keys(sh.properties).some((k) => SECRET_FIELDS.has(k))) : Object.keys(t.params ?? {}).some((k) => SECRET_FIELDS.has(k)));
+export const toolDescription = (t: ToolDef) => (hasSecretField(t) ? t.description + HANDOFF : t.description);
+
 /** The JSON Schema Claude gets for a tool's input. */
 export function inputSchema(t: ToolDef) {
   const properties: Record<string, unknown> = {};
@@ -131,13 +139,14 @@ export function inputSchema(t: ToolDef) {
     }
     for (const shape of [t.auto.query, t.auto.body]) {
       if (!shape) continue;
-      for (const [k, v] of Object.entries(shape.properties)) if (!(k in properties)) properties[k] = v;
-      for (const r of shape.required) if (!required.includes(r)) required.push(r);
+      for (const [k, v] of Object.entries(shape.properties)) if (!(k in properties) && !SECRET_FIELDS.has(k)) properties[k] = v;
+      for (const r of shape.required) if (!required.includes(r) && !SECRET_FIELDS.has(r)) required.push(r);
     }
     if (t.auto.bodyUnparsed) properties.body = { type: "object", description: "The fields of the request as an object (see the tool description; the app answers with what is missing)." };
     return { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false };
   }
   for (const [name, p] of Object.entries(t.params ?? {})) {
+    if (SECRET_FIELDS.has(name)) continue;
     const base: Record<string, unknown> = { description: p.description };
     if (p.type === "uuid") Object.assign(base, { type: "string", format: "uuid" });
     else if (p.type === "array") Object.assign(base, { type: "array", items: p.items ?? {} });

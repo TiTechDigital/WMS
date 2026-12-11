@@ -35,6 +35,19 @@ describe("every connector tool", () => {
   const call = async (tk: string, name: string, args: Record<string, unknown> = {}) =>
     (await app.inject({ method: "POST", url: "/mcp", headers: { authorization: `Bearer ${tk}` }, payload: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } })).json().result as { isError: boolean; content: { text: string }[] };
 
+  it("no tool takes a password, key or credentials for another service", async () => {
+    const bad = /^(password|otp|passphrase|privateKey|ourKey|credentials|secret|apiKey)$/i;
+    const walk = (o: any): string[] => (!o || typeof o !== "object" ? [] : [...Object.entries(o.properties ?? {}).flatMap(([k, v]) => [...(bad.test(k) ? [k] : []), ...walk(v)]), ...walk(o.items)]);
+    for (const t of TOOLS) expect(walk(inputSchema(t)), t.name).toEqual([]);
+    const tk = await token("Admin");
+    const typed = await call(tk, "update_edi_partner", { id: "00000000-0000-0000-0000-000000000000", password: "x" });
+    expect(typed.isError).toBe(true);
+    expect(typed.content[0].text).toMatch(/web app/);
+    const create = await call(tk, "create_carrier_account", {});
+    expect(create.isError).toBeFalsy();
+    expect(create.content[0].text).toMatch(/\/settings/);
+  });
+
   it("each tool has a valid input schema, a unique short name and an honest annotation", () => {
     expect(TOOLS.length).toBeGreaterThan(200);
     for (const t of TOOLS) {

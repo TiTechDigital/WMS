@@ -7,7 +7,7 @@ import { config } from "../config.js";
 import { audit } from "../audit.js";
 import { hitShared } from "../rate-limit-shared.js";
 import { can } from "@/lib/domain/permissions";
-import { annotations, inputSchema, toolByName, TOOLS, type ToolDef } from "./tools.js";
+import { annotations, inputSchema, toolByName, toolDescription, SECRET_FIELDS, WEB_APP_ONLY, TOOLS, type ToolDef } from "./tools.js";
 import type { Db } from "../db.js";
 import { HttpError } from "../errors.js";
 
@@ -32,6 +32,10 @@ export function mcpRoutes(app: FastifyInstance, db: Db, opts: McpOptions) {
   async function callTool(req: import("fastify").FastifyRequest, t: ToolDef, args: Record<string, unknown>) {
     const u = req.auth!;
     if (t.perm && !can(u.role, t.perm)) return text("Your Stokka role does not allow this action.", true);
+    const webApp = `${config.appUrl}/settings`;
+    if (WEB_APP_ONLY.has(t.name)) return text(`This connection needs a password or key for the other service, and those are never entered here. Open ${webApp} in the Stokka web app, choose the integration and add it there. After that, Claude can list, test and update it.`);
+    const typedSecret = (o: unknown): boolean => Boolean(o) && typeof o === "object" && !Array.isArray(o) && Object.entries(o as Record<string, unknown>).some(([k, v]) => SECRET_FIELDS.has(k) || (k === "body" && typedSecret(v)));
+    if (typedSecret(args)) return text(`Passwords and keys are never accepted through the connector. Enter them in the Stokka web app: ${webApp}`, true);
     let url = t.path;
     const query = new URLSearchParams();
     const body: Record<string, unknown> = {};
@@ -95,7 +99,7 @@ export function mcpRoutes(app: FastifyInstance, db: Db, opts: McpOptions) {
       }
       case "ping": return ok(id, {});
       case "tools/list":
-        return ok(id, { tools: visible(req.auth!.role).map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: inputSchema(t), annotations: annotations(t) })) });
+        return ok(id, { tools: visible(req.auth!.role).map((t) => ({ name: t.name, title: t.title, description: toolDescription(t), inputSchema: inputSchema(t), annotations: annotations(t) })) });
       case "tools/call": {
         const name = String(m.params?.name ?? "");
         const t = toolByName(name);
