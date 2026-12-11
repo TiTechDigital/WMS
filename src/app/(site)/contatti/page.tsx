@@ -31,7 +31,6 @@ export default function Page() {
             </a>
           ))}
         </div>
-        <p className="mt-6 max-w-2xl text-sm text-muted-foreground">Hai un bisogno che un WMS già pronto non copre? Sviluppiamo anche su misura, sopra Stokka o oltre: descrivici il flusso e ti rispondiamo con una proposta scritta.</p>
         <p className="mt-6 max-w-2xl text-sm text-muted-foreground">Cosa serve per una prova: un elenco degli articoli e delle ubicazioni (anche un foglio Excel) e la descrizione di un flusso, per esempio il ricevimento. La prova si fa con i tuoi dati, un flusso alla volta.</p>
       </Block>
     </>
