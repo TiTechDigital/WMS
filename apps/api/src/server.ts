@@ -2,6 +2,7 @@ import { buildApp } from "./app.js";
 import { config } from "./config.js";
 import { createPool } from "./db.js";
 import { migrate } from "./migrate.js";
+import { resolveMcpPublicUrl } from "./mcp/startup-check.js";
 import { planStartupSeeding, runStartupSeeding, shouldBuildDemoLayouts } from "./startup-seed.js";
 
 const log = (m: string) => console.log(`[startup] ${m}`);
@@ -36,6 +37,13 @@ log(`migrations done (${applied.length} applied now)`);
 // Demo data is created only outside production (or with the explicit override); see startup-seed.ts. A bad SEED_DEMO_PASSWORD stops the start.
 try { planStartupSeeding(process.env); } catch (e) { console.error((e as Error).message); process.exit(1); }
 log("starting web server");
+if (config.mcpEnabled) {
+  try {
+    const r = resolveMcpPublicUrl(config, process.env.NODE_ENV === "production");
+    config.mcpPublicUrl = r.url;
+    log(`claude connector on at ${r.url}${r.usedFallback ? " (MCP_PUBLIC_URL was not set: using APP_URL)" : ""}`);
+  } catch (e) { console.error((e as Error).message); process.exit(1); }
+}
 const app = buildApp(db, { logger: true, automationWorker: true, channelWorker: true, dockWorker: true, ediWorker: true, snapshotWorker: true, auditSealWorker: true });
 await app.listen({ port: config.port, host: "0.0.0.0" });
 log("web server listening");
