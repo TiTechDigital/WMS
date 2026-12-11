@@ -78,8 +78,8 @@ export const SMALL_SECTORS: { title: string; text: string; href: string }[] = [
 
 /** Sviluppo su misura: Stokka è un prodotto pronto, ma TiTech Digital costruisce anche software a partire dal bisogno concreto del cliente. */
 export const CUSTOM: Feature[] = [
-  { title: "Stokka è già fatto su misura", text: "Non è un prodotto generico da piegare al tuo lavoro: lo costruiamo noi, partendo dai bisogni reali dei magazzini. E non è solo per le PMI: regge più sedi, più aziende, conto terzi, EDI e API." },
-  { title: "Qualcosa di più particolare? Lo aggiungiamo", text: "Se hai un bisogno concreto che Stokka non copre ancora, lo sviluppiamo sopra Stokka: funzioni, regole, schermate e integrazioni del tuo settore." },
+  { title: "Partiamo dal tuo bisogno", text: "Se un flusso del tuo magazzino non entra in un WMS già pronto, lo analizziamo con te e lo sviluppiamo. Non ti chiediamo di adattare il lavoro al software." },
+  { title: "Stokka come base, non come limite", text: "Parti da un sistema già in uso e aggiungiamo funzioni, schermate, integrazioni e regole su misura del tuo settore." },
   { title: "Anche oltre Stokka", text: "Se serve qualcosa che un WMS non copre, per esempio un portale, un collegamento con il gestionale o uno strumento interno, lo progettiamo e lo costruiamo noi." },
   { title: "Un'unica squadra", text: "Chi sviluppa è chi risponde. Le richieste arrivano a chi può realizzarle, a Novara." },
 ];
@@ -97,7 +97,7 @@ export const FAQ: { q: string; a: string; href: string; label: string }[] = [
   { q: "Funziona con il mio gestionale?", a: "Ha API e webhook e si collega con scambio di eventi o di file. Si valuta in base al sistema che usi.", href: "/blog/integrazione-wms-erp/", label: "Integrazione WMS ed ERP: flussi e test" },
   { q: "Cosa succede se in magazzino manca la rete?", a: "Il palmare conserva le operazioni e le invia al ritorno del collegamento, senza perdere né duplicare movimenti.", href: "/stokka/cosa-puo-fare-stokka/#palmare", label: "Il palmare offline, nel dettaglio" },
   { q: "Come si prova?", a: "Con una prova guidata sui tuoi articoli e sulle tue ubicazioni, un flusso alla volta. Non usiamo dati di esempio.", href: "/stokka/prova-stokka-live/", label: "Prova Stokka dal vivo, con script e video" },
-  { q: "Sviluppate anche software su misura?", a: "Sì. Stokka è già costruito attorno ai bisogni reali dei magazzini, e se ti serve qualcosa di più particolare lo aggiungiamo sopra Stokka o anche oltre. Si parte da una conversazione sui tuoi flussi e si prepara una proposta scritta.", href: "/contatti", label: "Raccontaci il tuo bisogno" },
+  { q: "Sviluppate anche software su misura?", a: "Sì. Stokka è già pronto all'uso, ma se hai un bisogno concreto che non trova risposta, lo sviluppiamo su misura, sopra Stokka o anche oltre. Si parte da una conversazione sui tuoi flussi e si prepara una proposta scritta.", href: "/contatti", label: "Raccontaci il tuo bisogno" },
   { q: "Quanto costa?", a: "Dipende da sedi, utenti e integrazioni. Dopo una prima conversazione ti inviamo una proposta scritta.", href: "/blog/quanto-costa-un-wms-in-italia/", label: "Quanto costa un WMS in Italia" },
   { q: "I miei dati restano miei?", a: "Sì. Puoi esportarli e le richieste di uscita si chiariscono prima di iniziare. Le informazioni sulla sicurezza sono pubbliche nel registro CSA STAR.", href: "/blog/sicurezza-stokka-wms-csa-star/", label: "Sicurezza di Stokka WMS e CSA STAR" },
 ];
