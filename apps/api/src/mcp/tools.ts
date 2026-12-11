@@ -1,0 +1,118 @@
+/**
+ * The tools Claude sees. Each tool is one action of the web app: it runs the same route handler, as the signed-in person, so the role checks,
+ * company isolation, device rules, second-factor rules and audit entries are the app's own. There is no catch-all "call any endpoint" tool.
+ *
+ * A tool names its permission so a role only sees the tools it may use; the handler still checks on every call.
+ * GET = a read (readOnlyHint). Everything else changes data (destructiveHint), and Claude asks the person to approve each call.
+ */
+import type { Permission } from "@/lib/domain/permissions";
+
+export type ParamType = "string" | "uuid" | "integer" | "number" | "boolean" | "object" | "array";
+export interface Param { in: "path" | "query" | "body"; type: ParamType; description: string; required?: boolean; enum?: readonly string[]; min?: number; max?: number; items?: { type: ParamType }; }
+export interface ToolDef {
+  name: string; title: string; description: string;
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; path: string;
+  perm?: Permission; params?: Record<string, Param>;
+}
+
+const siteId: Param = { in: "path", type: "uuid", required: true, description: "The site (warehouse) id. Get it from list_sites." };
+const id = (what: string): Param => ({ in: "path", type: "uuid", required: true, description: `The ${what} id.` });
+const q = (type: ParamType, description: string, extra: Partial<Param> = {}): Param => ({ in: "query", type, description, ...extra });
+const b = (type: ParamType, description: string, extra: Partial<Param> = {}): Param => ({ in: "body", type, description, ...extra });
+
+export const TOOLS: ToolDef[] = [
+  // ---- orientation
+  { name: "list_sites", title: "List sites", description: "Lists the warehouses (sites) this person can work in, with their ids and codes. Most other tools need a site id.", method: "GET", path: "/sites" },
+  { name: "list_products", title: "List products", description: "Lists products (SKU, name, barcode data) of the company.", method: "GET", path: "/products" },
+  { name: "list_locations", title: "List locations", description: "Lists the storage locations of one site with their type and status.", method: "GET", path: "/sites/:siteId/locations", params: { siteId } },
+
+  // ---- stock
+  { name: "get_inventory", title: "Get inventory", description: "Stock of one site: product, location, lot, expiry, quantity and holds.", method: "GET", path: "/sites/:siteId/inventory", params: { siteId } },
+  { name: "get_stock_ledger", title: "Get stock ledger", description: "The history of stock movements at one site: who moved what, when and why.", method: "GET", path: "/sites/:siteId/ledger", params: { siteId } },
+  { name: "create_product", title: "Create product", description: "Creates a product with a SKU and a name.", method: "POST", path: "/products", perm: "catalog.edit",
+    params: { sku: b("string", "Unique SKU, up to 40 characters.", { required: true }), name: b("string", "Product name.", { required: true }) } },
+  { name: "transfer_stock", title: "Move stock between locations", description: "Moves a quantity of one stock record to another location of the same site. Stock on hold cannot be moved.", method: "POST", path: "/sites/:siteId/transfers", perm: "transfer.create",
+    params: { siteId, inventoryId: b("uuid", "The stock record to move from (an id from get_inventory).", { required: true }), toLocationId: b("uuid", "The destination location id.", { required: true }),
+      quantity: b("integer", "Units to move, 1 or more.", { required: true, min: 1 }), idempotencyKey: b("string", "A unique text (8-80 characters) so a repeated call does not move twice.") } },
+  { name: "set_stock_hold", title: "Hold or release stock", description: "Puts a stock record on hold (quarantine, QC hold, damaged, expired) or releases it. A reason is required.", method: "POST", path: "/sites/:siteId/inventory/:id/hold", perm: "stock.hold",
+    params: { siteId, id: id("stock record"), hold: b("string", "The hold to apply, or null to release.", { enum: ["quarantine", "qc_hold", "damaged", "expired"] }), reason: b("string", "Why, up to 200 characters.", { required: true }) } },
+
+  // ---- orders
+  { name: "list_orders", title: "List orders", description: "Outbound orders of one site, newest first. Filter by status or by the start of the order number or customer.", method: "GET", path: "/sites/:siteId/orders",
+    params: { siteId, status: q("string", "Filter: open, new, allocated, picked, shipped or cancelled.", { enum: ["open", "new", "allocated", "picked", "shipped", "cancelled"] }), q: q("string", "Start of the order number or customer name."), limit: q("integer", "Rows to return, 1-500.", { min: 1, max: 500 }), before: q("string", "The nextBefore value of the previous page.") } },
+
+  { name: "create_order", title: "Create outbound order", description: "Creates an outbound order for one site with its lines (product id and quantity). The order starts as new; allocate it to reserve stock.", method: "POST", path: "/sites/:siteId/orders", perm: "order.release",
+    params: { siteId, number: b("string", "Order number, unique, up to 40 characters.", { required: true }), customer: b("string", "Customer name, up to 120 characters."),
+      lines: b("array", "Order lines: each { productId (uuid from list_products), quantity (integer 1-1000000) }.", { required: true, items: { type: "object" } }),
+      shipTo: b("object", "Delivery address: name, street1, city, postalCode, country (2 letters); optional company, street2, province, phone, email."), carrier: b("string", "Carrier name, up to 60 characters.") } },
+  { name: "allocate_order", title: "Allocate order stock", description: "Reserves stock for a new order, so it can be picked.", method: "POST", path: "/sites/:siteId/orders/:id/allocate", perm: "order.release", params: { siteId, id: id("order") } },
+  { name: "pick_order", title: "Mark order picked", description: "Marks an allocated order as picked and moves its reserved stock out of the pick locations.", method: "POST", path: "/sites/:siteId/orders/:id/pick", perm: "pick.execute", params: { siteId, id: id("order") } },
+  { name: "ship_order", title: "Ship order", description: "Ships a picked order and posts the stock leaving the warehouse.", method: "POST", path: "/sites/:siteId/orders/:id/ship", perm: "ship.label", params: { siteId, id: id("order") } },
+  { name: "set_order_priority", title: "Set order priority", description: "Changes how urgent an order is.", method: "POST", path: "/sites/:siteId/orders/:id/priority", perm: "order.release",
+    params: { siteId, id: id("order"), priority: b("string", "The new priority.", { required: true, enum: ["low", "normal", "high", "urgent"] }) } },
+  { name: "change_order_lines", title: "Change order line quantities", description: "Changes the quantity of existing order lines (0 removes a line). Only while the order can still change.", method: "POST", path: "/sites/:siteId/orders/:id/lines", perm: "order.release",
+    params: { siteId, id: id("order"), lines: b("array", "Each { lineId (uuid), quantity (integer 0-1000000) }.", { required: true, items: { type: "object" } }) } },
+  { name: "cancel_order", title: "Cancel order", description: "Cancels an order that has not shipped and releases its reserved stock.", method: "POST", path: "/sites/:siteId/orders/:id/cancel", perm: "order.release", params: { siteId, id: id("order") } },
+  { name: "set_order_ship_to", title: "Set order delivery address", description: "Replaces the delivery address of an order.", method: "PUT", path: "/sites/:siteId/orders/:id/ship-to", perm: "ship.label",
+    params: { siteId, id: id("order"), name: b("string", "Recipient name.", { required: true }), company: b("string", "Company."), street1: b("string", "Street and number.", { required: true }), street2: b("string", "Second address line."),
+      city: b("string", "City.", { required: true }), postalCode: b("string", "Postal code.", { required: true }), province: b("string", "Province or state."), country: b("string", "2-letter country code, e.g. IT, AL.", { required: true }),
+      phone: b("string", "Phone."), email: b("string", "Email.") } },
+
+  // ---- inbound
+  { name: "list_inbound_orders", title: "List inbound orders", description: "Expected deliveries (ASNs) of one site and their status.", method: "GET", path: "/sites/:siteId/inbound", params: { siteId } },
+  { name: "create_inbound_order", title: "Announce inbound delivery", description: "Creates an expected delivery (ASN) with its lines, to receive against later.", method: "POST", path: "/sites/:siteId/inbound", perm: "inbound.receive",
+    params: { siteId, number: b("string", "ASN number, unique, up to 40 characters.", { required: true }), poNumber: b("string", "Purchase order number."), supplier: b("string", "Supplier name."),
+      expectedAt: b("string", "Expected date and time (ISO 8601)."), lines: b("array", "Each { productId (uuid), quantity (integer 1-1000000) }.", { required: true, items: { type: "object" } }) } },
+  { name: "receive_inbound_lines", title: "Receive inbound goods", description: "Posts received quantities against an inbound order into stock, per line and location. Receiving more than 10% over the expected quantity is refused.", method: "POST", path: "/sites/:siteId/inbound/:id/receive", perm: "inbound.receive",
+    params: { siteId, id: id("inbound order"), idempotencyKey: b("string", "A unique text (8-80 characters); repeating the call with it does not receive twice.", { required: true }),
+      lines: b("array", "Each { lineId (uuid), locationId (uuid), quantity (integer), lot (text, optional), expiresAt (date, optional) }.", { required: true, items: { type: "object" } }) } },
+
+  // ---- counts
+  { name: "list_cycle_counts", title: "List cycle counts", description: "Cycle count sheets of one site and their status.", method: "GET", path: "/sites/:siteId/counts", params: { siteId } },
+  { name: "create_cycle_count", title: "Create cycle count", description: "Creates a blind count sheet for chosen stock records.", method: "POST", path: "/sites/:siteId/counts", perm: "count.manage",
+    params: { siteId, number: b("string", "Sheet number, unique.", { required: true }), name: b("string", "Sheet name.", { required: true }), scope: b("string", "Scope label, e.g. Zone A."), scheduledFor: b("string", "Date (ISO 8601)."),
+      inventoryIds: b("array", "Stock record ids to count (from get_inventory), 1 to 2000.", { required: true, items: { type: "string" } }) } },
+  { name: "start_cycle_count", title: "Start cycle count", description: "Starts a scheduled count sheet.", method: "POST", path: "/sites/:siteId/counts/:id/start", perm: "inventory.adjust", params: { siteId, id: id("count sheet") } },
+  { name: "record_count_line", title: "Record counted quantity", description: "Records the counted quantity of one line of a count in progress (null clears it).", method: "POST", path: "/sites/:siteId/counts/:id/record", perm: "inventory.adjust",
+    params: { siteId, id: id("count sheet"), inventoryId: b("uuid", "The stock record being counted.", { required: true }), counted: b("integer", "The quantity found, 0 or more.", { min: 0 }) } },
+  { name: "submit_cycle_count", title: "Submit cycle count", description: "Submits a count in progress. With differences it goes to review; without, it completes.", method: "POST", path: "/sites/:siteId/counts/:id/submit", perm: "inventory.adjust", params: { siteId, id: id("count sheet") } },
+  { name: "approve_cycle_count", title: "Approve count differences", description: "Approves a count in review and posts the corrections to stock. The person who counted cannot approve it.", method: "POST", path: "/sites/:siteId/counts/:id/approve", perm: "count.approve", params: { siteId, id: id("count sheet") } },
+  { name: "recount_cycle_count", title: "Ask for a recount", description: "Sends the lines with differences back for counting again.", method: "POST", path: "/sites/:siteId/counts/:id/recount", perm: "count.approve", params: { siteId, id: id("count sheet") } },
+  { name: "cancel_cycle_count", title: "Cancel cycle count", description: "Cancels a count that has not been approved.", method: "POST", path: "/sites/:siteId/counts/:id/cancel", perm: "count.manage", params: { siteId, id: id("count sheet") } },
+
+  // ---- adjustments and returns
+  { name: "list_stock_adjustments", title: "List stock adjustments", description: "Stock adjustment requests of one site and their status.", method: "GET", path: "/sites/:siteId/adjustments", params: { siteId } },
+  { name: "request_stock_adjustment", title: "Request stock adjustment", description: "Requests a change of stock quantity, either a +/- difference or a counted quantity, with a reason. It may need approval before stock changes.", method: "POST", path: "/sites/:siteId/adjustments", perm: "inventory.adjust",
+    params: { siteId, kind: b("string", "adjustment (a +/- delta) or count (the quantity found).", { required: true, enum: ["adjustment", "count"] }), inventoryId: b("uuid", "The stock record.", { required: true }),
+      delta: b("integer", "For kind=adjustment: the change, not 0."), countedQty: b("integer", "For kind=count: the quantity found, 0 or more.", { min: 0 }), reason: b("string", "Why, 3-200 characters.", { required: true }) } },
+  { name: "approve_stock_adjustment", title: "Approve stock adjustment", description: "Approves a pending adjustment request and posts it to stock. The requester cannot approve their own.", method: "POST", path: "/sites/:siteId/adjustments/:id/approve", params: { siteId, id: id("adjustment request") } },
+  { name: "reject_stock_adjustment", title: "Reject stock adjustment", description: "Rejects a pending adjustment request.", method: "POST", path: "/sites/:siteId/adjustments/:id/reject", params: { siteId, id: id("adjustment request") } },
+  { name: "process_return", title: "Process a customer return", description: "Receives returned goods and decides what happens to them: restock, damaged or quarantine.", method: "POST", path: "/sites/:siteId/returns", perm: "returns.process",
+    params: { siteId, productId: b("uuid", "The returned product.", { required: true }), locationId: b("uuid", "Where the goods are put.", { required: true }), quantity: b("integer", "Units, 1 or more.", { required: true, min: 1 }),
+      lot: b("string", "Lot, if any."), orderNumber: b("string", "The original order number."), disposition: b("string", "What to do with them.", { required: true, enum: ["restock", "damaged", "quarantine"] }),
+      idempotencyKey: b("string", "A unique text (8-80 characters) so a repeated call does not receive twice.", { required: true }) } },
+];
+
+export const toolByName = (n: string) => TOOLS.find((t) => t.name === n);
+
+/** The JSON Schema Claude gets for a tool's input. */
+export function inputSchema(t: ToolDef) {
+  const properties: Record<string, unknown> = {};
+  const required: string[] = [];
+  for (const [name, p] of Object.entries(t.params ?? {})) {
+    const base: Record<string, unknown> = { description: p.description };
+    if (p.type === "uuid") Object.assign(base, { type: "string", format: "uuid" });
+    else if (p.type === "array") Object.assign(base, { type: "array", items: p.items ?? {} });
+    else base.type = p.type;
+    if (p.enum) base.enum = [...p.enum];
+    if (p.min !== undefined) base.minimum = p.min;
+    if (p.max !== undefined) base.maximum = p.max;
+    properties[name] = base;
+    if (p.required) required.push(name);
+  }
+  return { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false };
+}
+
+export function annotations(t: ToolDef) {
+  return t.method === "GET" ? { title: t.title, readOnlyHint: true } : { title: t.title, readOnlyHint: false, destructiveHint: true };
+}

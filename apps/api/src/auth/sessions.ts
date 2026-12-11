@@ -27,4 +27,6 @@ export const deleteSession = (db: Db, token: string) => db.query("DELETE FROM se
 export const deleteDeviceSessions = (db: Pick<Db, "query">, deviceId: string) => db.query("DELETE FROM sessions WHERE device_id = $1", [deviceId]);
 export const bindSessionToDevice = (db: Pick<Db, "query">, sessionId: string, deviceId: string) => db.query("UPDATE sessions SET device_id = $2 WHERE id = $1", [sessionId, deviceId]);
 export const deleteUserSessions = (db: Db, userId: string) => db.query("DELETE FROM sessions WHERE user_id = $1", [userId]);
-export const markSessionMfa = (db: Pick<Db, "query">, sessionId: string) => db.query("UPDATE sessions SET mfa_verified_at = now() WHERE id = $1", [sessionId]);
+/** Also refreshes the same person's Claude connector sessions: proving a code in Stokka is how a connector call gets past a "confirm with your code" step. */
+export const markSessionMfa = (db: Pick<Db, "query">, sessionId: string) =>
+  db.query("UPDATE sessions SET mfa_verified_at = now() WHERE id = $1 OR (oauth_client_id IS NOT NULL AND user_id = (SELECT user_id FROM sessions WHERE id = $1))", [sessionId]);

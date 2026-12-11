@@ -25,7 +25,12 @@ const nextConfig: NextConfig = {
   async rewrites() {
     // A trailing slash in API_URL would produce "//auth/login", which the server does not know.
     const api = process.env.API_URL?.trim().replace(/\/+$/, "");
-    return api ? [{ source: "/api/:path*", destination: `${api}/:path*` }] : [];
+    if (!api) return [];
+    // The Claude connector's own doors (sign-in documents, token endpoints and the MCP endpoint) sit at the root of the site, as Claude expects.
+    // The approval page itself (/oauth/authorize) is an ordinary page of this app.
+    const connector = ["/mcp", "/oauth/token", "/oauth/register", "/oauth/revoke", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
+      "/.well-known/oauth-authorization-server", "/.well-known/oauth-authorization-server/mcp"];
+    return [{ source: "/api/:path*", destination: `${api}/:path*` }, ...connector.map((p) => ({ source: p, destination: `${api}${p}` }))];
   },
 };
 

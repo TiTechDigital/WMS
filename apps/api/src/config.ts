@@ -58,6 +58,15 @@ export const config = {
   /** Stokka AI. The key stays on the server; without it the assistant reports itself unavailable. */
   groqApiKey: process.env.GROQ_API_KEY ?? "",
   groqBaseUrl: (process.env.GROQ_BASE_URL ?? "https://api.groq.com/openai/v1").replace(/\/$/, ""),
+  /** Stokka MCP connector (Claude). Off unless MCP_ENABLED=1: then no route of it exists, which is also the rollback. */
+  mcpEnabled: process.env.MCP_ENABLED === "1",
+  /** The public address of the connector, no trailing slash (the host people type into Claude). Sign-in documents and the 401 hint point here. */
+  mcpPublicUrl: (process.env.MCP_PUBLIC_URL ?? "").replace(/\/$/, ""),
+  /** Hosts allowed as the return address of a connector sign-in. Loopback addresses (Claude Code) are always allowed over http. */
+  mcpRedirectHosts: (process.env.MCP_REDIRECT_HOSTS ?? "claude.ai,claude.com").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
+  mcpAccessMinutes: Number(process.env.MCP_ACCESS_MINUTES ?? 60),
+  mcpRefreshDays: Number(process.env.MCP_REFRESH_DAYS ?? 30),
+  mcpCallsPerMinute: Number(process.env.MCP_CALLS_PER_MINUTE ?? 120),
   aiProvider: process.env.AI_PROVIDER ?? "groq",
   aiModel: process.env.AI_MODEL ?? "llama-3.3-70b-versatile",
   /** Models a company may choose from. */

@@ -29,8 +29,13 @@ export function edgeHeaders(incoming: Headers, secret: string | undefined, onVer
   return out;
 }
 
+/** Paths that are forwarded to the API: /api/* and the Claude connector's doors (never the /oauth/authorize page, which is a normal page). */
+export function isApiPath(path: string): boolean {
+  return path.startsWith("/api/") || path === "/mcp" || ["/oauth/token", "/oauth/register", "/oauth/revoke"].includes(path) || path.startsWith("/.well-known/oauth-");
+}
+
 export function middleware(req: NextRequest) {
-  if (req.nextUrl.pathname.startsWith("/api/")) {
+  if (isApiPath(req.nextUrl.pathname)) {
     // EDGE_SECRET may hold the current secret; during a rotation EDGE_SECRET_NEXT is sent instead once the API accepts both.
     const secret = process.env.EDGE_SECRET_NEXT || process.env.EDGE_SECRET;
     return NextResponse.next({ request: { headers: edgeHeaders(req.headers, secret, Boolean(process.env.VERCEL)) } });

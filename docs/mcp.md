@@ -1,0 +1,58 @@
+# Stokka MCP connector (Claude)
+
+The connector lets a person work in Stokka from Claude, **as themselves and with the rights of their own role**. It is a second way into the same app, not a separate system.
+Status: built on branch `claude/stokka-mcp`, tested in the lab only. **Off by default.**
+
+## How it works
+
+```
+Claude ──► https://wms.titechdigital.it/mcp           (Next.js adds the edge secret and forwards to the API)
+             │  Authorization: Bearer <access token>
+             ▼
+        API  POST /mcp  ──► tool call ──► the app's own route, run in-process with the same session
+```
+
+* **Sign-in** is OAuth 2.0 (authorization code + PKCE S256, dynamic client registration, rotating refresh tokens). The person approves on `/oauth/authorize`
+  (a page of the web app) while signed in to Stokka. A person with two-step sign-in must have proved a code recently.
+* **An access token is an ordinary session** (a `sessions` row marked with `oauth_client_id`), valid one hour. So expiry, the idle limit, tenant isolation,
+  device rules, the second-factor state and revocation (switching a person off, changing a role, deleting their sessions) all behave exactly as in the app.
+* **A tool is one action of the app.** It calls the same route handler, so `requirePermission`, `requireSite`, validation, row-level security and the audit entries are the app's own.
+  The tool list a person sees depends on their role; the handler still checks on every call. There is no catch-all "call any endpoint" tool.
+* **Changes are marked** (`destructiveHint`), so Claude asks the person to approve each call. Every change also writes an `mcp.tool` audit row next to the route's own audit entry.
+* **Actions that need a fresh second-factor code** answer "confirm with your code in Stokka, then try again". Proving the code in Stokka also refreshes that person's connector sessions.
+* **Nothing moves money**: Stokka has no payment features. If one is ever added it stays out of the connector.
+
+## Settings (API)
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `MCP_ENABLED` | `1` switches the connector on. Off: no `/mcp`, no `/oauth/*`, no discovery documents (404). This is also the rollback. | off |
+| `MCP_PUBLIC_URL` | The public address, no trailing slash, e.g. `https://wms.titechdigital.it`. Used in the sign-in documents and the 401 hint. | — |
+| `MCP_REDIRECT_HOSTS` | Hosts allowed as a sign-in return address (https). Loopback addresses are always allowed over http (Claude Code). | `claude.ai,claude.com` |
+| `MCP_ACCESS_MINUTES` / `MCP_REFRESH_DAYS` | Access token and refresh token lifetime. | 60 / 30 |
+| `MCP_CALLS_PER_MINUTE` | Tool calls per person per minute. | 120 |
+
+The web app needs `API_URL` (already used for `/api/*`); `next.config.ts` forwards `/mcp`, `/oauth/token`, `/oauth/register`, `/oauth/revoke` and the `/.well-known/oauth-*` documents,
+and `src/middleware.ts` adds the edge secret to them. `/oauth/authorize` is a normal page.
+
+## Database
+
+Migration `059_mcp_oauth.sql`: `sessions.oauth_client_id`, tables `oauth_clients`, `oauth_codes`, `oauth_refresh` (row-level security denies direct access; only narrow
+`SECURITY DEFINER` functions touch them). A code works once; a refresh token works once and reusing one ends its whole family and the sessions it opened.
+Take a backup before applying it in production.
+
+## Coverage
+
+`src/mcp/tools.ts` holds the tools. `src/mcp/coverage.ts` lists the routes deliberately left out and why; `src/mcp/coverage-pending.ts` is the still-to-do list.
+`test/mcp-coverage.test.ts` fails when a route is added that is none of the three. Refresh the to-do list with `npx tsx scripts/mcp-routes.ts --write`.
+
+Left out on purpose: sign-in and password reset, two-step secrets and recovery codes, switching companies, the customer portal, public pages, device-key routes, the public API,
+platform-operator screens, Stokka's own assistant, and page plumbing. **Waiting for an owner decision:** creating API keys, device enrolment codes and user invitations (each creates a secret or an account).
+
+## Before it goes live (checklist)
+
+1. Backup, migrate, set `MCP_PUBLIC_URL`, deploy the API and the web app, then `MCP_ENABLED=1`.
+2. `curl https://wms.titechdigital.it/.well-known/oauth-protected-resource` returns the resource address; `POST /mcp` without a token answers 401 with `WWW-Authenticate`.
+3. Connect from Claude as a custom connector with a test company; run every tool with the MCP Inspector.
+4. Re-run the security tests that touch sessions, roles and isolation on the connector path; check rate limits and the edge secret on the new paths.
+5. Directory submission needs: listing text, icon, public documentation, privacy policy, support contact, a sandbox company with sample data for the reviewer.

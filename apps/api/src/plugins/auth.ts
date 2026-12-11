@@ -14,7 +14,9 @@ declare module "fastify" {
 export function authPlugin(app: FastifyInstance, db: Db) {
   app.decorateRequest("auth", null);
   app.addHook("onRequest", async (req) => {
-    const token = req.cookies[config.cookieName];
+    // A bearer token is accepted on the connector's own door and nowhere else; everything else reads the cookie.
+    const bearer = config.mcpEnabled && req.url.split("?")[0] === "/mcp" && req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7).trim() : undefined;
+    const token = bearer ?? req.cookies[config.cookieName];
     req.auth = token ? await userForToken(db, token) : null;
     const expectedAccount = req.headers["x-stokka-account"];
     if (expectedAccount !== undefined && (!req.auth || expectedAccount !== `${req.auth.tenantId}:${req.auth.id}`)) {

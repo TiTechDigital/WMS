@@ -62,6 +62,8 @@ import { requireAuth, requirePermission } from "./plugins/auth.js";
 import { sealAudit, verifyAudit } from "./services/audit-seal.js";
 import { mfaRoutes, type MfaOptions } from "./routes/mfa.js";
 import { aiRoutes } from "./routes/ai.js";
+import { oauthRoutes } from "./mcp/oauth.js";
+import { mcpRoutes } from "./mcp/server.js";
 import { createGroqProvider } from "./ai/groq.js";
 import { createMockProvider } from "./ai/scripted-provider.js";
 import type { LlmProvider } from "./ai/types.js";
@@ -133,6 +135,8 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   const loginMax = opts.loginsPerIp ?? config.loginsPerIp, generalMax = opts.requestsPerMinute ?? config.requestsPerMinute;
   // /sync reads many endpoints in-process; those internal reads carry a per-process secret no client can know, and are not counted again.
   const syncSecret = randomBytes(24).toString("hex");
+  // The connector runs a tool by calling the route in-process as the signed-in person; this per-process secret lets that call past the edge check and the address throttle (it still meets every sign-in, role and second-factor check).
+  const mcpSecret = randomBytes(24).toString("hex");
   const edgeSecrets = opts.edgeSecrets ?? config.edgeSecrets;
   const edgeEnforce = (opts.edgeEnforce ?? config.edgeEnforce) && edgeSecrets.length > 0;
   app.decorateRequest("clientIp", "");
@@ -144,12 +148,12 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     req.clientIp = e.ip; req.viaEdge = e.viaEdge;
     req.internal = req.headers["x-internal-sync"] === syncSecret; // an in-process sub-request of a /sync call that was already checked
     const path = req.url.split("?")[0];
-    if (edgeEnforce && !e.viaEdge && path !== "/health" && path !== "/ping" && !path.startsWith("/v1/") && path !== "/edi/as2" && req.headers["x-internal-sync"] !== syncSecret) {
+    if (edgeEnforce && !e.viaEdge && path !== "/health" && path !== "/ping" && !path.startsWith("/v1/") && path !== "/edi/as2" && req.headers["x-internal-sync"] !== syncSecret && req.headers["x-internal-mcp"] !== mcpSecret) {
       throw new HttpError(403, "edge_required", "This API is reached through the web app only.");
     }
   });
   app.addHook("onRequest", async (req, reply) => {
-    if (req.url === "/health" || req.url === "/ping" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret) return;
+    if (req.url === "/health" || req.url === "/ping" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret || req.headers["x-internal-mcp"] === mcpSecret) return;
     const strict = req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll" || req.url === "/integrations/titecherp/pair/redeem" || req.url.startsWith("/public/dock/") && req.url.endsWith("/book") || req.url.startsWith("/public/track/") && req.url.endsWith("/subscribe"));
     const wait = strict ? await hitShared(db, `login:${req.clientIp}`, loginMax, config.loginWindowMs) : await hitShared(db, `ip:${req.clientIp}`, generalMax, 60_000);
     if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests. Try again in ${wait} seconds.`); }
@@ -196,6 +200,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
       return verifyAudit(db, u.tenantId);
     });
     mfaRoutes(scope, db, opts.mfa);
+    if (config.mcpEnabled) { oauthRoutes(scope, db); mcpRoutes(scope, db, { innerSecret: mcpSecret }); }
     // Lets an Admin see which address the server resolves for them, to verify the TRUST_PROXY setting after a deploy. Reveals only the caller's own request.
     scope.get("/diagnostics/client-ip", async (req) => {
       requirePermission(req, "settings.edit");
