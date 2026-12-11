@@ -180,6 +180,9 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     if (err instanceof ZodError) return reply.code(400).send({ error: "invalid_request", message: translate("The request is not valid.", loc), issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
     const fe = err as { statusCode?: number; code?: string };
     if (fe.statusCode && fe.statusCode < 500) return reply.code(fe.statusCode).send({ error: fe.code ?? "bad_request", message: translate((err as Error).message, loc) });
+    const pg = (err as { code?: string }).code;
+    if (pg === "23505") return reply.code(409).send({ error: "conflict", message: translate("That value already exists.", loc) });
+    if (pg === "42501" || pg === "23503") return reply.code(409).send({ error: "conflict", message: translate("The request conflicts with existing data.", loc) });
     app.log.error(err);
     return reply.code(500).send({ error: "internal_error", message: translate("Something went wrong.", loc) });
   });
