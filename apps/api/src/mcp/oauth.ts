@@ -11,6 +11,7 @@ import { config } from "../config.js";
 import { audit } from "../audit.js";
 import { HttpError } from "../errors.js";
 import { requireAuth, requireStepUp } from "../plugins/auth.js";
+import { OAUTH_TOKEN_PREFIX } from "../auth/sessions.js";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const b64u = (buf: Buffer) => buf.toString("base64url");
@@ -113,7 +114,7 @@ export function oauthRoutes(app: FastifyInstance, db: Db) {
   // ---- token endpoint
   async function openSession(tenantId: string, userId: string, clientId: string, mfaAt: Date | null, family: string) {
     return runAsTenant(tenantId, () => withTx(db, async (tx) => {
-      const token = b64u(randomBytes(32));
+      const token = OAUTH_TOKEN_PREFIX + b64u(randomBytes(32));
       const expires = new Date(Date.now() + config.mcpAccessMinutes * 60_000);
       await tx.query("INSERT INTO sessions(user_id, token_hash, expires_at, user_agent, mfa_verified_at, oauth_client_id) VALUES ($1,$2,$3,$4,$5,$6)", [userId, sha(token), expires, "Claude connector", mfaAt, clientId]);
       const refresh = b64u(randomBytes(32));

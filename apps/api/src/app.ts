@@ -155,7 +155,9 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   app.addHook("onRequest", async (req, reply) => {
     if (req.url === "/health" || req.url === "/ping" || req.url === "/events" || req.headers["x-internal-sync"] === syncSecret || req.headers["x-internal-mcp"] === mcpSecret) return;
     const strict = req.method === "POST" && (req.url === "/auth/login" || req.url === "/auth/forgot" || req.url === "/auth/reset" || req.url === "/agent/enroll" || req.url === "/integrations/titecherp/pair/redeem" || req.url.startsWith("/public/dock/") && req.url.endsWith("/book") || req.url.startsWith("/public/track/") && req.url.endsWith("/subscribe"));
-    const wait = strict ? await hitShared(db, `login:${req.clientIp}`, loginMax, config.loginWindowMs) : await hitShared(db, `ip:${req.clientIp}`, generalMax, 60_000);
+    // Registering connector clients is open to anyone by design (RFC 7591), so it gets its own tight, separate limit.
+    const wait = req.method === "POST" && req.url === "/oauth/register" ? await hitShared(db, `oauthreg:${req.clientIp}`, config.mcpRegistrationsPer10Min, config.loginWindowMs)
+      : strict ? await hitShared(db, `login:${req.clientIp}`, loginMax, config.loginWindowMs) : await hitShared(db, `ip:${req.clientIp}`, generalMax, 60_000);
     if (wait) { reply.header("retry-after", String(wait)); throw new HttpError(429, "rate_limited", `Too many requests. Try again in ${wait} seconds.`); }
   });
 
@@ -192,7 +194,7 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
 
   // Auth must be registered via a plugin scope so the hook applies to every route below.
   app.register(async (scope) => {
-    authPlugin(scope, db);
+    authPlugin(scope, db, { mcpSecret });
     authRoutes(scope, db);
     // Admin: recomputes the audit chain of the signed-in company and reports any row or seal that no longer matches.
     scope.get("/diagnostics/audit-integrity", async (req) => {

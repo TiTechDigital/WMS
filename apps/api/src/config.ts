@@ -66,6 +66,7 @@ export const config = {
   mcpRedirectHosts: (process.env.MCP_REDIRECT_HOSTS ?? "claude.ai,claude.com").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
   mcpAccessMinutes: Number(process.env.MCP_ACCESS_MINUTES ?? 60),
   mcpRefreshDays: Number(process.env.MCP_REFRESH_DAYS ?? 30),
+  mcpRegistrationsPer10Min: Number(process.env.MCP_REGISTRATIONS_PER_10_MIN ?? 30),
   mcpCallsPerMinute: Number(process.env.MCP_CALLS_PER_MINUTE ?? 120),
   aiProvider: process.env.AI_PROVIDER ?? "groq",
   aiModel: process.env.AI_MODEL ?? "llama-3.3-70b-versatile",

@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { enterTenantScope, runAsTenant, type Db } from "../db.js";
 import { config } from "../config.js";
 import { forbidden, HttpError } from "../errors.js";
-import { userForToken, type AuthUser } from "../auth/sessions.js";
+import { OAUTH_TOKEN_PREFIX, userForToken, type AuthUser } from "../auth/sessions.js";
 import { can, requiredRole, type Permission } from "@/lib/domain/permissions";
 
 declare module "fastify" {
@@ -11,13 +11,19 @@ declare module "fastify" {
 }
 
 /** Reads the session cookie on every request and attaches the signed-in user (or null). */
-export function authPlugin(app: FastifyInstance, db: Db) {
+export function authPlugin(app: FastifyInstance, db: Db, opts: { mcpSecret?: string } = {}) {
   app.decorateRequest("auth", null);
   app.addHook("onRequest", async (req) => {
-    // A bearer token is accepted on the connector's own door and nowhere else; everything else reads the cookie.
-    const bearer = config.mcpEnabled && req.url.split("?")[0] === "/mcp" && req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7).trim() : undefined;
+    // A connector (Claude) access token is accepted in two places only: as the bearer of /mcp, and as the cookie of the in-process call the connector makes for a tool
+    // (marked with a per-process secret). Anywhere else it is ignored, so a stolen connector token cannot be used as a browser session on the rest of the API,
+    // and an ordinary browser session cannot be used as a connector token.
+    const path = req.url.split("?")[0];
+    const bearer = config.mcpEnabled && path === "/mcp" && req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7).trim() : undefined;
     const token = bearer ?? req.cookies[config.cookieName];
-    req.auth = token ? await userForToken(db, token) : null;
+    const isOauth = !!token?.startsWith(OAUTH_TOKEN_PREFIX);
+    const inner = !!opts.mcpSecret && req.headers["x-internal-mcp"] === opts.mcpSecret;
+    const allowed = bearer !== undefined ? isOauth : isOauth ? inner : true;
+    req.auth = token && allowed ? await userForToken(db, token) : null;
     const expectedAccount = req.headers["x-stokka-account"];
     if (expectedAccount !== undefined && (!req.auth || expectedAccount !== `${req.auth.tenantId}:${req.auth.id}`)) {
       throw new HttpError(401, "account_changed", "Sign in to the account that opened this page.");

@@ -5,6 +5,9 @@ import type { AppRole } from "@/lib/domain/permissions";
 
 export interface AuthUser { id: string; tenantId: string; email: string; name: string; role: AppRole; siteIds: string[]; extraModules: string[]; hiddenModules: string[]; /** Set for a customer-portal login: the client whose goods this person may see, and nothing else. */ portalCustomer: string | null; /** The session this request belongs to. */ sessionId: string; /** The enrolled handheld the session is bound to, if any (decided by the server at sign-in or enrolment, never by a request header). */ deviceId: string | null; /** The person has finished enrolling an authenticator app. */ mfaEnabled: boolean; /** When this session last proved a second factor (null: never). */ mfaVerifiedAt: Date | null; /** The company requires its Admins to have MFA. */ mfaRequiredForAdmins: boolean }
 
+/** Connector access tokens start with this. A browser session token never contains a dot, so the two cannot be mistaken for each other. */
+export const OAUTH_TOKEN_PREFIX = "stko.";
+
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** The token is shown once (in the cookie). Only its hash is stored, so a database leak does not leak sessions. */

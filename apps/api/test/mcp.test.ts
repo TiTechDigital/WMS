@@ -173,6 +173,29 @@ describe("Stokka MCP connector", () => {
     expect((await rpc(m.token, "ping")).statusCode).toBe(401);
   });
 
+  it("a connector token is not a browser session: it is ignored on every route except /mcp", async () => {
+    const m = await connect("Manager");
+    expect(m.token.startsWith("stko.")).toBe(true);
+    for (const url of ["/auth/me", "/sites", "/users"]) {
+      expect((await app.inject({ method: "GET", url, headers: { cookie: `${config.cookieName}=${m.token}` } })).statusCode, url).toBe(401);
+      expect((await app.inject({ method: "GET", url, headers: { authorization: `Bearer ${m.token}` } })).statusCode, url).toBe(401);
+    }
+    expect((await rpc(m.token, "ping")).statusCode).toBe(200);
+    // the in-process marker cannot be guessed from outside
+    expect((await app.inject({ method: "GET", url: "/auth/me", headers: { cookie: `${config.cookieName}=${m.token}`, "x-internal-mcp": "guess" } })).statusCode).toBe(401);
+  });
+
+  it("registering clients is throttled per address, separately from sign-ins", async () => {
+    const before = config.mcpRegistrationsPer10Min;
+    config.mcpRegistrationsPer10Min = 3;
+    try {
+      const codes: number[] = [];
+      for (let i = 0; i < 5; i++) codes.push((await register()).statusCode);
+      expect(codes).toEqual([201, 201, 201, 429, 429]);
+      expect((await login(app, "manager@acme.test")).res.statusCode).toBe(200); // sign-in is not affected
+    } finally { config.mcpRegistrationsPer10Min = before; }
+  });
+
   it("notifications get no body, GET and DELETE are not offered, and the connector is invisible when switched off", async () => {
     const m = await connect("Manager");
     expect((await rpc(m.token, "notifications/initialized", undefined, null)).statusCode).toBe(202);
