@@ -3239,4 +3239,7 @@ export const sq: Record<string, string> = {
   "Returns to": "Kthehet te",
   "It can read and change what your role allows, and every change is recorded under your name. You can disconnect it at any time. Approve only if you started this connection.": "Mund të lexojë dhe të ndryshojë atë që lejon roli yt, dhe çdo ndryshim regjistrohet në emrin tënd. Mund ta shkëput në çdo kohë. Prano vetëm nëse e nise ti këtë lidhje.",
   "Allow": "Lejo",
+  "Not you? Sign in as someone else": "Nuk je ti? Hyr si dikush tjetër",
+  "This browser is signed in to Stokka, but the two-step code has not been entered. Sign in again to enter it, or sign in as someone else.": "Ky shfletues është identifikuar në Stokka, por kodi me dy hapa nuk është futur. Hyr përsëri për ta futur, ose hyr si dikush tjetër.",
+  "Sign in again": "Hyr përsëri",
 };

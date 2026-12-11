@@ -15,6 +15,7 @@ export function ConnectView() {
   const query = params.toString();
   const [info, setInfo] = React.useState<Info | null>(null);
   const [error, setError] = React.useState("");
+  const [code, setCode] = React.useState("");
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
@@ -24,11 +25,18 @@ export function ConnectView() {
       if (r.status === 401) { window.location.replace(`/login?next=${encodeURIComponent(`/oauth/authorize?${query}`)}`); return; }
       const body = await r.json().catch(() => ({}));
       if (!live) return;
-      if (!r.ok) setError(body.message || t("This connector request is not valid."));
+      if (!r.ok) { setCode(String(body.error ?? "")); setError(body.message || t("This connector request is not valid.")); }
       else setInfo(body as Info);
     })().catch(() => live && setError(t("Could not reach the server.")));
     return () => { live = false; };
   }, [query]);
+
+  /** Ends this browser's Stokka session (allowed even while a two-step code is pending) and starts the sign-in again, then comes back here. */
+  async function signInAsSomeoneElse() {
+    setBusy(true);
+    await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => null);
+    window.location.replace(`/login?next=${encodeURIComponent(`/oauth/authorize?${query}`)}`);
+  }
 
   async function decide(approve: boolean) {
     setBusy(true); setError("");
@@ -60,9 +68,16 @@ export function ConnectView() {
               <Button onClick={() => decide(true)} disabled={busy}>{t("Allow")}</Button>
               <Button variant="outline" onClick={() => decide(false)} disabled={busy}>{t("Cancel")}</Button>
             </div>
+            <button type="button" className="text-sm underline" onClick={signInAsSomeoneElse} disabled={busy}>{t("Not you? Sign in as someone else")}</button>
           </div>
         )}
         {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+        {code === "mfa_required" && (
+          <div className="mt-3 space-y-2 text-sm">
+            <p>{t("This browser is signed in to Stokka, but the two-step code has not been entered. Sign in again to enter it, or sign in as someone else.")}</p>
+            <Button onClick={signInAsSomeoneElse} disabled={busy}>{t("Sign in again")}</Button>
+          </div>
+        )}
       </div>
     </main>
   );

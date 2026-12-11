@@ -3239,4 +3239,7 @@ export const it: Record<string, string> = {
   "Returns to": "Torna a",
   "It can read and change what your role allows, and every change is recorded under your name. You can disconnect it at any time. Approve only if you started this connection.": "Può leggere e modificare ciò che il tuo ruolo consente, e ogni modifica è registrata a tuo nome. Puoi scollegarlo in qualsiasi momento. Approva solo se hai avviato tu questo collegamento.",
   "Allow": "Consenti",
+  "Not you? Sign in as someone else": "Non sei tu? Accedi come un altro utente",
+  "This browser is signed in to Stokka, but the two-step code has not been entered. Sign in again to enter it, or sign in as someone else.": "Questo browser ha effettuato l'accesso a Stokka, ma il codice a due passaggi non è stato inserito. Accedi di nuovo per inserirlo, oppure accedi come un altro utente.",
+  "Sign in again": "Accedi di nuovo",
 };
