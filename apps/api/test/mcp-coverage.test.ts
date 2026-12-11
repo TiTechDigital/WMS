@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { excludedReason } from "../src/mcp/coverage.js";
 import { PENDING } from "../src/mcp/coverage-pending.js";
-import { TOOLS } from "../src/mcp/tools.js";
+import { inputSchema, TOOLS } from "../src/mcp/tools.js";
 import { routesOfApp } from "../scripts/mcp-routes.js";
 
 const split = (r: string): [string, string] => [r.split(" ")[0], r.slice(r.indexOf(" ") + 1)];
@@ -16,6 +16,20 @@ describe("connector coverage", () => {
   it("tool names are unique, short and well formed", () => {
     expect(new Set(TOOLS.map((t) => t.name)).size).toBe(TOOLS.length);
     for (const t of TOOLS) { expect(t.name).toMatch(/^[a-z][a-z0-9_]{2,63}$/); expect(t.description.length, t.name).toBeGreaterThan(14); }
+  });
+  it("descriptions state what a tool does; they never direct the model or point at other tools", () => {
+    const names = TOOLS.map((t) => t.name);
+    const bad: string[] = [];
+    for (const t of TOOLS) {
+      const texts = [t.description, ...Object.values(t.params ?? {}).map((p) => p.description)];
+      const schema = JSON.stringify(inputSchema(t));
+      for (const x of [...texts, schema]) {
+        const other = names.find((n) => n !== t.name && new RegExp(`\\b${n}\\b`).test(x));
+        if (other) bad.push(`${t.name} mentions ${other}`);
+        if (/\b(tell the|ask the|you must|you should|always call|first call|ignore|this conversation|get it from|from the matching)\b/i.test(x)) bad.push(`${t.name}: directive wording in "${x.slice(0, 80)}"`);
+      }
+    }
+    expect(bad).toEqual([]);
   });
   it("every path parameter of a tool is declared", () => {
     for (const t of TOOLS) for (const m of t.path.matchAll(/:(\w+)/g)) {

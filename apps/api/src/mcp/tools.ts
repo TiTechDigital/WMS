@@ -18,14 +18,14 @@ export interface ToolDef {
 }
 export type Shape = { properties: Record<string, Record<string, unknown>>; required: string[] } | null;
 
-const siteId: Param = { in: "path", type: "uuid", required: true, description: "The site (warehouse) id. Get it from list_sites." };
+const siteId: Param = { in: "path", type: "uuid", required: true, description: "The site (warehouse) id." };
 const id = (what: string): Param => ({ in: "path", type: "uuid", required: true, description: `The ${what} id.` });
 const q = (type: ParamType, description: string, extra: Partial<Param> = {}): Param => ({ in: "query", type, description, ...extra });
 const b = (type: ParamType, description: string, extra: Partial<Param> = {}): Param => ({ in: "body", type, description, ...extra });
 
 export const MANUAL_TOOLS: ToolDef[] = [
   // ---- orientation
-  { name: "list_sites", title: "List sites", description: "Lists the warehouses (sites) this person can work in, with their ids and codes. Most other tools need a site id.", method: "GET", path: "/sites" },
+  { name: "list_sites", title: "List sites", description: "Lists the warehouses (sites) this person can work in, with their ids and codes.", method: "GET", path: "/sites" },
   { name: "list_products", title: "List products", description: "Lists products (SKU, name, barcode data) of the company.", method: "GET", path: "/products" },
   { name: "list_locations", title: "List locations", description: "Lists the storage locations of one site with their type and status.", method: "GET", path: "/sites/:siteId/locations", params: { siteId } },
 
@@ -35,7 +35,7 @@ export const MANUAL_TOOLS: ToolDef[] = [
   { name: "create_product", title: "Create product", description: "Creates a product with a SKU and a name.", method: "POST", path: "/products", perm: "catalog.edit",
     params: { sku: b("string", "Unique SKU, up to 40 characters.", { required: true }), name: b("string", "Product name.", { required: true }) } },
   { name: "transfer_stock", title: "Move stock between locations", description: "Moves a quantity of one stock record to another location of the same site. Stock on hold cannot be moved.", method: "POST", path: "/sites/:siteId/transfers", perm: "transfer.create",
-    params: { siteId, inventoryId: b("uuid", "The stock record to move from (an id from get_inventory).", { required: true }), toLocationId: b("uuid", "The destination location id.", { required: true }),
+    params: { siteId, inventoryId: b("uuid", "The stock record to move from.", { required: true }), toLocationId: b("uuid", "The destination location id.", { required: true }),
       quantity: b("integer", "Units to move, 1 or more.", { required: true, min: 1 }), idempotencyKey: b("string", "A unique text (8-80 characters) so a repeated call does not move twice.") } },
   { name: "set_stock_hold", title: "Hold or release stock", description: "Puts a stock record on hold (quarantine, QC hold, damaged, expired) or releases it. A reason is required.", method: "POST", path: "/sites/:siteId/inventory/:id/hold", perm: "stock.hold",
     params: { siteId, id: id("stock record"), hold: b("string", "The hold to apply, or null to release.", { enum: ["quarantine", "qc_hold", "damaged", "expired"] }), reason: b("string", "Why, up to 200 characters.", { required: true }) } },
@@ -46,7 +46,7 @@ export const MANUAL_TOOLS: ToolDef[] = [
 
   { name: "create_order", title: "Create outbound order", description: "Creates an outbound order for one site with its lines (product id and quantity). The order starts as new; allocate it to reserve stock.", method: "POST", path: "/sites/:siteId/orders", perm: "order.release",
     params: { siteId, number: b("string", "Order number, unique, up to 40 characters.", { required: true }), customer: b("string", "Customer name, up to 120 characters."),
-      lines: b("array", "Order lines: each { productId (uuid from list_products), quantity (integer 1-1000000) }.", { required: true, items: { type: "object" } }),
+      lines: b("array", "Order lines: each { productId (uuid), quantity (integer 1-1000000) }.", { required: true, items: { type: "object" } }),
       shipTo: b("object", "Delivery address: name, street1, city, postalCode, country (2 letters); optional company, street2, province, phone, email."), carrier: b("string", "Carrier name, up to 60 characters.") } },
   { name: "allocate_order", title: "Allocate order stock", description: "Reserves stock for a new order, so it can be picked.", method: "POST", path: "/sites/:siteId/orders/:id/allocate", perm: "order.release", params: { siteId, id: id("order") } },
   { name: "pick_order", title: "Mark order picked", description: "Marks an allocated order as picked and moves its reserved stock out of the pick locations.", method: "POST", path: "/sites/:siteId/orders/:id/pick", perm: "pick.execute", params: { siteId, id: id("order") } },
@@ -74,7 +74,7 @@ export const MANUAL_TOOLS: ToolDef[] = [
   { name: "list_cycle_counts", title: "List cycle counts", description: "Cycle count sheets of one site and their status.", method: "GET", path: "/sites/:siteId/counts", params: { siteId } },
   { name: "create_cycle_count", title: "Create cycle count", description: "Creates a blind count sheet for chosen stock records.", method: "POST", path: "/sites/:siteId/counts", perm: "count.manage",
     params: { siteId, number: b("string", "Sheet number, unique.", { required: true }), name: b("string", "Sheet name.", { required: true }), scope: b("string", "Scope label, e.g. Zone A."), scheduledFor: b("string", "Date (ISO 8601)."),
-      inventoryIds: b("array", "Stock record ids to count (from get_inventory), 1 to 2000.", { required: true, items: { type: "string" } }) } },
+      inventoryIds: b("array", "Stock record ids to count, 1 to 2000.", { required: true, items: { type: "string" } }) } },
   { name: "start_cycle_count", title: "Start cycle count", description: "Starts a scheduled count sheet.", method: "POST", path: "/sites/:siteId/counts/:id/start", perm: "inventory.adjust", params: { siteId, id: id("count sheet") } },
   { name: "record_count_line", title: "Record counted quantity", description: "Records the counted quantity of one line of a count in progress (null clears it).", method: "POST", path: "/sites/:siteId/counts/:id/record", perm: "inventory.adjust",
     params: { siteId, id: id("count sheet"), inventoryId: b("uuid", "The stock record being counted.", { required: true }), counted: b("integer", "The quantity found, 0 or more.", { min: 0 }) } },
@@ -87,21 +87,21 @@ export const MANUAL_TOOLS: ToolDef[] = [
   { name: "list_users", title: "List users", description: "The people of the company: name, email, role, sites, active or not.", method: "GET", path: "/users", perm: "users.manage" },
   { name: "create_user", title: "Create user and send invitation", description: "Creates an account and emails the person an invitation link to choose their password. No password is set or shown. Needs a fresh two-step code for people who use one.", method: "POST", path: "/users", perm: "users.manage",
     params: { email: b("string", "Email address.", { required: true }), name: b("string", "Full name.", { required: true }), role: b("string", "The role.", { required: true, enum: ["Viewer", "Operator", "Supervisor", "Manager", "Admin"] }),
-      siteIds: b("array", "Site ids (from list_sites) the person may work in, at least one.", { required: true, items: { type: "string" } }), extraModules: b("array", "Extra screens to allow, optional.", { items: { type: "string" } }), hiddenModules: b("array", "Screens to hide, optional.", { items: { type: "string" } }) } },
+      siteIds: b("array", "Site ids the person may work in, at least one.", { required: true, items: { type: "string" } }), extraModules: b("array", "Extra screens to allow, optional.", { items: { type: "string" } }), hiddenModules: b("array", "Screens to hide, optional.", { items: { type: "string" } }) } },
   { name: "update_user", title: "Update user", description: "Changes a person's name, role, sites, screens, or switches the account on or off.", method: "PATCH", path: "/users/:id", perm: "users.manage",
     params: { id: id("user"), name: b("string", "Full name."), role: b("string", "The role.", { enum: ["Viewer", "Operator", "Supervisor", "Manager", "Admin"] }), siteIds: b("array", "Site ids.", { items: { type: "string" } }),
       extraModules: b("array", "Extra screens.", { items: { type: "string" } }), hiddenModules: b("array", "Hidden screens.", { items: { type: "string" } }), active: b("boolean", "false switches the account off and ends its sessions.") } },
   { name: "resend_invitation", title: "Resend invitation", description: "Emails a person a new link to choose their password.", method: "POST", path: "/users/:id/invite", perm: "users.manage", params: { id: id("user") } },
   { name: "list_api_keys", title: "List API keys", description: "The company's API keys (prefix, scopes, expiry, last use). Secrets are never shown again.", method: "GET", path: "/api-keys", perm: "settings.edit" },
-  { name: "create_api_key", title: "Create API key", description: "Creates an API key for integrations. The secret is returned ONCE in the answer and appears in this conversation: tell the person to store it safely and not to share the chat. Needs a fresh two-step code for people who use one.", method: "POST", path: "/api-keys", perm: "settings.edit",
+  { name: "create_api_key", title: "Create API key", description: "Creates an API key for integrations. The secret is returned once, in the answer, and is not shown again. Needs a fresh two-step code for people who use one.", method: "POST", path: "/api-keys", perm: "settings.edit",
     params: { name: b("string", "A name for the key.", { required: true }), scopes: b("array", "Scopes, from: products:read, products:write, stock:read, orders:read, orders:write, inbound:read, inbound:write, shipments:read, webhooks:manage, edi:read, edi:write.", { required: true, items: { type: "string" } }),
       siteId: b("uuid", "Limit the key to one site (optional)."), expiresAt: b("string", "Expiry date in the future (ISO 8601, optional).") } },
   { name: "revoke_api_key", title: "Revoke API key", description: "Switches an API key off for good.", method: "POST", path: "/api-keys/:id/revoke", perm: "settings.edit", params: { id: id("API key") } },
   { name: "list_devices", title: "List devices", description: "Handhelds, printers and print agents of the company.", method: "GET", path: "/devices", perm: "settings.edit" },
-  { name: "create_device", title: "Add a device", description: "Adds a handheld, printer or print agent. A handheld or agent gets a one-time enrolment code in the answer, which appears in this conversation: tell the person to use it promptly. Needs a fresh two-step code for people who use one.", method: "POST", path: "/devices", perm: "settings.edit",
+  { name: "create_device", title: "Add a device", description: "Adds a handheld, printer or print agent. A handheld or agent gets a one-time enrolment code in the answer, shown once in the answer. Needs a fresh two-step code for people who use one.", method: "POST", path: "/devices", perm: "settings.edit",
     params: { kind: b("string", "The kind of device.", { required: true, enum: ["handheld", "printer", "agent"] }), name: b("string", "A name.", { required: true }), siteId: b("uuid", "The site (optional)."), agentId: b("uuid", "The print agent it prints through (optional)."),
       host: b("string", "For a printer: its local network address, e.g. 192.168.1.50."), port: b("integer", "For a printer: the port.", { min: 1, max: 65535 }) } },
-  { name: "reissue_device_enrollment", title: "New enrolment code for a device", description: "Issues a new one-time enrolment code and signs the device out. The code appears in this conversation.", method: "POST", path: "/devices/:id/enrollment", perm: "settings.edit", params: { id: id("device") } },
+  { name: "reissue_device_enrollment", title: "New enrolment code for a device", description: "Issues a new one-time enrolment code and signs the device out. The code is shown once in the answer.", method: "POST", path: "/devices/:id/enrollment", perm: "settings.edit", params: { id: id("device") } },
 
   // ---- adjustments and returns
   { name: "list_stock_adjustments", title: "List stock adjustments", description: "Stock adjustment requests of one site and their status.", method: "GET", path: "/sites/:siteId/adjustments", params: { siteId } },
@@ -126,7 +126,7 @@ export function inputSchema(t: ToolDef) {
   const required: string[] = [];
   if (t.auto) {
     for (const p of t.auto.pathParams) {
-      properties[p] = { type: "string", description: p === "siteId" ? "The site (warehouse) id. Get it from list_sites." : `The ${p} value (from the matching list tool).` };
+      properties[p] = { type: "string", description: p === "siteId" ? "The site (warehouse) id." : `The ${p} value.` };
       required.push(p);
     }
     for (const shape of [t.auto.query, t.auto.body]) {
