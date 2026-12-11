@@ -25,3 +25,40 @@ describe("reviewer sandbox company", () => {
     expect(name).toContain("sample data");
   });
 });
+
+import { PRODUCTION_SANDBOX_OVERRIDE, planReviewerSandbox, runReviewerSandbox } from "../src/reviewer-sandbox.js";
+
+describe("reviewer sandbox at start-up", () => {
+  const pw = "a-long-enough-password-1";
+  it("plans nothing without a password, needs the override phrase in production, and refuses a short password", () => {
+    expect(planReviewerSandbox({})).toEqual({ run: false, reason: null });
+    expect(planReviewerSandbox({ NODE_ENV: "production", REVIEWER_SANDBOX_PASSWORD: pw })).toMatchObject({ run: false });
+    expect(planReviewerSandbox({ NODE_ENV: "production", REVIEWER_SANDBOX_PASSWORD: pw, ALLOW_REVIEWER_SANDBOX: "yes" })).toMatchObject({ run: false });
+    expect(planReviewerSandbox({ NODE_ENV: "production", REVIEWER_SANDBOX_PASSWORD: pw, ALLOW_REVIEWER_SANDBOX: PRODUCTION_SANDBOX_OVERRIDE })).toEqual({ run: true, password: pw });
+    expect(planReviewerSandbox({ NODE_ENV: "test", REVIEWER_SANDBOX_PASSWORD: pw })).toEqual({ run: true, password: pw });
+    expect(() => planReviewerSandbox({ REVIEWER_SANDBOX_PASSWORD: "short" })).toThrow(/16/);
+  });
+
+  describe("with a database", () => {
+    let db: Db, app: FastifyInstance;
+    beforeAll(async () => { db = createPool(); app = buildApp(runtimeDb()); await app.ready(); });
+    beforeEach(async () => { await resetDb(db); });
+    afterAll(async () => { await app.close(); await db.end(); });
+    it("creates the company once with the given password, never logs it, and does nothing the second time", async () => {
+      const lines: string[] = [];
+      const env = { NODE_ENV: "production", REVIEWER_SANDBOX_PASSWORD: pw, ALLOW_REVIEWER_SANDBOX: PRODUCTION_SANDBOX_OVERRIDE };
+      await runReviewerSandbox(db, env, (m) => lines.push(m));
+      expect(lines.join("\n")).toContain("created");
+      expect(lines.join("\n")).not.toContain(pw);
+      expect((await login(app, `manager@${SANDBOX_SLUG}.test`, SANDBOX_SLUG, pw)).res.statusCode).toBe(200);
+      const before = (await db.query("SELECT count(*)::int AS n FROM users")).rows[0].n;
+      await runReviewerSandbox(db, env, (m) => lines.push(m));
+      expect(lines.join("\n")).toContain("already exists");
+      expect((await db.query("SELECT count(*)::int AS n FROM users")).rows[0].n).toBe(before);
+    });
+    it("creates nothing in production without the override", async () => {
+      await runReviewerSandbox(db, { NODE_ENV: "production", REVIEWER_SANDBOX_PASSWORD: pw }, () => undefined);
+      expect((await db.query("SELECT 1 FROM tenants WHERE slug = $1", [SANDBOX_SLUG])).rowCount).toBe(0);
+    });
+  });
+});

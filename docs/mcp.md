@@ -54,6 +54,14 @@ Creating API keys, device enrolment codes and invitations **are** tools: the own
 How the tools are tested: every tool has a valid input schema; every read tool that needs only a site runs without a server error; a Viewer sees only the tools its role allows and every other tool is refused by name;
 writes reach the app's own validation. The handlers behind the tools keep their own tests.
 
+## Reviewer sandbox company
+
+A separate company `stokka-review` with the demo dataset (synthetic) and one account per role (`admin@`, `manager@`, `supervisor@`, `operator@`, `viewer@stokka-review.test`).
+On a host with no shell, start-up creates it once: set `REVIEWER_SANDBOX_PASSWORD` (16+ characters, you choose it) and, in production, `ALLOW_REVIEWER_SANDBOX=I_UNDERSTAND_THIS_CREATES_SAMPLE_ACCOUNTS`,
+then restart the API. The log says "reviewer sandbox ... created" (the password is never logged); remove both variables afterwards. If the company exists nothing changes.
+With a shell: `MIGRATION_DATABASE_URL=... npm run sandbox:reviewer --prefix apps/api` prints a random password once.
+Give the password to Anthropic only when a reviewer asks for access, by email, never in the submission form. Company code at sign-in: `stokka-review`.
+
 ## Before it goes live (checklist)
 
 1. Backup, migrate, set `MCP_PUBLIC_URL`, deploy the API and the web app, then `MCP_ENABLED=1`.

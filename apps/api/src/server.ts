@@ -3,6 +3,7 @@ import { config } from "./config.js";
 import { createPool } from "./db.js";
 import { migrate } from "./migrate.js";
 import { resolveMcpPublicUrl } from "./mcp/startup-check.js";
+import { runReviewerSandbox } from "./reviewer-sandbox.js";
 import { planStartupSeeding, runStartupSeeding, shouldBuildDemoLayouts } from "./startup-seed.js";
 
 const log = (m: string) => console.log(`[startup] ${m}`);
@@ -48,6 +49,7 @@ const app = buildApp(db, { logger: true, automationWorker: true, channelWorker: 
 await app.listen({ port: config.port, host: "0.0.0.0" });
 log("web server listening");
 await runStartupSeeding(ownerDb, process.env, log);
+await runReviewerSandbox(ownerDb, process.env, log);
 // Companies created before floor plans existed get the plan their location names describe (once; nothing happens if they already have one).
 if (shouldBuildDemoLayouts(process.env)) try {
   const { buildDemoLayouts } = await import("./services/demo-layout.js");
