@@ -41,6 +41,19 @@ describe("Stokka MCP connector", () => {
     app.inject({ method: "POST", url: "/mcp", headers: { authorization: `Bearer ${token}` }, payload: { jsonrpc: "2.0", ...(id === null ? {} : { id }), method, params } });
   const call = async (token: string, name: string, args: Record<string, unknown> = {}) => (await rpc(token, "tools/call", { name, arguments: args })).json().result;
 
+  it("accepts the long state value ChatGPT sends (hundreds of characters) and returns it unchanged", async () => {
+    const client = (await register()).json().client_id as string;
+    const challenge = b64u(createHash("sha256").update(b64u(randomBytes(32))).digest());
+    const { cookie } = await login(app, "manager@acme.test");
+    const state = "openai_platform_oauth_relay__" + "a".repeat(740);
+    const q = { client_id: client, redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: "S256", state };
+    const info = await app.inject({ method: "GET", url: "/oauth/authorize/info", headers: { cookie }, query: q });
+    expect(info.statusCode).toBe(200);
+    const decision = await app.inject({ method: "POST", url: "/oauth/authorize/decision", headers: { cookie }, payload: { ...q, approve: true } });
+    expect(decision.statusCode).toBe(200);
+    expect(new URL(decision.json().redirect).searchParams.get("state")).toBe(state);
+  });
+
   it("publishes discovery documents that point at the connector", async () => {
     const pr = (await app.inject({ method: "GET", url: "/.well-known/oauth-protected-resource" })).json();
     expect(pr.resource).toBe("https://wms.example.test/mcp");

@@ -76,7 +76,7 @@ export function oauthRoutes(app: FastifyInstance, db: Db) {
   });
 
   // ---- the approval page's two calls (cookie session of the web app; the web app proxies /api/* here)
-  const Ask = z.object({ client_id: z.string().max(80), redirect_uri: z.string().max(500), code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code_challenge_method: z.literal("S256"), state: z.string().max(500).optional() });
+  const Ask = z.object({ client_id: z.string().max(80), redirect_uri: z.string().max(500), code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code_challenge_method: z.literal("S256"), state: z.string().max(4096).optional() });
   async function clientFor(clientId: string, redirectUri: string) {
     const c = (await db.query("SELECT * FROM oauth_client_get($1)", [clientId])).rows[0] as { client_id: string; client_name: string; redirect_uris: string[] } | undefined;
     if (!c || !c.redirect_uris.some((r) => sameRedirect(r, redirectUri)) || !redirectAllowed(redirectUri)) throw new HttpError(400, "invalid_request", "This connector request is not valid.");
