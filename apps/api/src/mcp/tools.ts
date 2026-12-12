@@ -160,6 +160,24 @@ export function inputSchema(t: ToolDef) {
   return { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false };
 }
 
+/**
+ * Tools whose call reaches something outside Stokka's own database: a carrier, a sales channel, an EDI partner, a webhook
+ * receiver, a printer, a linked TiTechERP, or an email to a person. Everything else only reads or changes Stokka's own data.
+ */
+const OPEN_WORLD = new Set([
+  "ship_order", "create_user", "resend_invitation",
+  "test_automation_endpoint", "replay_automation_delivery",
+  "test_carrier_account", "get_carrier_rates", "find_pickup_points", "buy_carrier_label", "refresh_tracking", "void_shipment", "email_tracking_link",
+  "test_channel_account", "sync_channel_account",
+  "print_zpl_label", "send_device_command",
+  "sync_edi_partner", "test_edi_partner", "submit_edi_message", "retry_edi_message",
+  "create_titecherp_connection",
+]);
+
+/** Every tool states all three hints, as ChatGPT's review requires. Reads are never destructive. Any change is flagged destructive so the person is asked to approve it. */
 export function annotations(t: ToolDef) {
-  return t.method === "GET" ? { title: t.title, readOnlyHint: true } : { title: t.title, readOnlyHint: false, destructiveHint: true };
+  const openWorldHint = OPEN_WORLD.has(t.name);
+  return t.method === "GET"
+    ? { title: t.title, readOnlyHint: true, destructiveHint: false, openWorldHint }
+    : { title: t.title, readOnlyHint: false, destructiveHint: true, openWorldHint };
 }

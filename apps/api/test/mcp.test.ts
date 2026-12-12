@@ -90,6 +90,9 @@ describe("Stokka MCP connector", () => {
       expect(t.name.length).toBeLessThanOrEqual(64);
       expect(t.inputSchema.type).toBe("object");
       expect(t.annotations.readOnlyHint === true || t.annotations.destructiveHint === true, t.name).toBe(true);
+      expect(typeof t.annotations.readOnlyHint, t.name).toBe("boolean");
+      expect(typeof t.annotations.destructiveHint, t.name).toBe("boolean");
+      expect(typeof t.annotations.openWorldHint, t.name).toBe("boolean");
     }
   });
 
