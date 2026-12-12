@@ -201,10 +201,17 @@ test("dock: book a slot (the door is chosen for you) and check the truck in", as
   const list = () => sup.get<{ appointments: { number: string; carrier: string; status: string }[] }>(`/sites/${sup.siteId}/dock-appointments`).then((r) => r.appointments);
   const mine = (await list()).find((a) => a.carrier === carrier)!;
   expect(mine.status).toBe("scheduled");
-  const card = page.getByRole("listitem").filter({ hasText: mine.number });
-  await expect(card.first()).toBeVisible();
-  await card.getByRole("button", { name: "Check in", exact: true }).click();
-  await expectToast(page, "Checked in");
+  if (new Date().getUTCHours() >= 22) {
+    // booked for tomorrow: the yard board only lists today's trucks, so check in through the API
+    const all = (await sup.get<{ appointments: { id: string; number: string }[] }>(`/sites/${sup.siteId}/dock-appointments`)).appointments;
+    const r = await sup.ctx.post(`/sites/${sup.siteId}/dock-appointments/${all.find((x) => x.number === mine.number)!.id}/check-in`, { data: {} });
+    expect(r.ok()).toBeTruthy();
+  } else {
+    const card = page.getByRole("listitem").filter({ hasText: mine.number });
+    await expect(card.first()).toBeVisible();
+    await card.getByRole("button", { name: "Check in", exact: true }).click();
+    await expectToast(page, "Checked in");
+  }
   await expect.poll(async () => (await list()).find((a) => a.number === mine.number)?.status).toBe("checked_in");
 });
 
