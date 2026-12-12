@@ -63,7 +63,7 @@ export const config = {
   /** The public address of the connector, no trailing slash (the host people type into Claude). Sign-in documents and the 401 hint point here. */
   mcpPublicUrl: (process.env.MCP_PUBLIC_URL ?? "").replace(/\/$/, ""),
   /** Hosts allowed as the return address of a connector sign-in. Loopback addresses (Claude Code) are always allowed over http. */
-  mcpRedirectHosts: (process.env.MCP_REDIRECT_HOSTS ?? "claude.ai,claude.com").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
+  mcpRedirectHosts: (process.env.MCP_REDIRECT_HOSTS ?? "claude.ai,claude.com,chatgpt.com").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
   mcpAccessMinutes: Number(process.env.MCP_ACCESS_MINUTES ?? 60),
   mcpRefreshDays: Number(process.env.MCP_REFRESH_DAYS ?? 30),
   mcpRegistrationsPer10Min: Number(process.env.MCP_REGISTRATIONS_PER_10_MIN ?? 30),
