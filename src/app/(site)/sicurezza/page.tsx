@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageJsonLd } from "@/components/site/page-jsonld";
 import { Block, Cards, CtaBand, PageHead } from "@/components/site/site-shell";
 import { CSA_REGISTRY, MAIN_SITE } from "@/lib/site-content";
 
@@ -18,6 +19,7 @@ const ITEMS = [
 export default function Page() {
   return (
     <>
+      <PageJsonLd path="/sicurezza" name="Sicurezza e CSA STAR" description="Sicurezza di Stokka WMS: accesso con verifica in due passaggi, ruoli e permessi, registro delle operazioni e documentazione pubblica nel registro CSA STAR." />
       <PageHead eyebrow="Sicurezza" title="Sicurezza documentata, non solo dichiarata" lead="Per Stokka è pubblicata nel registro della Cloud Security Alliance l'autovalutazione STAR Level 1, insieme alla voce STAR Level 2 Attestation." />
       <Block title="Cosa trovi nel prodotto"><Cards items={ITEMS} /></Block>
       <Block title="Documentazione pubblica" lead="Leggi i documenti nel registro e il perimetro della valutazione.">

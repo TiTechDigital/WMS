@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, newNonce } from "@/lib/csp";
+import { pageLang } from "@/lib/site-content";
 
 /**
  * The only door to the API. Every /api request passes here before Next forwards it to the backend (see `rewrites` in next.config.ts).
@@ -45,6 +46,7 @@ export function middleware(req: NextRequest) {
   const csp = buildCsp(nonce, { dev: process.env.NODE_ENV !== "production", extraConnect: process.env.CSP_EXTRA_CONNECT_SRC });
   const headers = new Headers(req.headers);
   headers.set("x-nonce", nonce);
+  headers.set("x-page-lang", pageLang(req.nextUrl.pathname));
   headers.set("Content-Security-Policy", csp);
   const res = NextResponse.next({ request: { headers } });
   res.headers.set("Content-Security-Policy", csp);

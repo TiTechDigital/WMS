@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageJsonLd } from "@/components/site/page-jsonld";
 import { Mail, MessageCircle, Phone } from "lucide-react";
 import { Block, PageHead } from "@/components/site/site-shell";
 import { CONTACT } from "@/lib/site-content";
@@ -20,6 +21,7 @@ export default function Page() {
   ];
   return (
     <>
+      <PageJsonLd path="/contatti" name="Richiedi una prova" description="Parla con la squadra che sviluppa Stokka WMS a Novara: scrivici, chiamaci o usa WhatsApp. Prepariamo una prova con i tuoi articoli e le tue ubicazioni." />
       <PageHead eyebrow="Contatti" title="Parliamo del tuo magazzino" lead={`Siamo a ${CONTACT.city}. Dicci quanti articoli e quante ubicazioni hai, che gestionale usi e dove perdi più tempo: ti rispondiamo con una prima valutazione.`} />
       <Block title="Come raggiungerci">
         <div className="grid gap-4 sm:grid-cols-3">

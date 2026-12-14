@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageJsonLd } from "@/components/site/page-jsonld";
 import Image from "next/image";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -61,6 +62,7 @@ function Gallery({ id }: { id: string }) {
 export default function Page() {
   return (
     <>
+      <PageJsonLd path="/funzioni" name="Funzioni del WMS" description="Tutte le funzioni di Stokka WMS: scorte e ubicazioni, ricevimento, picking, spedizioni, lotti, resi, palmare offline, multi-sito, tracking, API ed EDI." />
       <PageHead eyebrow="Funzioni" title="Tutto quello che serve a un magazzino" lead="Dalle operazioni di tutti i giorni alle integrazioni con il gestionale: cosa fa Stokka, gruppo per gruppo.">
         <Link href="/contatti" className={buttonVariants({ size: "lg" })}>Richiedi una prova</Link>
       </PageHead>

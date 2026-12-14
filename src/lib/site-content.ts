@@ -102,3 +102,10 @@ export const GUIDES: [string, string][] = [
   ["/blog/wms-per-ogni-settore/", "Un WMS per ogni settore"],
   ["/stokka/wms-novara/", "WMS a Novara"],
 ];
+
+/** Public marketing pages written in Italian: the page language is declared as "it" there (the app itself is multilingual and keeps "en"). */
+export const PUBLIC_IT_PATHS = ["/", "/funzioni", "/settori", "/sicurezza", "/contatti"];
+export function pageLang(path: string): "it" | "en" {
+  const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  return PUBLIC_IT_PATHS.includes(clean) ? "it" : "en";
+}

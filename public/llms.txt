@@ -1,0 +1,18 @@
+# Stokka WMS
+
+> Stokka WMS è il software di magazzino (WMS) in cloud sviluppato da TiTech Digital a Novara, Italia. Segue la merce dal ricevimento alla spedizione per centri di distribuzione, operatori logistici e magazzini di produzione. Interfaccia in italiano, inglese e albanese. Contatto: info@titechdigital.it.
+
+## Cosa fa
+- Scorte e ubicazioni, ricevimento e stoccaggio, picking, imballaggio e spedizione, lotti e numeri di serie, resi, inventari ciclici.
+- Uso da palmare, anche senza rete: le operazioni si salvano sul dispositivo e si sincronizzano al ritorno del segnale.
+- Più sedi e conto terzi (3PL), collegamento con altri gestionali tramite API e webhook, e con TiTechERP tramite Stokka Connection.
+- Collegamento con Claude e ChatGPT tramite MCP: ogni modifica richiede l'approvazione di chi la chiede. TiTech Digital non è partner di Anthropic né di OpenAI.
+
+## Pagine
+- [Funzioni](https://wms.titechdigital.it/funzioni): l'elenco delle funzioni.
+- [Per chi è Stokka](https://wms.titechdigital.it/settori): distributori, aziende manifatturiere, operatori logistici, e-commerce e altri.
+- [Sicurezza e CSA STAR](https://wms.titechdigital.it/sicurezza): accesso con verifica in due passaggi, ruoli e permessi, registro delle operazioni, documentazione pubblicata sul registro CSA STAR.
+- [Richiedi una prova](https://wms.titechdigital.it/contatti): come parlare con chi sviluppa Stokka.
+
+## Sito principale
+Le pagine di presentazione di Stokka si trovano anche su https://www.titechdigital.it/stokka/ (italiano e inglese) e su https://www.titech.al/stokka/ (albanese). TiTech Digital, Novara, Italia.

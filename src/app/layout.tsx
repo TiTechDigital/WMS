@@ -16,9 +16,9 @@ export const viewport: Viewport = { themeColor: "#2563EB" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Reading the request makes every page render per request, which is what lets each response carry its own script nonce (see src/lib/csp.ts).
-  await headers();
+  const lang = (await headers()).get("x-page-lang") === "it" ? "it" : "en"; // the Italian marketing pages declare their real language
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+    <html lang={lang} className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body>
         <Providers>{children}</Providers>
       </body>
