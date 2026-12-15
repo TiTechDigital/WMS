@@ -80,7 +80,7 @@ export function stockRoutes(app: FastifyInstance, db: Db) {
     if (q.cursor) add("i.id > ?", q.cursor);
     if (q.productId) add("i.product_id = ?", q.productId);
     if (q.onHold) where.push(q.onHold === "true" ? "i.hold IS NOT NULL" : "i.hold IS NULL");
-    if (q.q) { const like = q.q.toLowerCase().replace(/[%_\\]/g, (c) => `\\${c}`) + "%"; args.push(like); where.push(`(i.product_id IN (SELECT id FROM products WHERE tenant_id = $1 AND lower(sku) LIKE $${args.length}) OR i.location_id IN (SELECT id FROM locations WHERE tenant_id = $1 AND site_id = $2 AND lower(code) LIKE $${args.length}))`); }
+    if (q.q) { const like = q.q.toLowerCase().replace(/[%_\\]/g, (c) => `\\${c}`) + "%"; args.push(like); where.push(`i.id IN (SELECT x.id FROM inventory x WHERE x.tenant_id = $1 AND x.site_id = $2 AND x.product_id IN (SELECT id FROM products WHERE tenant_id = $1 AND lower(sku) LIKE $${args.length}) UNION ALL SELECT y.id FROM inventory y WHERE y.tenant_id = $1 AND y.site_id = $2 AND y.location_id IN (SELECT id FROM locations WHERE tenant_id = $1 AND site_id = $2 AND lower(code) LIKE $${args.length}))`); }
     const paged = q.limit !== undefined;
     const sql = `SELECT i.id, i.product_id AS "productId", i.location_id AS "locationId", p.sku, p.name, l.code AS "locationCode", i.lot, i.expires_at AS "expiresAt", i.total, i.reserved, i.total - i.reserved AS available, i.hold
          FROM inventory i JOIN products p ON p.id = i.product_id JOIN locations l ON l.id = i.location_id
