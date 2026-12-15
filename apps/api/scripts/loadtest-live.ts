@@ -66,6 +66,7 @@ async function main() {
                     FROM orders o CROSS JOIN generate_series(1, 3) k JOIN np p ON p.rn = 1 + (abs(hashtext(o.number)) + k) % $2 WHERE o.tenant_id = $1`, [t, nProd]);
   await db.query("ANALYZE");
   console.log(`Built in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  if (process.argv.includes("--build-only")) { await db.end(); return; }
 
   const app = buildApp(db);
   await app.listen({ port: 0, host: "127.0.0.1" });
