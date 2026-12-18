@@ -7,7 +7,7 @@ import { config } from "../config.js";
 import { audit } from "../audit.js";
 import { hitShared } from "../rate-limit-shared.js";
 import { can } from "@/lib/domain/permissions";
-import { annotations, inputSchema, toolByName, toolDescription, SECRET_FIELDS, WEB_APP_ONLY, TOOLS, type ToolDef } from "./tools.js";
+import { annotations, inputSchema, toolByName, toolDescription, HIDDEN_FROM_CHATGPT, isChatGptClient, SECRET_FIELDS, WEB_APP_ONLY, TOOLS, type ToolDef } from "./tools.js";
 import type { Db } from "../db.js";
 import { HttpError } from "../errors.js";
 
@@ -27,7 +27,7 @@ export function mcpRoutes(app: FastifyInstance, db: Db, opts: McpOptions) {
     reply.code(401).header("www-authenticate", `Bearer resource_metadata="${config.mcpPublicUrl}/.well-known/oauth-protected-resource"`).send({ error: "unauthorized", message: "Sign in to Stokka from the connector." });
 
   /** The tools this person's role may use. */
-  const visible = (role: Parameters<typeof can>[0]) => TOOLS.filter((t) => !t.perm || can(role, t.perm));
+  const visible = (role: Parameters<typeof can>[0], chatgpt = false) => TOOLS.filter((t) => (!t.perm || can(role, t.perm)) && !(chatgpt && HIDDEN_FROM_CHATGPT.has(t.name)));
 
   async function callTool(req: import("fastify").FastifyRequest, t: ToolDef, args: Record<string, unknown>) {
     const u = req.auth!;
@@ -89,7 +89,7 @@ export function mcpRoutes(app: FastifyInstance, db: Db, opts: McpOptions) {
     return text(out || "Done.");
   }
 
-  async function handle(req: import("fastify").FastifyRequest, m: Rpc) {
+  async function handle(req: import("fastify").FastifyRequest, m: Rpc, chatgpt = false) {
     const id = m.id;
     switch (m.method) {
       case "initialize": {
@@ -99,11 +99,11 @@ export function mcpRoutes(app: FastifyInstance, db: Db, opts: McpOptions) {
       }
       case "ping": return ok(id, {});
       case "tools/list":
-        return ok(id, { tools: visible(req.auth!.role).map((t) => ({ name: t.name, title: t.title, description: toolDescription(t), inputSchema: inputSchema(t), annotations: annotations(t) })) });
+        return ok(id, { tools: visible(req.auth!.role, chatgpt).map((t) => ({ name: t.name, title: t.title, description: toolDescription(t), inputSchema: inputSchema(t), annotations: annotations(t) })) });
       case "tools/call": {
         const name = String(m.params?.name ?? "");
         const t = toolByName(name);
-        if (!t) return fail(id, -32602, `Unknown tool "${name}".`);
+        if (!t || (chatgpt && HIDDEN_FROM_CHATGPT.has(name))) return fail(id, -32602, `Unknown tool "${name}".`);
         const wait = await hitShared(db, `mcp:${req.auth!.id}`, config.mcpCallsPerMinute, 60_000);
         if (wait) return ok(id, text(`Too many calls. Wait ${wait} seconds and try again.`, true));
         const args = (m.params?.arguments ?? {}) as Record<string, unknown>;
@@ -122,6 +122,8 @@ export function mcpRoutes(app: FastifyInstance, db: Db, opts: McpOptions) {
     // Only a session opened through the connector's sign-in may use this door; an ordinary browser session is not accepted here.
     const via = (await db.query("SELECT oauth_client_id FROM sessions WHERE id = $1", [req.auth.sessionId])).rows[0]?.oauth_client_id;
     if (!via) return unauthorized(reply);
+    const client = (await db.query("SELECT * FROM oauth_client_get($1)", [via])).rows[0] as { redirect_uris?: string[] } | undefined;
+    const chatgpt = isChatGptClient(client?.redirect_uris ?? []);
     if (req.auth.portalCustomer) throw new HttpError(403, "portal_only", "This login is for the customer portal only.");
     const body = req.body as Rpc | Rpc[] | undefined;
     if (!body || typeof body !== "object") return reply.code(400).send(fail(null, -32600, "Invalid request."));
@@ -129,7 +131,7 @@ export function mcpRoutes(app: FastifyInstance, db: Db, opts: McpOptions) {
     const out: unknown[] = [];
     for (const m of msgs) {
       if (m.id === undefined || m.id === null) { continue; } // a notification (for example notifications/initialized): nothing to answer
-      out.push(await handle(req, m));
+      out.push(await handle(req, m, chatgpt));
     }
     if (!out.length) return reply.code(202).send();
     return reply.header("cache-control", "no-store").send(Array.isArray(body) ? out : out[0]);
