@@ -120,6 +120,16 @@ import { autoTools } from "./tools-auto.js";
 export const TOOLS: ToolDef[] = [...MANUAL_TOOLS, ...autoTools(new Set(MANUAL_TOOLS.map((t) => `${t.method} ${t.path}`)))];
 export const toolByName = (n: string) => TOOLS.find((t) => t.name === n);
 
+/**
+ * Tools that create access or hand out a one-time secret (a new account, an API key, a device enrolment code, an EDI partner with credentials).
+ * OpenAI's review holds them back ("needs further review before it can be published"), so ChatGPT does not get them for now; Claude keeps them,
+ * with the same two-step re-check as the web app. Remove a name from this list once OpenAI approves the tool.
+ */
+export const HIDDEN_FROM_CHATGPT = new Set(["create_user", "create_api_key", "create_device", "create_edi_partner", "reissue_device_enrollment"]);
+/** Return addresses that belong to ChatGPT: the connector is then served without HIDDEN_FROM_CHATGPT. */
+export const isChatGptClient = (redirectUris: string[]) =>
+  redirectUris.some((u) => { try { const h = new URL(u).hostname.toLowerCase(); return h === "chatgpt.com" || h.endsWith(".chatgpt.com") || h === "openai.com" || h.endsWith(".openai.com"); } catch { return false; } });
+
 /** Fields that hold a password or key for another service. They are never taken through the connector: people type them into the Stokka web app. */
 export const SECRET_FIELDS = new Set(["password", "privateKey", "ourKey", "credentials"]);
 /** Tools that cannot do anything useful without those secrets: the connector hands the person a link to the web app instead. */
