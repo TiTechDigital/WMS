@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { FlowTabs } from "@/components/site/flow-tabs";
-import { HeroWarehouse } from "@/components/site/hero-warehouse";
+import { HeroScene } from "@/components/site/hero-scene";
 import { CtaBand, Faq } from "@/components/site/site-shell";
 import { CSA_REGISTRY, FAQ, SITE_URL, STEPS } from "@/lib/site-content";
 
@@ -49,9 +49,9 @@ export default function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
 
       <section className="relative isolate overflow-hidden bg-surface">
-        {/* sfondo 3D: magazzino isometrico in codice (nessun file). Il velo bianco a sinistra e in alto tiene leggibile il testo */}
-        <HeroWarehouse className="pointer-events-none absolute inset-x-0 top-0 -z-20 h-[620px] opacity-80 [mask-image:radial-gradient(ellipse_70%_65%_at_60%_45%,#000_40%,transparent_100%)] sm:left-[22%] sm:h-[700px] sm:opacity-90 lg:left-[28%]" />
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[620px] bg-gradient-to-b from-surface/85 via-surface/60 to-surface/90 sm:h-[700px] sm:bg-gradient-to-r sm:from-surface sm:via-surface/70 sm:to-transparent" />
+        {/* sfondo 3D: modello GLB in public/site (se manca, il livello non appare). Il velo bianco a sinistra e in alto tiene leggibile il testo */}
+        <HeroScene className="pointer-events-none absolute inset-x-0 top-0 -z-20 h-[620px] opacity-80 [mask-image:radial-gradient(ellipse_70%_65%_at_60%_45%,#000_40%,transparent_100%)] sm:left-[22%] sm:h-[700px] sm:opacity-100 lg:left-[28%]" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[620px] bg-gradient-to-b from-surface/85 via-surface/60 to-surface/90 sm:h-[700px] sm:bg-gradient-to-r sm:from-surface sm:via-surface/55 sm:to-transparent" />
         <div className="mx-auto max-w-6xl px-4 pb-14 pt-14 sm:px-6 sm:pb-20 sm:pt-24">
           <div className="max-w-3xl">
             <h1 className="text-balance text-[2.7rem] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-7xl">

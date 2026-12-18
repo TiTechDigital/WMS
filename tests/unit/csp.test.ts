@@ -21,7 +21,7 @@ describe("page Content-Security-Policy", () => {
   it("allows eval only in development, and extra print-agent origins only when configured", () => {
     expect(scriptSrc(buildCsp("n", { dev: true }))).toContain("'unsafe-eval'");
     expect(buildCsp("n")).not.toContain("192.168.1.50");
-    expect(buildCsp("n", { extraConnect: "http://192.168.1.50:9100" })).toContain("connect-src 'self' http://localhost:* https://localhost:* http://127.0.0.1:* https://127.0.0.1:* http://192.168.1.50:9100");
+    expect(buildCsp("n", { extraConnect: "http://192.168.1.50:9100" })).toContain("connect-src 'self' blob: http://localhost:* https://localhost:* http://127.0.0.1:* https://127.0.0.1:* http://192.168.1.50:9100");
   });
   it("makes a different nonce every time", () => {
     const seen = new Set(Array.from({ length: 50 }, newNonce));
