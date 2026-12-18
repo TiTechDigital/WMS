@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { PageJsonLd } from "@/components/site/page-jsonld";
 import { Block, Cards, CtaBand, PageHead } from "@/components/site/site-shell";
-import { MAIN_SITE, SECTORS, SMALL_SECTORS, STEPS } from "@/lib/site-content";
+import { MAIN_SITE, publicUrl, SECTORS, SMALL_SECTORS, STEPS } from "@/lib/site-content";
 
 export const metadata: Metadata = {
   title: "Per chi è Stokka",
   description: "Stokka WMS per distributori, aziende manifatturiere, operatori logistici ed e-commerce, ma anche per negozi, studi medici, ristoranti e officine: non serve un capannone.",
-  alternates: { canonical: "/settori" },
+  alternates: { canonical: publicUrl("/settori") },
 };
 
 export default function Page() {

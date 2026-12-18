@@ -3,7 +3,7 @@ import { LogoMark, PRODUCT_NAME } from "@/components/layout/logo";
 import { buttonVariants } from "@/components/ui/button";
 import { AuthCta } from "./auth-cta";
 import { MobileNav } from "./mobile-nav";
-import { CONTACT, GUIDES, MAIN_SITE } from "@/lib/site-content";
+import { APP_URL, CONTACT, GUIDES, MAIN_SITE } from "@/lib/site-content";
 
 const NAV = [
   { href: "/funzioni", label: "Funzioni" },
@@ -41,7 +41,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           <div className="space-y-2">
             <p className="font-medium">Stokka</p>
             {NAV.map((n) => <Link key={n.href} href={n.href} className="block text-muted-foreground hover:text-foreground">{n.label}</Link>)}
-            <Link href="/login" className="block text-muted-foreground hover:text-foreground">Accedi</Link>
+            <a href={`${APP_URL}/login`} className="block text-muted-foreground hover:text-foreground">Accedi</a>
           </div>
           <div className="space-y-2">
             <p className="font-medium">Guide</p>

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, newNonce } from "@/lib/csp";
-import { pageLang } from "@/lib/site-content";
+import { hostRedirect, pageLang } from "@/lib/site-content";
 
 /**
  * The only door to the API. Every /api request passes here before Next forwards it to the backend (see `rewrites` in next.config.ts).
@@ -36,6 +36,9 @@ export function isApiPath(path: string): boolean {
 }
 
 export function middleware(req: NextRequest) {
+  // stokkawms.com shows the commercial pages; the app, the sign-in and the MCP connector stay on wms.titechdigital.it.
+  const moved = hostRedirect(req.headers.get("host") ?? "", req.nextUrl.pathname, req.nextUrl.search);
+  if (moved) return NextResponse.redirect(moved, 308);
   if (isApiPath(req.nextUrl.pathname)) {
     // EDGE_SECRET may hold the current secret; during a rotation EDGE_SECRET_NEXT is sent instead once the API accepts both.
     const secret = process.env.EDGE_SECRET_NEXT || process.env.EDGE_SECRET;

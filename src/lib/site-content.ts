@@ -1,5 +1,17 @@
 /** Public presentation of Stokka (home, features, sectors, security, contact). Written in Italian first: the product is built in Novara for Italian warehouses. */
+/** The app, the sign-in and the MCP connector (Claude, ChatGPT) live here, and stay here. */
 export const SITE_URL = "https://wms.titechdigital.it";
+export const APP_URL = SITE_URL;
+/** The commercial site of Stokka: the public pages below are served on this domain (same deployment, chosen by host). */
+export const MARKETING_URL = "https://stokkawms.com";
+export const MARKETING_HOSTS = ["stokkawms.com", "www.stokkawms.com"];
+/**
+ * true once stokkawms.com answers on Vercel: from then on the public pages on wms.titechdigital.it move there with a permanent redirect
+ * and their canonical address becomes stokkawms.com. While false nothing changes on wms.titechdigital.it.
+ */
+export const MARKETING_LIVE = false;
+/** Address of a public page: on stokkawms.com once it is live, on wms.titechdigital.it until then. */
+export const publicUrl = (path: string) => `${MARKETING_LIVE ? MARKETING_URL : SITE_URL}${path}`;
 export const MAIN_SITE = "https://www.titechdigital.it";
 export const CONTACT = { email: "info@titechdigital.it", phone: "+39 350 9205365", phoneHref: "tel:+393509205365", whatsapp: "https://wa.me/393509205365?text=Ciao%20TiTech%2C%20vorrei%20parlare%20di%20Stokka%20WMS.", city: "Novara" };
 export const CSA_REGISTRY = "https://cloudsecurityalliance.org/star/registry/titech-digital/services/stokka-cloud-based-warehouse-management-system-wms";
@@ -105,6 +117,28 @@ export const GUIDES: [string, string][] = [
 
 /** Public marketing pages written in Italian: the page language is declared as "it" there (the app itself is multilingual and keeps "en"). */
 export const PUBLIC_IT_PATHS = ["/", "/funzioni", "/settori", "/sicurezza", "/contatti"];
+/** Pages a visitor of stokkawms.com may open there: the public pages, the connector pages and plain files. Everything else is the app. */
+export function isMarketingPath(path: string): boolean {
+  const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  return PUBLIC_IT_PATHS.includes(clean) || /^\/(chatgpt|claude)(\/|$)/.test(clean) || clean.startsWith("/_next/") || /\.[a-z0-9]{2,12}$/i.test(clean);
+}
+
+/**
+ * Which domain answers a path. Pure, so it can be tested:
+ *  - on stokkawms.com the app's paths (sign-in, dashboard, handheld, API, MCP, OAuth) go to wms.titechdigital.it;
+ *  - on wms.titechdigital.it, once MARKETING_LIVE, the public pages go to stokkawms.com;
+ *  - anywhere else (local, preview deployments) nothing moves.
+ */
+export function hostRedirect(host: string, path: string, search: string, live = MARKETING_LIVE): string | null {
+  const h = host.toLowerCase().split(":")[0];
+  if (MARKETING_HOSTS.includes(h)) return isMarketingPath(path) ? null : `${APP_URL}${path}${search}`;
+  if (live && h === new URL(APP_URL).hostname) {
+    const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
+    if (PUBLIC_IT_PATHS.includes(clean)) return `${MARKETING_URL}${clean === "/" ? "/" : clean}${search}`;
+  }
+  return null;
+}
+
 export function pageLang(path: string): "it" | "en" {
   const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
   return PUBLIC_IT_PATHS.includes(clean) ? "it" : "en";

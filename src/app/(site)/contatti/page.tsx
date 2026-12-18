@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { PageJsonLd } from "@/components/site/page-jsonld";
 import { Mail, MessageCircle, Phone } from "lucide-react";
 import { Block, PageHead } from "@/components/site/site-shell";
-import { CONTACT } from "@/lib/site-content";
+import { CONTACT, publicUrl } from "@/lib/site-content";
 
 export const metadata: Metadata = {
   title: "Richiedi una prova",
   description: "Parla con la squadra che sviluppa Stokka WMS a Novara: scrivici, chiamaci o usa WhatsApp. Prepariamo una prova con i tuoi articoli e le tue ubicazioni.",
-  alternates: { canonical: "/contatti" },
+  alternates: { canonical: publicUrl("/contatti") },
 };
 
 const subject = encodeURIComponent("Richiesta di prova Stokka WMS");

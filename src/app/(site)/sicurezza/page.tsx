@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { PageJsonLd } from "@/components/site/page-jsonld";
 import { Block, Cards, CtaBand, PageHead } from "@/components/site/site-shell";
-import { CSA_REGISTRY, MAIN_SITE } from "@/lib/site-content";
+import { CSA_REGISTRY, MAIN_SITE, MARKETING_LIVE, publicUrl } from "@/lib/site-content";
 
 export const metadata: Metadata = {
   title: "Sicurezza e CSA STAR",
   description: "Sicurezza di Stokka WMS: accesso con verifica in due passaggi, ruoli e permessi, registro delle operazioni e documentazione pubblica nel registro CSA STAR.",
-  alternates: { canonical: "https://www.titechdigital.it/stokka/sicurezza/" },
+  alternates: { canonical: MARKETING_LIVE ? publicUrl("/sicurezza") : "https://www.titechdigital.it/stokka/sicurezza/" },
 };
 
 const ITEMS = [

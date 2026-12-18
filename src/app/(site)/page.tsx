@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { FlowTabs } from "@/components/site/flow-tabs";
 import { CtaBand, Faq } from "@/components/site/site-shell";
-import { CSA_REGISTRY, FAQ, SITE_URL, STEPS } from "@/lib/site-content";
+import { CSA_REGISTRY, FAQ, MARKETING_LIVE, SITE_URL, STEPS, publicUrl } from "@/lib/site-content";
 
 const TITLE = "Stokka WMS: software di magazzino sviluppato a Novara";
 const DESC = "Stokka è il WMS cloud di TiTech Digital: ricevimento, ubicazioni, picking, spedizioni, tracciabilità e palmare anche offline. Sviluppato a Novara, non rivenduto.";
@@ -13,7 +13,7 @@ const DESC = "Stokka è il WMS cloud di TiTech Digital: ricevimento, ubicazioni,
 export const metadata: Metadata = {
   title: { absolute: TITLE },
   description: DESC,
-  alternates: { canonical: "https://www.titechdigital.it/stokka/" },
+  alternates: { canonical: MARKETING_LIVE ? publicUrl("/") : "https://www.titechdigital.it/stokka/" },
   openGraph: { title: TITLE, description: DESC, url: SITE_URL, siteName: "Stokka WMS", locale: "it_IT", type: "website" },
 };
 
