@@ -9,7 +9,7 @@
  */
 export function buildCsp(nonce: string, opts: { dev?: boolean; extraConnect?: string } = {}): string {
   const dev = opts.dev ?? false;
-  const connect = ["'self'", "blob:", "http://localhost:*", "https://localhost:*", "http://127.0.0.1:*", "https://127.0.0.1:*", ...(opts.extraConnect?.split(/\s+/).filter(Boolean) ?? []), ...(dev ? ["ws://localhost:*", "ws://127.0.0.1:*"] : [])];
+  const connect = ["'self'", "http://localhost:*", "https://localhost:*", "http://127.0.0.1:*", "https://127.0.0.1:*", ...(opts.extraConnect?.split(/\s+/).filter(Boolean) ?? []), ...(dev ? ["ws://localhost:*", "ws://127.0.0.1:*"] : [])];
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
