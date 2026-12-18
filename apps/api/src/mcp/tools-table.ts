@@ -13,7 +13,7 @@ export const AUTO_TOOLS: Record<string, [name: string, title: string, descriptio
   "PUT /billing/rate-card": ["set_rate_card", "Set service rate card", "Replaces the default rate card used to invoice clients for services."],
   "GET /invoices": ["list_invoices", "List service invoices", "Invoices raised to clients for warehouse services."],
   "POST /invoices": ["create_invoice", "Create service invoice", "Bills a customer for every order of theirs shipped in a period that is not already on a live invoice. The amounts are worked out by the server."],
-  "POST /invoices/:id/status": ["set_invoice_status", "Set invoice status", "Moves a service invoice to another status (for example sent, paid or void)."],
+  "POST /invoices/:id/status": ["set_invoice_status", "Set invoice status", "Marks an issued service invoice as paid, or voids it. Only an issued invoice can change; a paid or void one cannot. Voiding is final: the invoice's orders and storage days become billable again."],
   "GET /carriers/kinds": ["list_carrier_kinds", "List connectable carriers", "The carriers that can be connected and the settings each one needs."],
   "GET /carriers/accounts": ["list_carrier_accounts", "List carrier accounts", "The carrier accounts connected to the company."],
   "POST /carriers/accounts": ["create_carrier_account", "Connect a carrier account", "Saves a carrier account (settings, sender address and credentials) so labels can be bought from it."],
