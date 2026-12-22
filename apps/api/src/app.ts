@@ -59,6 +59,7 @@ import { dockYardRoutes } from "./routes/dock-yard.js";
 import { dockAlertsAll } from "./services/dock.js";
 import { slottingRoutes } from "./routes/slotting.js";
 import { requireAuth, requirePermission } from "./plugins/auth.js";
+import { createIdleGate } from "./idle.js";
 import { sealAudit, verifyAudit } from "./services/audit-seal.js";
 import { mfaRoutes, type MfaOptions } from "./routes/mfa.js";
 import { aiRoutes } from "./routes/ai.js";
@@ -94,33 +95,36 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
     logger: opts.logger ? { redact: ["req.headers.cookie", "req.headers.authorization", "res.headers['set-cookie']"], ...(opts.logStream ? { stream: opts.logStream } : {}) } : false,
   });
   app.register(cookie);
-  const hub = createHub(db, opts.databaseUrl ?? config.databaseUrl);
-  app.addHook("onReady", async () => { await hub.start().catch((e) => app.log.error(e, "realtime unavailable")); });
-  // Sends queued automation events (conveyors, robots, pick-to-light) every few seconds. Off in tests, which drive it by hand.
-  let sender: ReturnType<typeof setInterval> | null = null;
-  app.addHook("onReady", async () => { if (opts.automationWorker) sender = setInterval(() => { dispatchDue(db).catch((e) => app.log.error(e, "automation dispatch failed")); }, 3000); });
-  // Records yesterday's end-of-day stock (and any missed days) at start and then every 30 minutes; it does nothing when all days exist.
-  // Brings in new orders from connected shops and sends stock back, every few minutes.
+  // Background work goes through one gate, so that an unused app leaves the database asleep (see idle.ts). Off in tests, which drive the jobs by hand.
+  const idle = createIdleGate({ catchUpMs: Math.max(5, Number(process.env.IDLE_CATCHUP_MINUTES ?? "60") || 60) * 60_000 });
+  const hub = createHub(db, opts.databaseUrl ?? config.databaseUrl, () => idle.awake());
+  const job = (on: boolean | undefined, every: number, name: string, run: () => Promise<unknown>) => {
+    if (on) idle.add({ every, run: () => { run().catch((e) => app.log.error(e, `${name} failed`)); } });
+  };
+  // Sends queued automation events (conveyors, robots, pick-to-light) every few seconds.
+  job(opts.automationWorker, 3000, "automation dispatch", () => dispatchDue(db));
+  // Brings in new orders from connected shops and sends stock back.
   let channelSync: { syncDue(db: Db): Promise<number> } | null = null;
-  let channelTimer: ReturnType<typeof setInterval> | null = null;
-  app.addHook("onReady", async () => { if (opts.channelWorker) channelTimer = setInterval(() => { channelSync?.syncDue(db).catch((e) => app.log.error(e, "channel sync failed")); }, 60 * 1000); });
-  // Marks late bookings as no-shows and warns when a truck stays on site beyond its free time, once a minute.
-  let dockTimer: ReturnType<typeof setInterval> | null = null;
-  app.addHook("onReady", async () => { if (opts.dockWorker) dockTimer = setInterval(() => { dockAlertsAll(db, app.log).catch((e) => app.log.error(e, "dock alerts failed")); }, 60 * 1000); });
-  // Collects from partners' SFTP folders and sends waiting EDI messages (SFTP, AS2) every minute.
-  let ediTimer: ReturnType<typeof setInterval> | null = null;
-  app.addHook("onReady", async () => { if (opts.ediWorker) ediTimer = setInterval(() => { runEdiTransports(db, opts.ediDeps, (e, m) => app.log.error(e, m)).catch((e) => app.log.error(e, "edi pass failed")); }, 60 * 1000); });
-  let snapper: ReturnType<typeof setInterval> | null = null;
+  job(opts.channelWorker, 60_000, "channel sync", async () => channelSync?.syncDue(db));
+  // Marks late bookings as no-shows and warns when a truck stays on site beyond its free time.
+  job(opts.dockWorker, 60_000, "dock alerts", () => dockAlertsAll(db, app.log));
+  // Collects from partners' SFTP folders and sends waiting EDI messages (SFTP, AS2).
+  job(opts.ediWorker, 60_000, "edi pass", () => runEdiTransports(db, opts.ediDeps, (e, m) => app.log.error(e, m)));
+  // Records yesterday's end-of-day stock (and any missed days); it does nothing when all days exist.
+  job(opts.snapshotWorker, 30 * 60_000, "stock snapshot", () => catchUpSnapshots(db));
+  // Seals new audit rows into the tamper-evident chain (rows must be five minutes old first).
+  job(opts.auditSealWorker, 10 * 60_000, "audit sealing", () => sealAudit(db));
+  let ticker: ReturnType<typeof setInterval> | null = null;
   app.addHook("onReady", async () => {
-    if (!opts.snapshotWorker) return;
-    const run = () => { catchUpSnapshots(db).catch((e) => app.log.error(e, "stock snapshot failed")); };
-    setTimeout(run, 5000).unref();
-    snapper = setInterval(run, 30 * 60 * 1000);
+    if (opts.automationWorker || opts.channelWorker || opts.dockWorker || opts.ediWorker || opts.snapshotWorker || opts.auditSealWorker) ticker = setInterval(() => idle.tick(), 3000);
   });
-  // Seals new audit rows into the tamper-evident chain every ten minutes (rows must be five minutes old first).
-  let sealer: ReturnType<typeof setInterval> | null = null;
-  app.addHook("onReady", async () => { if (opts.auditSealWorker) sealer = setInterval(() => { sealAudit(db).catch((e) => app.log.error(e, "audit sealing failed")); }, 10 * 60 * 1000); });
-  app.addHook("onClose", async () => { if (sender) clearInterval(sender); if (channelTimer) clearInterval(channelTimer); if (dockTimer) clearInterval(dockTimer); if (ediTimer) clearInterval(ediTimer); if (snapper) clearInterval(snapper); if (sealer) clearInterval(sealer); await hub.close(); });
+  // Any real request counts as use; the two health probes do not. A dropped live-update connection is reopened here.
+  app.addHook("onRequest", async (req) => {
+    if (req.url === "/ping" || req.url === "/health") return;
+    idle.touch();
+    void hub.ensure();
+  });
+  app.addHook("onClose", async () => { if (ticker) clearInterval(ticker); await hub.close(); });
 
   // Basic hardening on every response; API answers are never cached.
   app.addHook("onSend", async (req, reply) => {
@@ -191,6 +195,8 @@ export function buildApp(db: Db, opts: AppOptions = {}): FastifyInstance {
   app.get("/ping", async () => ({ ok: true }));
 
   app.get("/health", async () => {
+    // While nobody uses the app the database is left asleep, even if the host probes this address every few seconds.
+    if (!idle.awake()) return { ok: true, database: "asleep" };
     await db.query("SELECT 1");
     return { ok: true };
   });
