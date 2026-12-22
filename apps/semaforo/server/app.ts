@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { checkOrder, type ErpOrder } from "../src/prepare.ts";
+import { weekSummary } from "../src/week.ts";
 import { createLink, endSession, redeemLink, SESSION_HOURS, signedByErp, whoIs } from "./auth.ts";
 import type { Store } from "./db.ts";
 
@@ -15,6 +16,9 @@ export interface Config {
   /** Only false on a developer's computer, without https. */
   secure?: boolean;
   today?: () => string;
+  clock?: () => number;
+  /** What Semaforo costs in a month, to put next to what it brought back. */
+  priceCents?: number;
   logger?: boolean;
 }
 declare module "fastify" { interface FastifyRequest { raw_body?: string } }
@@ -28,9 +32,12 @@ const text = (max: number) => ({ type: "string", minLength: 1, maxLength: max })
 const nullable = (s: object) => ({ anyOf: [s, { type: "null" }] });
 const LINES = { type: "array", maxItems: 2000, items: { type: "object", required: ["item", "qty", "revenueCents", "costCents"], additionalProperties: false, properties: { item: text(140), qty: { type: "number", minimum: 0, maximum: 1e9 }, revenueCents: cents, costCents: cents } } };
 const COMMON = { customer: text(300), lines: LINES, weightKg: nullable({ type: "number", minimum: 0, maximum: 1e7 }), chargedCents: cents, courierCents: nullable(cents), pickMinutes: nullable({ type: "number", minimum: 0, maximum: 1e5 }) };
+const DRAFT = { type: "object", required: ["customer", "lines"], additionalProperties: false, properties: COMMON };
+type Draft = Omit<ErpOrder, "id" | "date">;
+type Stage = "written" | "refused" | "accepted" | "cancelled";
 const ORDER = { type: "object", required: ["id", "customer", "date", "lines"], additionalProperties: false, properties: { id: text(140), date, ...COMMON, daysToPay: nullable({ type: "integer", minimum: 0, maximum: 5000 }), openSince: nullable(date), costMissing: { type: "boolean" }, isReturn: { type: "boolean" } } };
 
-export function buildApp({ store, key, page, base = "", secure = true, today = italianToday, logger = false }: Config): FastifyInstance {
+export function buildApp({ store, key, page, base = "", secure = true, today = italianToday, clock = Date.now, priceCents = 0, logger = false }: Config): FastifyInstance {
   if (key.length < 32) throw new Error("SEMAFORO_KEY must be at least 32 characters long.");
   const app = Fastify({ logger: logger ? { redact: ["req.headers.cookie", "req.headers['x-semaforo-signature']"], serializers: { req: (r) => ({ method: r.method, url: r.url.split("?")[0] }) } } : false,
     bodyLimit: 8_000_000, ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
@@ -76,11 +83,32 @@ export function buildApp({ store, key, page, base = "", secure = true, today = i
         }
         return { saved: orders.length, dropped, total: store.count() };
       });
-      erp.post<{ Body: { order: Omit<ErpOrder, "id" | "date">; detail: boolean; missing: string[] } }>("/check", { schema: { body: { type: "object", required: ["order", "detail", "missing"], additionalProperties: false,
-        properties: { order: { type: "object", required: ["customer", "lines"], additionalProperties: false, properties: COMMON }, detail: { type: "boolean" }, missing: { type: "array", maxItems: 2000, items: text(140) } } } } }, async (req) => {
-        const { order, detail, missing } = req.body, now = today();
-        const { result: _, ...answer } = checkOrder({ id: "", date: now, ...order }, store.ordersOf(order.customer, monthsBefore(now, 12)), store.settings(), now, detail, missing);
+      const judge = (order: Draft, detail: boolean, missing: string[] = []) => { const now = today(); return checkOrder({ id: "", date: now, ...order }, store.ordersOf(order.customer, monthsBefore(now, 12)), store.settings(), now, detail, missing); };
+      erp.post<{ Body: { order: Draft; detail: boolean; missing: string[] } }>("/check", { schema: { body: { type: "object", required: ["order", "detail", "missing"], additionalProperties: false,
+        properties: { order: DRAFT, detail: { type: "boolean" }, missing: { type: "array", maxItems: 2000, items: text(140) } } } } }, async (req) => {
+        const { result: _, ...answer } = judge(req.body.order, req.body.detail, req.body.missing);
         return answer;
+      });
+      /** What happened to an order, to know which losses were avoided. Both versions are judged at the moment it is confirmed, with the same
+       * costs, so a new tariff in between counts for nothing. */
+      erp.post<{ Body: { ref: string; from: string[]; stage: Stage; order: Draft | null } }>("/decision", { schema: { body: { type: "object", required: ["ref", "from", "stage", "order"], additionalProperties: false,
+        properties: { ref: text(140), from: { type: "array", maxItems: 50, items: text(140) }, stage: { enum: ["written", "refused", "accepted", "cancelled"] }, order: nullable(DRAFT) } } } }, async (req) => {
+        const { ref, from, stage, order } = req.body;
+        if (stage === "cancelled" || !order) store.forget(ref);
+        else if (stage !== "accepted") store.written(ref, from, order, stage === "refused", clock());
+        else {
+          const first = store.firstVersion<Draft>(ref, clock());
+          if (first) store.accepted(ref, today(), judge(first, true).result, judge(order, true).result); else store.nothingToCompare(ref);
+        }
+        return { ok: true };
+      });
+      erp.post<{ Body: { hourCents: number | null } }>("/facts", { schema: { body: { type: "object", required: ["hourCents"], additionalProperties: false, properties: { hourCents: nullable({ type: "integer", minimum: 100, maximum: 50_000 }) } } } }, async (req) => {
+        store.meta.set("hourCents", req.body.hourCents);
+        return { ok: true };
+      });
+      erp.post("/week", async () => {
+        const now = today();
+        return { summary: weekSummary(store.orders(monthsBefore(now, 12)), store.settings(), now, store.avoided().find((r) => r.month === now.slice(0, 7))?.cents ?? 0) };
       });
       erp.post<{ Body: { name: string } }>("/link", { schema: { body: { type: "object", required: ["name"], additionalProperties: false, properties: { name: text(140) } } } }, async (req) => ({ token: createLink(store, req.body.name) }));
       erp.post("/status", async () => ({ orders: store.count(), lastSync: store.meta.get("lastSync") }));
@@ -100,7 +128,7 @@ export function buildApp({ store, key, page, base = "", secure = true, today = i
     /** Calls from the page. */
     r.register(async (api) => {
       api.addHook("onRequest", async (req, reply) => { if (!whoIs(store, session(req))) return reply.code(401).send({ error: "Riapri Semaforo dal gestionale." }); });
-      api.get("/data", async (req) => ({ name: whoIs(store, session(req)), today: today(), lastSync: store.meta.get("lastSync"), settings: store.settings(), orders: store.orders(monthsBefore(today(), KEEP_MONTHS)) }));
+      api.get("/data", async (req) => ({ name: whoIs(store, session(req)), today: today(), lastSync: store.meta.get("lastSync"), settings: store.settings(), hourCents: store.meta.get("hourCents"), avoided: store.avoided(), priceCents, orders: store.orders(monthsBefore(today(), KEEP_MONTHS)) }));
       // JSON only: a form on another site cannot send it, and the cookie does not travel from other sites anyway.
       api.put("/settings", { schema: { body: { type: "object" } } }, async (req) => store.saveSettings(req.body));
       api.post("/leave", async (req, reply) => { endSession(store, session(req)); return reply.header("set-cookie", cookie("", 0)).send({ ok: true }); });

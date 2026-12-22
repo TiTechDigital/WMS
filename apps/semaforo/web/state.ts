@@ -3,7 +3,7 @@ import { customers, DEFAULTS, groupByCustomer, totals, type CustomerSummary, typ
 import { cleanSettings } from "../src/settings.ts";
 
 /** Set when the page is served by the service and the orders come from the ERP by themselves. */
-export interface Live { name: string; today: string; lastSync: string | null }
+export interface Live { name: string; today: string; lastSync: string | null; hourCents: number | null; priceCents: number; avoided: { month: string; orders: number; cents: number }[] }
 export type Range = "90" | "365" | "all";
 export interface State { orders: Order[] | null; everything: Order[]; range: Range; source: string; sample: boolean; notes: string[]; settings: Settings; live: Live | null }
 const KEY = "semaforo.settings.v1";

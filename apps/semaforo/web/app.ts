@@ -50,7 +50,7 @@ async function startLive(): Promise<void> {
     if (r.status === 401) { location.reload(); return; } // the service then says how to open it again
     if (!r.ok) throw new Error();
     const d = (await r.json()) as Live & { settings: unknown; orders: ErpOrder[] }, ready = prepare(d.orders, d.today);
-    state.live = { name: d.name, today: d.today, lastSync: d.lastSync };
+    state.live = { name: d.name, today: d.today, lastSync: d.lastSync, hourCents: d.hourCents, priceCents: d.priceCents, avoided: d.avoided };
     state.settings = cleanSettings(d.settings);
     setOrders(ready.orders, "", false, ready.withoutCost ? [`${plural(ready.withoutCost, "consegna lasciata", "consegne lasciate")} fuori perché manca il costo della merce: scrivi il costo degli articoli nel gestionale.`] : []);
     if (hasRanges()) setRange("90");

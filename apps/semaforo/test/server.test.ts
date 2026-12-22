@@ -9,9 +9,10 @@ import { buildApp, monthsBefore } from "../server/app.ts";
 import { sign } from "../server/auth.ts";
 import { openStore, type Store } from "../server/db.ts";
 
+let now = Date.parse("2026-12-22T09:00:00Z");
 const KEY = "k".repeat(40), PAGE = '<!DOCTYPE html><html lang="it"><style>a{}</style><script>1</script></html>', TODAY = "2026-12-22";
 let store: Store, app: FastifyInstance;
-beforeEach(() => { store = openStore(":memory:"); app = buildApp({ store, key: KEY, page: PAGE, base: "/semaforo", today: () => TODAY }); });
+beforeEach(() => { now = Date.parse("2026-12-22T09:00:00Z"); store = openStore(":memory:"); app = buildApp({ store, key: KEY, page: PAGE, base: "/semaforo", today: () => TODAY, clock: () => now, priceCents: 15000 }); });
 afterEach(async () => { await app.close(); store.close(); });
 
 const order = (id: string, extra: Partial<ErpOrder> = {}): ErpOrder => ({ id, customer: "Rossi", date: "2026-12-01", lines: [{ item: "A", qty: 2, revenueCents: 6000, costCents: 4800 }], weightKg: 4, chargedCents: 0, courierCents: null, daysToPay: 30, openSince: null, costMissing: false, isReturn: false, ...extra });
@@ -166,4 +167,65 @@ it("the file survives a restart", () => {
   expect(s.count()).toBe(1);
   expect(s.settings().hourCents).toBe(3000);
   s.close(); rmSync(dir, { recursive: true });
+});
+
+describe("losses avoided", () => {
+  const MIN = 60_000, draft = (revenue: number) => ({ customer: "Rossi", lines: [{ item: "A", qty: 2, revenueCents: revenue, costCents: Math.round(revenue * 0.7) }], weightKg: null, chargedCents: 0 });
+  const RED = draft(3000), GREEN = draft(20000);
+  const decide = async (ref: string, stage: string, order: object | null, from: string[] = []) => expect((await erp("/decision", { ref, stage, order, from })).statusCode).toBe(200);
+  const avoided = () => store.avoided();
+
+  it("counts an order that was refused at the last question and then corrected, only up to zero", async () => {
+    await decide("SO-1", "written", RED); await decide("SO-1", "refused", RED); await decide("SO-1", "written", GREEN); await decide("SO-1", "accepted", GREEN);
+    const loss = -checkOrder({ id: "", date: TODAY, ...RED }, [], store.settings(), TODAY, true).result;
+    expect(loss).toBeGreaterThan(0);
+    expect(avoided()).toEqual([{ month: "2026-12", orders: 1, cents: loss }]);
+  });
+  it("does not count an order that was only half written", async () => {
+    await decide("SO-1", "written", RED); now += 5 * MIN; await decide("SO-1", "written", GREEN); now += 60 * MIN; await decide("SO-1", "accepted", GREEN);
+    expect(avoided()).toEqual([]);
+  });
+  it("counts a red order that stood for a while before it was corrected", async () => {
+    await decide("SO-1", "written", RED); now += 20 * MIN; await decide("SO-1", "written", GREEN); await decide("SO-1", "accepted", GREEN);
+    expect(avoided()).toHaveLength(1);
+  });
+  it("counts nothing for a loss accepted as it was, a cancelled order, or one never confirmed", async () => {
+    await decide("A", "written", RED); await decide("A", "refused", RED); await decide("A", "accepted", RED);
+    await decide("B", "refused", RED); await decide("B", "accepted", GREEN); await decide("B", "cancelled", null);
+    await decide("C", "refused", RED);
+    expect(avoided()).toEqual([]);
+  });
+  it("an order made from a quotation goes on from it, and the quotation counts once", async () => {
+    await decide("Q-1", "written", RED); now += 60 * MIN;
+    await decide("SO-1", "written", GREEN, ["Q-1"]); await decide("SO-1", "accepted", GREEN);
+    await decide("SO-2", "written", GREEN, ["Q-1"]); await decide("SO-2", "accepted", GREEN);
+    expect(avoided()[0]!.orders).toBe(1);
+  });
+  it("sending the same news twice changes nothing", async () => {
+    for (let i = 0; i < 2; i++) { await decide("SO-1", "refused", RED); await decide("SO-1", "accepted", GREEN); }
+    expect(avoided()[0]!.orders).toBe(1);
+  });
+  it("cheaper settings in between are not an avoided loss", async () => {
+    await decide("SO-1", "refused", RED); store.saveSettings({ ...DEFAULTS, courierCents: 0, minutesPerOrder: 0 }); await decide("SO-1", "accepted", RED);
+    expect(avoided()).toEqual([]);
+  });
+});
+
+describe("the owner's page also gets", () => {
+  it("the hourly cost from HR, the price and the losses avoided", async () => {
+    await erp("/facts", { hourCents: 2150 });
+    expect((await erp("/facts", { hourCents: 5 })).statusCode).toBe(400);
+    const { cookie } = await open(), d = (await app.inject({ url: "/semaforo/api/data", headers: { cookie } })).json();
+    expect(d).toMatchObject({ hourCents: 2150, priceCents: 15000, avoided: [] });
+    await erp("/facts", { hourCents: null });
+    expect((await app.inject({ url: "/semaforo/api/data", headers: { cookie } })).json().hourCents).toBeNull();
+  });
+  it("and the ERP gets the Monday message", async () => {
+    expect((await erp("/week", {})).json()).toEqual({ summary: null });
+    await push([order("DN-1", { date: "2026-12-15", lines: [{ item: "A", qty: 1, revenueCents: 2000, costCents: 1500 }] }), order("DN-2", { date: "2026-12-16", customer: "Verdi", lines: [{ item: "A", qty: 1, revenueCents: 90000, costCents: 50000 }] })]);
+    const { summary } = (await erp("/week", {})).json();
+    expect(summary).toMatchObject({ from: "2026-12-14", to: "2026-12-20" });
+    expect(summary.subject).toBe("Semaforo: 1 ordine in perdita la settimana scorsa");
+    expect(summary.customers.map((c: { name: string }) => c.name)).toEqual(["Rossi"]);
+  });
 });

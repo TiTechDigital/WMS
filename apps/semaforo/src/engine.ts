@@ -203,6 +203,14 @@ export interface CustomerSummary {
   last: string;
 }
 
+/** Orders whose picking time was really measured, next to what the settings would have guessed. Null until there are enough to trust. */
+export function measuredPicking(orders: Order[], s: Settings): { orders: number; minutes: number; guessed: number; ratio: number } | null {
+  const timed = orders.filter((o) => !o.isReturn && o.pickMinutes != null && o.pickMinutes > 0);
+  if (timed.length < 20) return null;
+  const minutes = sum(timed.map((o) => o.pickMinutes!)), guessed = sum(timed.map((o) => estimatedPickMinutes(o.lines.length, sum(o.lines.map((l) => l.qty)), s)));
+  return guessed > 0 ? { orders: timed.length, minutes: minutes / timed.length, guessed: guessed / timed.length, ratio: minutes / guessed } : null;
+}
+
 export function groupByCustomer(orders: Order[]): Map<string, Order[]> {
   const groups = new Map<string, Order[]>();
   for (const o of orders) {

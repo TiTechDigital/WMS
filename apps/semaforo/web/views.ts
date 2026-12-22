@@ -49,6 +49,16 @@ function minimumTool(): HTMLElement {
     slide("whatif-min", "Sotto", labels.min, 2000, 30000, 1000, min, (n) => { min = n; }), slide("whatif-fee", "Il cliente paga", labels.fee, 100, 2000, 50, fee, (n) => { fee = n; })), out);
 }
 
+/** What Semaforo itself was good for this month. */
+function avoidedNote(): Kid {
+  const live = state.live;
+  if (!live) return null;
+  const now = live.avoided.find((a) => a.month === live.today.slice(0, 7)), all = live.avoided.reduce((a, x) => a + x.cents, 0), price = live.priceCents ? ` Semaforo costa ${euro(live.priceCents)} al mese.` : "";
+  return h("section", { class: "avoided" }, h("h2", null, now ? `${euro(now.cents)} di perdite evitate questo mese` : "Perdite evitate questo mese: ancora nessuna"),
+    h("p", { class: "soft" }, now ? `${plural(now.orders, "ordine era in perdita ed è stato corretto", "ordini erano in perdita e sono stati corretti")} prima della conferma.${price}${live.avoided.length > 1 ? ` Dall'inizio: ${euro(all)}.` : ""}`
+      : `Quando chi vende corregge un ordine rosso prima di confermarlo, la perdita evitata compare qui.${price}`));
+}
+
 export function summaryView(): Kid {
   const m = model(), t = m.totals, losing = m.list.filter((c) => c.light === "red");
   const todo = m.list.filter((c) => c.light !== "green").map((c) => ({ c, a: m.advice(c) })).filter((x) => x.a.kind !== "none").sort((a, b) => b.a.gain - a.a.gain).slice(0, 6);
@@ -57,8 +67,9 @@ export function summaryView(): Kid {
       h("p", { class: "lead" }, `${period(m.first, m.last)}. ${t.goods > 0 ? `Il gestionale segna ${euro(t.goods)} di guadagno sulla merce, ne ${t.result < 0 ? "mancano" : "restano"} ${euro(Math.abs(t.result))}.` : ""}`),
       state.sample && h("p", { class: "note" }, "Azienda e clienti inventati, per farti vedere come funziona. ", h("a", { href: "#" }, "Carica i tuoi ordini")),
       state.notes.length > 0 && h("details", null, h("summary", null, "Cosa è rimasto fuori dai conti"), state.notes.map((n) => h("p", { class: "soft" }, n)))),
+    avoidedNote(),
     h("section", { class: "two" }, h("div", null, h("h2", null, "Dove va il guadagno"), breakdown(t)),
-      h("div", null, h("h2", null, losing.length ? `${plural(losing.length, "cliente ti costa", "clienti ti costano")} più di quanto rende` : "I clienti che rendono meno"), people(m.list), h("p", { class: "soft small", style: "margin-top:14px" }, `I migliori: ${m.list.slice(-3).reverse().map((c) => `${c.customer} ${euro(c.result)}`).join(", ")}.`))),
+      h("div", null, h("h2", null, losing.length ? plural(losing.length, "cliente ti costa più di quanto rende", "clienti ti costano più di quanto rendono") : "I clienti che rendono meno"), people(m.list), h("p", { class: "soft small", style: "margin-top:14px" }, `I migliori: ${m.list.slice(-3).reverse().map((c) => `${c.customer} ${euro(c.result)}`).join(", ")}.`))),
     todo.length > 0 && h("section", null, h("h2", null, "Da dove iniziare"), h("p", { class: "soft", style: "margin-top:6px" }, `Se funziona con ${todo.length === 1 ? "questo cliente" : "tutti questi clienti"}, in un periodo come questo restano circa ${euro(todo.reduce((a, x) => a + x.a.gain, 0))} in più.`), h("ul", { class: "todo" }, todo.map(({ c, a }) => h("li", null, lamp(c.light), h("a", { href: link(c.customer) }, h("strong", null, c.customer)), h("p", null, a.text))))),
     h("section", null, minimumTool()),
     h("section", { class: "row noprint" }, h("a", { class: "btn", href: "#rapporto" }, "Prepara il rapporto da stampare"), h("a", { class: "btn ghost", href: "#clienti" }, "Vedi tutti i clienti"))];

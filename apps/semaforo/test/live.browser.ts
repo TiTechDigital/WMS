@@ -26,7 +26,7 @@ beforeAll(async () => { browser = await chromium.launch(existsSync(PREINSTALLED)
 afterAll(() => browser.close());
 beforeEach(async () => {
   store = openStore(":memory:");
-  app = buildApp({ store, key: KEY, page: await readFile(new URL("../dist/semaforo.html", import.meta.url), "utf8"), base: "/semaforo", secure: false });
+  app = buildApp({ store, key: KEY, page: await readFile(new URL("../dist/semaforo.html", import.meta.url), "utf8"), base: "/semaforo", secure: false, priceCents: 15000 });
   url = `${await app.listen({ port: 0, host: "127.0.0.1" })}/semaforo`;
   page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
   page.setDefaultTimeout(5000); problems = [];
@@ -101,4 +101,36 @@ it.each([360, 768, 1280])("fits a screen %i wide", async (width) => {
     await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(80);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), hash).toBeLessThanOrEqual(0);
   }
+});
+
+it("offers the real hourly cost and the real picking times, and applies them only when asked", async () => {
+  await fill();
+  const today = new Date().toISOString().slice(0, 10);
+  await erp("/orders", { run: 2, full: false, last: true, removed: [], orders: Array.from({ length: 25 }, (_, i) => ({ id: `T-${i}`, customer: "Misurato", date: today, lines: [{ item: "A", qty: 10, revenueCents: 20000, costCents: 12000 }], pickMinutes: 12 })) });
+  await erp("/facts", { hourCents: 2350 });
+  await enter();
+  await page.locator("nav").getByText("I tuoi costi").click();
+  await page.waitForSelector("#cost-hourCents");
+  expect(await page.inputValue("#cost-hourCents")).toBe("20");
+  expect(await text()).toContain("un'ora di magazzino costa in media 23,50 €");
+  expect(await text()).toContain("su 25 ordini misurati il prelievo dura 12 minuti");
+  await page.getByText("Dalle buste paga").getByRole("button").click();
+  expect(await page.inputValue("#cost-hourCents")).toBe("23,5");
+  await page.getByText("Dal magazzino").getByRole("button").click();
+  expect(await text()).not.toMatch(/Dalle buste paga|Dal magazzino/);
+  expect(await page.inputValue("#cost-minutesPerLine")).not.toBe("1,5");
+  await expect.poll(() => store.settings().hourCents).toBe(2350);
+  expect((await erp("/check", { order: { customer: "Nuovo", lines: [{ item: "A", qty: 10, revenueCents: 20000, costCents: 12000 }] }, detail: true, missing: [] })).outcome.minutes).toBeCloseTo(8 + 12, 0);
+});
+
+it("shows the losses avoided next to the price", async () => {
+  await fill(); await enter();
+  expect(await text(".avoided")).toMatch(/ancora nessuna[\s\S]*Semaforo costa 150 € al mese/);
+  const draft = (cents: number) => ({ customer: "Rossi", lines: [{ item: "A", qty: 1, revenueCents: cents, costCents: Math.round(cents * 0.7) }] });
+  await erp("/decision", { ref: "SO-1", from: [], stage: "refused", order: draft(2000) });
+  await erp("/decision", { ref: "SO-1", from: [], stage: "accepted", order: draft(30000) });
+  await page.reload();
+  await expect.poll(() => text(".avoided")).toMatch(/^\d+ € di perdite evitate questo mese\s+1 ordine era in perdita ed è stato corretto prima della conferma\./);
+  await page.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/v3.png` : undefined, fullPage: true });
+  await page.goto(url + "/#costi");
 });
