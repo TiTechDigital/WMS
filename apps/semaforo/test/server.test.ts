@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -7,6 +7,7 @@ import { DEFAULTS } from "../src/engine.ts";
 import { checkOrder, paymentDays, prepare, type ErpOrder } from "../src/prepare.ts";
 import { buildApp, monthsBefore } from "../server/app.ts";
 import { sign } from "../server/auth.ts";
+import { backup } from "../server/backup.ts";
 import { openStore, type Store } from "../server/db.ts";
 
 let now = Date.parse("2026-12-22T09:00:00Z");
@@ -35,6 +36,25 @@ describe("who may call", () => {
     expect((await erp("/status", {}, { body: '{"a":1}' })).statusCode).toBe(401);
     expect((await app.inject({ method: "POST", url: "/semaforo/erp/status", payload: {} })).statusCode).toBe(401);
   });
+  it("looks at the signature before it reads what a stranger sent", async () => {
+    const send = (payload: string, headers: Record<string, string>) => app.inject({ method: "POST", url: "/semaforo/erp/orders", payload, headers: { "content-type": "application/json", ...headers } });
+    const plausible = { "x-semaforo-time": String(Date.now()), "x-semaforo-signature": "a".repeat(64) };
+    for (const headers of [{}, plausible]) {
+      const r = await send("{ not json", headers);
+      expect([r.statusCode, r.json().error]).toEqual([401, "Chiave non valida, oppure orologio del server sbagliato."]);
+    }
+    expect((await app.inject({ method: "POST", url: "/semaforo/erp/week", headers: plausible })).statusCode).toBe(401); // no body at all
+    expect((await app.inject({ method: "POST", url: "/semaforo/erp/week", payload: "a=1", headers: { ...plausible, "content-type": "application/x-www-form-urlencoded" } })).statusCode).toBeGreaterThanOrEqual(400);
+    expect(store.count()).toBe(0);
+    expect((await erp("/orders", {}, { body: "{ not json" })).statusCode).toBe(401);
+  });
+
+  it("the page may send only small things, the ERP large ones", async () => {
+    const { cookie } = await open();
+    expect((await app.inject({ method: "PUT", url: "/semaforo/api/settings", payload: { x: "y".repeat(70_000) }, headers: { cookie } })).statusCode).toBe(413);
+    expect((await push(Array.from({ length: 900 }, (_, i) => order(`B-${i}`)))).json().saved).toBe(900);
+  });
+
   it("a signature for one address does not open another", async () => {
     const time = String(Date.now()), body = '{"name":"x"}';
     const r = await app.inject({ method: "POST", url: "/semaforo/erp/link", payload: body, headers: { "content-type": "application/json", "x-semaforo-time": time, "x-semaforo-signature": sign(KEY, time, "POST", "/erp/status", body) } });
@@ -227,5 +247,26 @@ describe("the owner's page also gets", () => {
     expect(summary).toMatchObject({ from: "2026-12-14", to: "2026-12-20" });
     expect(summary.subject).toBe("Semaforo: 1 ordine in perdita la settimana scorsa");
     expect(summary.customers.map((c: { name: string }) => c.name)).toEqual(["Rossi"]);
+  });
+});
+
+describe("backup", () => {
+  it("copies everything while the service runs, keeps the newest copies, and touches nothing else in the folder", () => {
+    const dir = mkdtempSync(join(tmpdir(), "semaforo-")), file = join(dir, "live.db"), to = join(dir, "copies");
+    try {
+      const live = openStore(file);
+      live.saveOrders([order("DN-1"), order("DN-2")], [], 1);
+      live.saveSettings({ ...DEFAULTS, hourCents: 2350 });
+      const made = [1, 2, 3, 4].map((d) => backup(file, to, 3, new Date(`2026-12-0${d}T02:00:00Z`)));
+      writeFileSync(join(to, "notes.txt"), "mine");
+      made.push(backup(file, to, 3, new Date("2026-12-05T02:00:00Z")));
+      expect(readdirSync(to).sort()).toEqual(["notes.txt", "semaforo-2026-12-03-02-00-00.db", "semaforo-2026-12-04-02-00-00.db", "semaforo-2026-12-05-02-00-00.db"]);
+      live.saveOrders([], ["DN-1"], 2);
+      const again = openStore(made.at(-1)!);
+      expect([again.count(), again.settings().hourCents, live.count()]).toEqual([2, 2350, 1]);
+      again.close(); live.close();
+      expect(() => backup(join(dir, "missing.db"), to)).toThrow();
+      expect(readdirSync(to).filter((f) => f.endsWith(".part"))).toEqual([]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

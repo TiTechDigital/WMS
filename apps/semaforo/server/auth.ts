@@ -9,10 +9,12 @@ const hash = (t: string) => createHash("sha256").update(t).digest("hex");
 export const sign = (key: string, time: string, method: string, path: string, body: string) =>
   createHmac("sha256", key).update(`${time}\n${method}\n${path}\n${body}`).digest("hex");
 
+export const signatureLooksRight = (time: unknown, signature: unknown, now = Date.now()): boolean =>
+  typeof time === "string" && typeof signature === "string" && /^\d{13}$/.test(time) && /^[0-9a-f]{64}$/.test(signature) && Math.abs(now - Number(time)) <= 5 * MINUTE;
+
 export function signedByErp(key: string, h: { time?: unknown; signature?: unknown }, method: string, path: string, body: string, now = Date.now()): boolean {
-  if (typeof h.time !== "string" || typeof h.signature !== "string" || !/^\d{13}$/.test(h.time) || !/^[0-9a-f]{64}$/.test(h.signature)) return false;
-  if (Math.abs(now - Number(h.time)) > 5 * MINUTE) return false;
-  return timingSafeEqual(Buffer.from(sign(key, h.time, method, path, body), "hex"), Buffer.from(h.signature, "hex"));
+  if (!signatureLooksRight(h.time, h.signature, now)) return false;
+  return timingSafeEqual(Buffer.from(sign(key, h.time as string, method, path, body), "hex"), Buffer.from(h.signature as string, "hex"));
 }
 
 /** A link that opens the page once, within a minute. Only its fingerprint is stored. */

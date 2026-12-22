@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { checkOrder, type ErpOrder } from "../src/prepare.ts";
 import { weekSummary } from "../src/week.ts";
-import { createLink, endSession, redeemLink, SESSION_HOURS, signedByErp, whoIs } from "./auth.ts";
+import { createLink, endSession, redeemLink, SESSION_HOURS, signatureLooksRight, signedByErp, whoIs } from "./auth.ts";
 import type { Store } from "./db.ts";
 
 export interface Config {
@@ -21,7 +21,7 @@ export interface Config {
   priceCents?: number;
   logger?: boolean;
 }
-declare module "fastify" { interface FastifyRequest { raw_body?: string } }
+declare module "fastify" { interface FastifyRequest { signed?: boolean } }
 
 const KEEP_MONTHS = 24;
 /** The local date in Italy: an order written at half past midnight belongs to the new day. */
@@ -40,9 +40,7 @@ const ORDER = { type: "object", required: ["id", "customer", "date", "lines"], a
 export function buildApp({ store, key, page, base = "", secure = true, today = italianToday, clock = Date.now, priceCents = 0, logger = false }: Config): FastifyInstance {
   if (key.length < 32) throw new Error("SEMAFORO_KEY must be at least 32 characters long.");
   const app = Fastify({ logger: logger ? { redact: ["req.headers.cookie", "req.headers['x-semaforo-signature']"], serializers: { req: (r) => ({ method: r.method, url: r.url.split("?")[0] }) } } : false,
-    bodyLimit: 8_000_000, ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
-  const parse = app.getDefaultJsonParser("error", "error");
-  app.addContentTypeParser("application/json", { parseAs: "string" }, (req, body, done) => { req.raw_body = body as string; void parse(req, body as string, done); });
+    bodyLimit: 64_000, ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
 
   const live = page.replace("<html lang=\"it\"", "<html lang=\"it\" data-live");
   const hashes = (tag: string) => [...page.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g"))].map((m) => `'sha256-${createHash("sha256").update(m[1]!).digest("base64")}'`).join(" ");
@@ -67,10 +65,18 @@ export function buildApp({ store, key, page, base = "", secure = true, today = i
   app.register(async (r) => {
     /** Calls from the ERP. */
     r.register(async (erp) => {
-      erp.addHook("preValidation", async (req, reply) => {
-        const path = req.url.slice(base.length);
-        if (!signedByErp(key, { time: req.headers["x-semaforo-time"], signature: req.headers["x-semaforo-signature"] }, req.method, path, req.raw_body ?? "")) return reply.code(401).send({ error: "Chiave non valida, oppure orologio del server sbagliato." });
+      const refused = () => Object.assign(new Error("Chiave non valida, oppure orologio del server sbagliato."), { statusCode: 401 });
+      const signed = (req: FastifyRequest, body: string) => signedByErp(key, { time: req.headers["x-semaforo-time"], signature: req.headers["x-semaforo-signature"] }, req.method, req.url.slice(base.length), body);
+      // The headers are looked at before the body is read, and the signature before the body is parsed: a stranger cannot make the server work.
+      erp.addHook("onRequest", async (req) => { if (!signatureLooksRight(req.headers["x-semaforo-time"], req.headers["x-semaforo-signature"])) throw refused(); });
+      const parse = erp.getDefaultJsonParser("error", "error");
+      erp.removeAllContentTypeParsers();
+      erp.addContentTypeParser("application/json", { parseAs: "string", bodyLimit: 8_000_000 }, (req, body, done) => {
+        if (!signed(req, body as string)) return done(refused());
+        req.signed = true;
+        void parse(req, body as string, done);
       });
+      erp.addHook("preValidation", async (req) => { if (!req.signed) throw refused(); });
       erp.post<{ Body: { run: number; full: boolean; last: boolean; orders: ErpOrder[]; removed: string[] } }>("/orders", { schema: { body: { type: "object", required: ["run", "full", "last", "orders", "removed"], additionalProperties: false,
         properties: { run: { type: "integer", minimum: 1 }, full: { type: "boolean" }, last: { type: "boolean" }, orders: { type: "array", maxItems: 1000, items: ORDER }, removed: { type: "array", maxItems: 10_000, items: text(140) } } } } }, async (req) => {
         const { run, full, last, orders, removed } = req.body;
