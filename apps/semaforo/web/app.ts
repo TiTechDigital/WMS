@@ -1,6 +1,7 @@
 import { orderCheck } from "./check.ts";
 import { costsView } from "./costs.ts";
 import { h, swap, type Kid } from "./dom.ts";
+import { logo } from "./logo.ts";
 import { columnsView, startView } from "./start.ts";
 import { prepare, type ErpOrder } from "../src/prepare.ts";
 import { plural } from "../src/advice.ts";
@@ -30,7 +31,7 @@ function render(): void {
   const page = location.hash.slice(1), y = scrollY, focus = document.activeElement?.id;
   const live = state.live, at = live?.lastSync ? new Date(live.lastSync).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
   const tab = live && page === "" ? "riepilogo" : page.startsWith("cliente-") ? "clienti" : page === "rapporto" ? "riepilogo" : page;
-  swap(root, h("header", { class: "top" }, h("div", { class: "wrap" }, h("a", { class: "brand", href: state.orders ? "#riepilogo" : "#" }, h("span", { class: "mini", "aria-hidden": "true" }, h("i"), h("i"), h("i")), "Semaforo"),
+  swap(root, h("header", { class: "top" }, h("div", { class: "wrap" }, h("a", { class: "brand", href: state.orders ? "#riepilogo" : "#" }, logo(26), "Semaforo"),
     h("nav", { "aria-label": "Pagine" }, (state.orders ? PAGES : [["", "Inizio"], ["costi", "I tuoi costi"]] as [string, string][]).map(([id, label]) => h("a", { href: `#${id}`, "aria-current": id === tab && "page" }, label))),
     state.orders && h("div", { class: "source" }, hasRanges() && h("select", { id: "range", "aria-label": "Periodo", onchange: (e: Event) => { setRange((e.target as HTMLSelectElement).value as Range); render(); } },
       ([["90", "Ultimi 3 mesi"], ["365", "Ultimi 12 mesi"], ["all", "Tutto"]] as const).map(([v, t]) => h("option", { value: v, selected: v === state.range }, t))),

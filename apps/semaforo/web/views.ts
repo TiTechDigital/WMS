@@ -3,6 +3,7 @@ import { evaluate, type CustomerSummary, type Light, type Order } from "../src/e
 import { consolidate, smallOrderFee } from "../src/scenarios.ts";
 import { lamp, readTyped } from "./check.ts";
 import { csv, download, h, swap, type Kid } from "./dom.ts";
+import { logo } from "./logo.ts";
 import { day, model, period, state } from "./state.ts";
 
 const money = (cents: number) => h("span", { class: cents < 0 && "neg" }, euro(cents));
@@ -155,6 +156,7 @@ export function reportView(): Kid {
   const m = model(), t = m.totals, s = state.settings, bad = m.list.filter((c) => c.light !== "green").slice(0, 25);
   return h("div", { class: "paper" },
     h("div", { class: "row noprint", style: "margin-bottom:28px" }, h("button", { class: "btn", type: "button", onclick: () => window.print() }, "Stampa o salva in PDF"), h("a", { class: "btn ghost", href: "#riepilogo" }, "Torna al riepilogo")),
+    h("p", { class: "sign" }, logo(30), "Semaforo"),
     h("section", null, h("h1", null, "Quali clienti ti fanno perdere soldi"), h("p", { class: "lead" }, `${period(m.first, m.last)}. ${plural(t.orders, "ordine", "ordini")}, ${plural(m.list.length, "cliente", "clienti")}.${state.sample ? " Azienda e clienti inventati." : ""}`),
       h("p", { style: "margin-top:16px" }, `${plural(t.lights.red, "ordine è", "ordini sono")} in perdita per ${euro(t.lost)} in tutto. Della merce venduta il gestionale segna ${euro(t.goods)} di guadagno. Contando lavoro, corriere, resi e attesa dei pagamenti il risultato è ${euro(t.result)}.`), breakdown(t)),
     bad.length > 0 && h("section", null, h("h2", null, "Clienti da rivedere"), h("table", null, h("thead", null, h("tr", null, h("th", { scope: "col" }, ""), h("th", { scope: "col" }, "Cliente"), h("th", { scope: "col", class: "num" }, "Ordini"), h("th", { scope: "col", class: "num" }, "Resta"), h("th", { scope: "col" }, "Cosa provare"))),
