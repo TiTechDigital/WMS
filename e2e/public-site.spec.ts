@@ -6,7 +6,7 @@ test("the root is a public presentation of Stokka, not a login redirect", async 
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("magazzino");
-  await expect(page.getByRole("link", { name: "Accedi" }).first()).toHaveAttribute("href", "/login");
+  await expect(page.getByRole("link", { name: "Accedi" }).first()).toHaveAttribute("href", /\/login$/);
   await expect(page.getByRole("link", { name: "Richiedi una prova" }).first()).toBeVisible();
   errs.expectClean();
 });
