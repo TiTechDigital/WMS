@@ -6,7 +6,7 @@ services:
     plan: free
     buildCommand: npm ci --include=dev --prefix apps/api
     startCommand: cd apps/api && npx tsx src/server.ts
-    healthCheckPath: /health
+    healthCheckPath: /ping   # not /health: a probe that queries the database keeps it awake and uses up its quota
     envVars:
       - { key: NODE_ENV, value: production }
       - { key: NODE_VERSION, value: "22" }
