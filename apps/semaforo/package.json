@@ -11,6 +11,7 @@
     "test:browser": "node build.mjs && BROWSER=1 vitest run"
   },
   "dependencies": {
+    "fastify": "^5.12.10",
     "read-excel-file": "^9.3.32"
   },
   "devDependencies": {

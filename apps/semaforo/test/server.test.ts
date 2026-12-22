@@ -1,0 +1,169 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { FastifyInstance } from "fastify";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DEFAULTS } from "../src/engine.ts";
+import { checkOrder, paymentDays, prepare, type ErpOrder } from "../src/prepare.ts";
+import { buildApp, monthsBefore } from "../server/app.ts";
+import { sign } from "../server/auth.ts";
+import { openStore, type Store } from "../server/db.ts";
+
+const KEY = "k".repeat(40), PAGE = '<!DOCTYPE html><html lang="it"><style>a{}</style><script>1</script></html>', TODAY = "2026-12-22";
+let store: Store, app: FastifyInstance;
+beforeEach(() => { store = openStore(":memory:"); app = buildApp({ store, key: KEY, page: PAGE, base: "/semaforo", today: () => TODAY }); });
+afterEach(async () => { await app.close(); store.close(); });
+
+const order = (id: string, extra: Partial<ErpOrder> = {}): ErpOrder => ({ id, customer: "Rossi", date: "2026-12-01", lines: [{ item: "A", qty: 2, revenueCents: 6000, costCents: 4800 }], weightKg: 4, chargedCents: 0, courierCents: null, daysToPay: 30, openSince: null, costMissing: false, isReturn: false, ...extra });
+const erp = (path: string, body: object, change: { key?: string; time?: number; body?: string } = {}) => {
+  const text = JSON.stringify(body), time = String(change.time ?? Date.now());
+  return app.inject({ method: "POST", url: `/semaforo/erp${path}`, payload: change.body ?? text, headers: { "content-type": "application/json", "x-semaforo-time": time, "x-semaforo-signature": sign(change.key ?? KEY, time, "POST", `/erp${path}`, text) } });
+};
+const push = (orders: ErpOrder[], x: Partial<{ run: number; full: boolean; last: boolean; removed: string[] }> = {}) => erp("/orders", { run: 1, full: false, last: true, orders, removed: [], ...x });
+const open = async () => {
+  const { token } = (await erp("/link", { name: "Marco" })).json() as { token: string };
+  const r = await app.inject({ url: `/semaforo/enter?t=${token}` });
+  return { token, r, cookie: String(r.headers["set-cookie"]).split(";")[0]! };
+};
+
+describe("who may call", () => {
+  it("only the ERP with the right key, the right body and the right time", async () => {
+    expect((await erp("/status", {})).statusCode).toBe(200);
+    expect((await erp("/status", {}, { key: "x".repeat(40) })).statusCode).toBe(401);
+    expect((await erp("/status", {}, { time: Date.now() - 6 * 60_000 })).statusCode).toBe(401);
+    expect((await erp("/status", {}, { body: '{"a":1}' })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/semaforo/erp/status", payload: {} })).statusCode).toBe(401);
+  });
+  it("a signature for one address does not open another", async () => {
+    const time = String(Date.now()), body = '{"name":"x"}';
+    const r = await app.inject({ method: "POST", url: "/semaforo/erp/link", payload: body, headers: { "content-type": "application/json", "x-semaforo-time": time, "x-semaforo-signature": sign(KEY, time, "POST", "/erp/status", body) } });
+    expect(r.statusCode).toBe(401);
+  });
+  it("refuses to start with a short key", () => expect(() => buildApp({ store, key: "short", page: PAGE })).toThrow(/32/));
+  it("the page needs a link from the ERP, which works once", async () => {
+    expect((await app.inject({ url: "/semaforo/" })).statusCode).toBe(401);
+    expect((await app.inject({ url: "/semaforo/api/data" })).statusCode).toBe(401);
+    const { token, r, cookie } = await open();
+    expect(r.statusCode).toBe(303);
+    expect(r.headers.location).toBe("/semaforo/");
+    expect(r.headers["set-cookie"]).toMatch(/HttpOnly; SameSite=Lax; Secure/);
+    const page = await app.inject({ url: "/semaforo/", headers: { cookie } });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain("data-live");
+    expect((await app.inject({ url: `/semaforo/enter?t=${token}` })).statusCode).toBe(401);
+    expect((await app.inject({ url: "/semaforo/enter?t=a&t=b" })).statusCode).toBeGreaterThanOrEqual(400);
+  });
+  it("links and sessions expire, and leaving closes the session", async () => {
+    const { token } = (await erp("/link", { name: "Marco" })).json() as { token: string };
+    store.db.exec("UPDATE links SET expires=1");
+    expect((await app.inject({ url: `/semaforo/enter?t=${token}` })).statusCode).toBe(401);
+    const a = await open();
+    expect((await app.inject({ method: "POST", url: "/semaforo/api/leave", headers: { cookie: a.cookie } })).statusCode).toBe(200);
+    expect((await app.inject({ url: "/semaforo/api/data", headers: { cookie: a.cookie } })).statusCode).toBe(401);
+    const b = await open();
+    store.db.exec("UPDATE sessions SET expires=1");
+    expect((await app.inject({ url: "/semaforo/api/data", headers: { cookie: b.cookie } })).statusCode).toBe(401);
+  });
+  it("keeps no usable secret on disk", async () => {
+    const { token, cookie } = await open();
+    const rows = JSON.stringify([store.db.prepare("SELECT * FROM sessions").all(), store.db.prepare("SELECT * FROM links").all()]);
+    expect(rows).not.toContain(token);
+    expect(rows).not.toContain(cookie.split("=")[1]);
+  });
+  it("adds the final slash the page needs", async () => {
+    const r = await app.inject({ url: "/semaforo" });
+    expect([r.statusCode, r.headers.location]).toEqual([308, "/semaforo/"]);
+  });
+  it("locks the page down", async () => {
+    const h = (await app.inject({ url: "/semaforo/" })).headers;
+    expect(h["content-security-policy"]).toMatch(/default-src 'none'; script-src 'sha256-/);
+    expect(h["content-security-policy"]).not.toContain("unsafe");
+    expect(h["cache-control"]).toBe("no-store");
+  });
+});
+
+describe("orders from the ERP", () => {
+  it("adds, updates, removes, and tells how many there are", async () => {
+    await push([order("1"), order("2")]);
+    expect((await push([order("2", { customer: "Verdi" })], { removed: ["1"] })).json()).toMatchObject({ saved: 1, total: 1 });
+    expect(store.orders()[0]!.customer).toBe("Verdi");
+  });
+  it("a full copy in pages drops what no longer exists, but only at the end", async () => {
+    await push([order("old")]);
+    await push([order("1")], { run: 2, full: true, last: false });
+    expect(store.count()).toBe(2);
+    expect((await push([order("2")], { run: 2, full: true })).json()).toMatchObject({ dropped: 1, total: 2 });
+    expect(store.orders().map((o) => o.id)).toEqual(["1", "2"]);
+  });
+  it("forgets orders older than two years", async () => {
+    await push([order("1", { date: "2024-12-01" }), order("2", { date: "2024-12-23" })]);
+    expect(store.orders().map((o) => o.id)).toEqual(["2"]);
+    expect(monthsBefore("2026-12-22", 24)).toBe("2024-12-22");
+  });
+  it.each([[{ customer: "" }], [{ date: "22/12/2026" }], [{ lines: [{ item: "A", qty: -1, revenueCents: 1, costCents: 1 }] }], [{ lines: [{ item: "A", qty: 1, revenueCents: 1.5, costCents: 1 }] }], [{ extra: 1 }]])
+  ("refuses a badly made order: %j, and saves none of the page", async (bad) => {
+    expect((await push([order("ok"), order("1", bad as Partial<ErpOrder>)])).statusCode).toBe(400);
+    expect(store.count()).toBe(0);
+  });
+});
+
+describe("the answer for an order being written", () => {
+  const draft = { customer: "Rossi", lines: order("1").lines, weightKg: 4, chargedCents: 0 };
+  it("gives colour and advice; figures only to those who may see them", async () => {
+    const plain = (await erp("/check", { order: draft, detail: false, missing: [] })).json();
+    expect(plain).toMatchObject({ light: "red", title: "Questo ordine è in perdita" });
+    expect(plain.advice.length).toBeGreaterThan(0);
+    expect(plain).not.toHaveProperty("outcome");
+    expect(plain).not.toHaveProperty("result");
+    const full = (await erp("/check", { order: draft, detail: true, missing: [] })).json();
+    expect(full.title).toMatch(/perdi/);
+    expect(full.outcome.goods).toBe(1200);
+  });
+  it("uses the customer's own payment habits and returns", async () => {
+    const before = (await erp("/check", { order: draft, detail: true, missing: [] })).json().outcome;
+    await push([...Array.from({ length: 5 }, (_, i) => order(`${i}`, { daysToPay: 120 })), order("r", { isReturn: true, daysToPay: null })]);
+    const after = (await erp("/check", { order: draft, detail: true, missing: [] })).json().outcome;
+    expect(after.money).toBeGreaterThan(before.money);
+    expect(after.returns).toBe(DEFAULTS.returnCents / 5);
+  });
+  it("does not guess when a cost is missing", async () => {
+    expect((await erp("/check", { order: draft, detail: true, missing: ["VITE", "DADO"] })).json()).toEqual({ light: "unknown", title: "Non posso dire se conviene", advice: ["Manca il costo di VITE, DADO."] });
+  });
+  it("follows the costs the owner sets", async () => {
+    const { cookie } = await open();
+    const r = await app.inject({ method: "PUT", url: "/semaforo/api/settings", headers: { cookie }, payload: { ...DEFAULTS, courierCents: 100, hourCents: "x" } });
+    expect(r.json()).toMatchObject({ courierCents: 100, hourCents: DEFAULTS.hourCents });
+    expect((await erp("/check", { order: draft, detail: false, missing: [] })).json().light).toBe("green");
+  });
+});
+
+describe("days to be paid", () => {
+  it("average of what was paid, and longer for a bill open for longer than that", () => {
+    const list = [order("1", { daysToPay: 30 }), order("2", { daysToPay: 50 })], open = (since: string) => order("3", { daysToPay: null, openSince: since });
+    expect(paymentDays(list, TODAY)).toBe(40);
+    expect(paymentDays([...list, open("2026-12-12")], TODAY)).toBe(40);
+    expect(paymentDays([...list, open("2026-08-24")], TODAY)).toBe(67); // open for 120 days
+    expect(paymentDays([open("2026-08-24")], TODAY)).toBeNull();
+    expect(prepare([...list, open("2026-08-24")], TODAY).orders[2]!.daysToPay).toBe(120);
+  });
+  it("leaves out orders with no cost and says how many", () => {
+    const r = prepare([order("1"), order("2", { costMissing: true })], TODAY);
+    expect(r.withoutCost).toBe(1);
+    expect(r.orders).toHaveLength(1);
+    expect(r.orders[0]).not.toHaveProperty("costMissing");
+  });
+  it("an answer never depends on the order the history arrives in", () => {
+    const h = [order("1", { daysToPay: 10 }), order("2", { daysToPay: 90 })];
+    expect(checkOrder(order("x", { daysToPay: null }), h, DEFAULTS, TODAY, true)).toEqual(checkOrder(order("x", { daysToPay: null }), [...h].reverse(), DEFAULTS, TODAY, true));
+  });
+});
+
+it("the file survives a restart", () => {
+  const dir = mkdtempSync(join(tmpdir(), "semaforo-")), path = join(dir, "sub", "a.db");
+  let s = openStore(path);
+  s.saveOrders([order("1")], [], 1); s.saveSettings({ ...DEFAULTS, hourCents: 3000 }); s.close();
+  s = openStore(path);
+  expect(s.count()).toBe(1);
+  expect(s.settings().hourCents).toBe(3000);
+  s.close(); rmSync(dir, { recursive: true });
+});

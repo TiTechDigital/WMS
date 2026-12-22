@@ -27,7 +27,7 @@ button,input,select{font:inherit;color:inherit}
 .top nav a{flex:none;padding:17px 13px 14px;text-decoration:none;color:var(--road-soft);border-bottom:3px solid transparent;white-space:nowrap}
 .top nav a:hover{color:#fff}.top nav a[aria-current]{color:#fff;border-color:#fff;font-weight:600}
 .source{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--road-soft);padding-block:8px;max-width:100%}
-.source span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}.source button{background:none;border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:36px;color:#fff;white-space:nowrap}
+.source span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}.source select{width:auto;min-height:36px;margin:0;padding:4px 8px;font-size:15px;background:#0b0d0f;color:#fff;border-color:#59636b}.source button{background:none;border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:36px;color:#fff;white-space:nowrap}
 
 main{padding-block:clamp(26px,4vw,48px) 80px;display:block}
 section+section{margin-top:clamp(36px,5vw,60px)}

@@ -4,5 +4,5 @@
     "types": ["node"], "strict": true, "noEmit": true, "skipLibCheck": true, "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": true, "erasableSyntaxOnly": true
   },
-  "include": ["src", "web", "test", "vitest.config.ts"]
+  "include": ["src", "web", "server", "test", "vitest.config.ts"]
 }
