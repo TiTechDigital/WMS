@@ -47,7 +47,7 @@ answers || back
 
 echo "4/4 Nightly copy"
 install -m 755 "$SRC/deploy/backup.sh" "$HOME_DIR/backup.sh"
-printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n30 2 * * * root NAME=%s KEEP=%s HOME_DIR=%s %s/backup.sh >> /var/log/%s-backup.log 2>&1\n' "$NAME" "$KEEP" "$HOME_DIR" "$HOME_DIR" "$NAME" > "/etc/cron.d/$NAME"; chmod 644 "/etc/cron.d/$NAME"
+printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n30 2 * * * root NAME=%s KEEP=%s HOME_DIR=%s %s/backup.sh >> /var/log/%s-backup.log 2>&1\n' "$NAME" "$KEEP" "$HOME_DIR" "$HOME_DIR" "$NAME" > "/etc/cron.d/$NAME"; chmod 644 "/etc/cron.d/$NAME"
 docker rm -f "$NAME-old" >/dev/null 2>&1 || true
 # The newest three versions stay on the disk.
 docker images semaforo --format '{{.Tag}}' | grep -E '^[0-9]{14}$' | sort -r | tail -n +4 | xargs -r -I{} docker rmi "semaforo:{}" >/dev/null 2>&1 || true
