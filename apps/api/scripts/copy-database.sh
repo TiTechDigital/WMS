@@ -14,8 +14,8 @@ export APP_PASSWORD
 q() { psql "$1" -v ON_ERROR_STOP=1 -qAt -c "$2"; }
 
 q "$OLD_URL" "SELECT 1" >/dev/null || { echo "The old database does not answer (quota still exceeded?). Nothing was changed." >&2; exit 1; }
-if [ "$(q "$NEW_URL" "SELECT to_regclass('public.tenants') IS NOT NULL")" = t ] && [ "$(q "$NEW_URL" "SELECT count(*) FROM tenants")" != 0 ]; then
-  echo "The new database already holds companies: refusing to overwrite it." >&2; exit 1
+if [ "$(q "$NEW_URL" "SELECT to_regclass('public.tenants') IS NOT NULL")" = t ] && [ "$(q "$NEW_URL" "SELECT count(*) FROM tenants WHERE slug <> 'stokka-review'")" != 0 ]; then
+  echo "The new database already holds real companies: refusing to overwrite it." >&2; exit 1
 fi
 
 umask 077; WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
@@ -29,7 +29,7 @@ SELECT 'CREATE ROLE wms_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATER
 \getenv pw APP_PASSWORD
 ALTER ROLE wms_app LOGIN PASSWORD :'pw';
 SQL
-# Empty tables left by a first start of the API are replaced (there are no companies in them: checked above).
+# Tables left by a first start of the API are replaced: at most they hold the sample company for app reviewers ('stokka-review'), checked above.
 if [ "$(q "$NEW_URL" "SELECT to_regclass('public.tenants') IS NOT NULL")" = t ]; then q "$NEW_URL" "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT USAGE ON SCHEMA public TO PUBLIC" >/dev/null; fi
 q "$NEW_URL" "CREATE EXTENSION IF NOT EXISTS btree_gist" >/dev/null
 pg_restore --no-owner --single-transaction --exit-on-error -L "$WORK/list" -d "$NEW_URL" "$WORK/db.dump"
