@@ -49,3 +49,7 @@ export function customerAdvice(c: CustomerSummary, orders: Order[], s: Settings)
   if (c.result < 0 && c.revenue > 0) return { kind: "price", text: `Serve un aumento del ${percent(Math.ceil((-c.result / c.revenue) * 1000) / 10)} sui prezzi.`, gain: -c.result };
   return { kind: "none", text: "È vicino al limite: tienilo d'occhio.", gain: 0 };
 }
+
+/** What following all these pieces of advice would leave. Nothing to promise when it is less than one euro. */
+export const together = (gain: number, customers: number): string | null => gain < 100 ? null
+  : `Se funziona con ${customers === 1 ? "questo cliente" : "tutti questi clienti"}, in un periodo come questo restano circa ${euro(gain)} in più.`;

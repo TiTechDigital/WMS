@@ -1,6 +1,6 @@
 {
   "name": "@titech/semaforo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Semaforo: says whether an order or a customer really earns money, before the order is accepted.",

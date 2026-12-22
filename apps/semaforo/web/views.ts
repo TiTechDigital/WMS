@@ -1,4 +1,4 @@
-import { count, euro, euroExact, LIGHT_LABEL, percent, plural } from "../src/advice.ts";
+import { count, euro, euroExact, LIGHT_LABEL, percent, plural, together } from "../src/advice.ts";
 import { evaluate, type CustomerSummary, type Light, type Order } from "../src/engine.ts";
 import { consolidate, smallOrderFee } from "../src/scenarios.ts";
 import { lamp, readTyped } from "./check.ts";
@@ -63,6 +63,7 @@ function avoidedNote(): Kid {
 export function summaryView(): Kid {
   const m = model(), t = m.totals, losing = m.list.filter((c) => c.light === "red");
   const todo = m.list.filter((c) => c.light !== "green").map((c) => ({ c, a: m.advice(c) })).filter((x) => x.a.kind !== "none").sort((a, b) => b.a.gain - a.a.gain).slice(0, 6);
+  const promise = together(todo.reduce((a, x) => a + x.a.gain, 0), todo.length);
   return [
     h("section", null, h("h1", null, t.lights.red ? `${plural(t.lights.red, "ordine", "ordini")} su ${count(t.orders)} in perdita: ${euro(-t.lost)}` : "Nessun ordine in perdita"),
       h("p", { class: "lead" }, `${period(m.first, m.last)}. ${t.goods > 0 ? `Il gestionale segna ${euro(t.goods)} di guadagno sulla merce, ne ${t.result < 0 ? "mancano" : "restano"} ${euro(Math.abs(t.result))}.` : ""}`),
@@ -71,7 +72,7 @@ export function summaryView(): Kid {
     avoidedNote(),
     h("section", { class: "two" }, h("div", null, h("h2", null, "Dove va il guadagno"), breakdown(t)),
       h("div", null, h("h2", null, losing.length ? plural(losing.length, "cliente ti costa più di quanto rende", "clienti ti costano più di quanto rendono") : "I clienti che rendono meno"), people(m.list), h("p", { class: "soft small", style: "margin-top:14px" }, `I migliori: ${m.list.slice(-3).reverse().map((c) => `${c.customer} ${euro(c.result)}`).join(", ")}.`))),
-    todo.length > 0 && h("section", null, h("h2", null, "Da dove iniziare"), h("p", { class: "soft", style: "margin-top:6px" }, `Se funziona con ${todo.length === 1 ? "questo cliente" : "tutti questi clienti"}, in un periodo come questo restano circa ${euro(todo.reduce((a, x) => a + x.a.gain, 0))} in più.`), h("ul", { class: "todo" }, todo.map(({ c, a }) => h("li", null, lamp(c.light), h("a", { href: link(c.customer) }, h("strong", null, c.customer)), h("p", null, a.text))))),
+    todo.length > 0 && h("section", null, h("h2", null, "Da dove iniziare"), promise && h("p", { class: "soft", style: "margin-top:6px" }, promise), h("ul", { class: "todo" }, todo.map(({ c, a }) => h("li", null, lamp(c.light), h("a", { href: link(c.customer) }, h("strong", null, c.customer)), h("p", null, a.text))))),
     h("section", null, minimumTool()),
     h("section", { class: "row noprint" }, h("a", { class: "btn", href: "#rapporto" }, "Prepara il rapporto da stampare"), h("a", { class: "btn ghost", href: "#clienti" }, "Vedi tutti i clienti"))];
 }

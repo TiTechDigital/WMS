@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerAdvice, euro, euroExact, orderAdvice, percent, plural } from "../src/advice.ts";
+import { customerAdvice, euro, euroExact, orderAdvice, percent, plural, together } from "../src/advice.ts";
 import { adviseOrder, customers, DEFAULTS, evaluate, summarise, totals, type Order } from "../src/engine.ts";
 import { sampleOrders, SAMPLE_TARIFFS } from "../src/sample.ts";
 import { cleanSettings } from "../src/settings.ts";
@@ -59,5 +59,13 @@ describe("the example", () => {
     const list = customers(all, { ...DEFAULTS, tariffs: SAMPLE_TARIFFS });
     expect(t.result).toBeGreaterThan(0);
     expect(list[0]!.result).toBeLessThan(0);
+  });
+});
+
+describe("what all the advice together would leave", () => {
+  it("promises nothing below one euro", () => { expect(together(0, 1)).toBeNull(); expect(together(99, 3)).toBeNull(); });
+  it("speaks of one customer or of many", () => {
+    expect(together(12_300, 1)).toBe(`Se funziona con questo cliente, in un periodo come questo restano circa ${euro(12_300)} in più.`);
+    expect(together(100, 2)).toContain("tutti questi clienti");
   });
 });
