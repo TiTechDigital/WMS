@@ -15,4 +15,6 @@ const html = (await readFile(at("web/index.html"), "utf8"))
   .replace("/*STYLE*/", () => faces + css).replace("/*SCRIPT*/", () => js.replace(/<\/script/gi, "<\\/script"));
 await mkdir(at("dist"), { recursive: true });
 await writeFile(at("dist/semaforo.html"), html);
+// The try-it box of titechdigital.it: copied there as assets/js/semaforo.js by that site's tools/build_semaforo_page.py.
+await build({ entryPoints: [at("web/site.ts").pathname], bundle: true, format: "iife", target: "es2020", outfile: at("dist/site.js").pathname, minify: true, legalComments: "none", charset: "utf8" });
 console.log(`dist/semaforo.html ${(html.length / 1024).toFixed(0)} KB`);
