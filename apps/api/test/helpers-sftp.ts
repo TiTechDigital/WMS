@@ -7,7 +7,9 @@ const { OPEN_MODE, STATUS_CODE } = utils.sftp;
 
 /** A small in-memory SFTP server for tests: password login, files and folders in a map. */
 export async function startSftp(user = "partner", password = "secret") {
-  const kp = utils.generateKeyPairSync("ed25519");
+  // About one generated key in 200 cannot be read back by the library that made it: make another.
+  let kp = utils.generateKeyPairSync("ed25519");
+  while (utils.parseKey(kp.private) instanceof Error) kp = utils.generateKeyPairSync("ed25519");
   const files = new Map<string, Buffer>();
   const dirs = new Set<string>(["/"]);
   const norm = (p: string) => { const x = "/" + p.split("/").filter((s) => s && s !== ".").join("/"); return x; };
