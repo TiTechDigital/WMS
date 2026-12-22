@@ -391,7 +391,11 @@ export function titechErpRoutes(app: FastifyInstance, db: Db) {
     const { id: connectionId, tenantId, siteId } = await connection(db, req);
     const { number } = z.object({ number: OrderNumber }).parse(req.params);
     const result = await runAsTenant(tenantId, () => db.query(
-      `SELECT id, number, status, shipped_at AS "shippedAt", titecherp_shipped_lines AS "shippedLines"
+      `SELECT id, number, status, shipped_at AS "shippedAt", titecherp_shipped_lines AS "shippedLines",
+              -- Minutes of picking without the pauses. Unknown (null) when nobody pressed start, when the order was picked together
+              -- with others in a wave, or when the task was plainly left open.
+              (SELECT round(t.worked_seconds / 60.0, 1)::float FROM pick_tasks t WHERE t.order_id = orders.id AND t.status = 'completed'
+                AND t.wave_id IS NULL AND t.worked_seconds BETWEEN 6 AND 14400) AS "pickMinutes"
        FROM orders WHERE tenant_id = $1 AND site_id = $2 AND number = $3 AND titecherp_connection_id = $4`,
       [tenantId, siteId, number, connectionId],
     ));

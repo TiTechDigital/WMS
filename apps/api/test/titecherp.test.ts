@@ -48,6 +48,27 @@ describe("TiTechERP order connector", () => {
     } })).statusCode).toBe(404);
   });
 
+  it("says how long picking took, without the pauses, and only when it is known", async () => {
+    const w = ctx.world;
+    await withTx(ctx.db, (tx) => postMovement(tx, { tenantId: w.tenantId, siteId: w.siteId, productId: w.productId, locationId: w.locationId, delta: 5, reason: "Receipt" }));
+    const response = await ctx.app.inject({ method: "POST", url, headers, payload });
+    const minutes = async () => (await ctx.app.inject({ method: "GET", url: `${url}/${payload.number}`, headers })).json().pickMinutes;
+    expect(await minutes()).toBeNull();
+    const admin = { cookie: (await login(ctx.app, w.users.Admin.email)).cookie };
+    await ctx.app.inject({ method: "POST", url: `/sites/${w.siteId}/orders/${response.json().id}/allocate`, headers: admin });
+    const task = (await ctx.app.inject({ method: "GET", url: `/sites/${w.siteId}/pick-tasks`, headers: admin })).json().tasks[0];
+    const status = (value: string) => ctx.app.inject({ method: "POST", url: `/sites/${w.siteId}/pick-tasks/${task.id}/status`, headers: admin, payload: { status: value } });
+    const later = (minutes: number) => ctx.db.query("UPDATE pick_tasks SET active_since = active_since - make_interval(mins => $1)", [minutes]);
+    await status("in_progress"); await later(4); await status("paused");
+    await later(30); // a pause does not count
+    await status("in_progress"); await later(3);
+    expect(await minutes()).toBeNull(); // not finished
+    for (const line of task.lines) await ctx.app.inject({ method: "POST", url: `/sites/${w.siteId}/pick-tasks/${task.id}/confirm`, headers: admin, payload: { lineId: line.id, quantity: line.quantity } });
+    expect(await minutes()).toBeCloseTo(7, 0);
+    expect((await ctx.db.query("SELECT completed_at IS NOT NULL AS done, active_since FROM pick_tasks")).rows[0]).toEqual({ done: true, active_since: null });
+    await ctx.db.query("UPDATE pick_tasks SET worked_seconds = 40000"); // left open overnight
+    expect(await minutes()).toBeNull();
+  });
   it("limits pairing to site admins and revokes older credentials on rotation", async () => {
     const operator = (await login(ctx.app, ctx.world.users.Operator.email)).cookie;
     expect((await pair(operator)).statusCode).toBe(403);
@@ -85,6 +106,7 @@ describe("TiTechERP order connector", () => {
     expect((await status()).json()).toMatchObject({
       status: "shipped",
       shippedLines: [{ sku: "WIDGET-1", quantity: 3 }],
+      pickMinutes: null, // picked with one tap: no time was measured
     });
     expect((await ctx.db.query("SELECT total FROM inventory")).rows[0].total).toBe(2);
     const delivery = (await ctx.db.query("SELECT payload FROM automation_deliveries")).rows[0];
