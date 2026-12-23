@@ -41,6 +41,8 @@ Migration `059_mcp_oauth.sql`: `sessions.oauth_client_id`, tables `oauth_clients
 `SECURITY DEFINER` functions touch them). A code works once; a refresh token works once and reusing one ends its whole family and the sessions it opened.
 Take a backup before applying it in production.
 
+**Moving to another database:** copy `oauth_clients` too. ChatGPT registers once per connection and reuses its id for good, so without that row the approval page answers "This connector request is not valid." If a row is lost anyway, the approval page still recognises an id of the shape we issue that returns to an allowed https host, and writes it back when the person approves.
+
 ## Coverage
 
 Every route of the app is a tool, is deliberately left out, or is on the to-do list (empty today). `src/mcp/tools.ts` holds the hand-written tools; `src/mcp/tools-table.ts` names and describes the rest,
