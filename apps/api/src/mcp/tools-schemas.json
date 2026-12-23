@@ -4704,9 +4704,7 @@
        }
       },
       "required": [
-       "cartonCode",
-       "weightKg",
-       "items"
+       "weightKg"
       ]
      }
     },

@@ -154,7 +154,6 @@ export const AUTO_TOOLS: Record<string, [name: string, title: string, descriptio
   "GET /sites/:siteId/shipments": ["list_shipments", "List shipments", "Shipments of a site with cartons and tracking."],
   "POST /sites/:siteId/shipments": ["create_manual_shipment", "Create shipment with typed labels", "Records a shipment with tracking numbers typed in, when the carrier is not connected."],
   "POST /sites/:siteId/shipments/live": ["buy_carrier_label", "Buy carrier label", "Buys the label from a connected carrier and records the shipment. If saving fails after the carrier issued it, the label is cancelled again."],
-  "POST /sites/:siteId/carriers/rates": ["get_carrier_rates", "Compare carrier prices", "Live prices from every connected carrier at once."],
   "POST /sites/:siteId/carriers/service-points": ["find_pickup_points", "Find pickup points", "Pickup points near a postcode, for services that deliver to a point."],
   "POST /sites/:siteId/shipments/:id/track": ["refresh_tracking", "Refresh tracking", "Asks the carrier where the parcels are and stores the events."],
   "POST /sites/:siteId/shipments/:id/void": ["void_shipment", "Void shipment", "Cancels a shipment and its labels where the carrier allows it."],

@@ -8,7 +8,7 @@
 import type { Permission } from "@/lib/domain/permissions";
 
 export type ParamType = "string" | "uuid" | "integer" | "number" | "boolean" | "object" | "array";
-export interface Param { in: "path" | "query" | "body"; type: ParamType; description: string; required?: boolean; enum?: readonly string[]; min?: number; max?: number; items?: { type: ParamType }; }
+export interface Param { in: "path" | "query" | "body"; type: ParamType; description: string; required?: boolean; enum?: readonly string[]; min?: number; max?: number; items?: { type: ParamType } & Record<string, unknown>; }
 export interface ToolDef {
   name: string; title: string; description: string;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; path: string;
@@ -60,6 +60,12 @@ export const MANUAL_TOOLS: ToolDef[] = [
     params: { siteId, id: id("order"), name: b("string", "Recipient name.", { required: true }), company: b("string", "Company."), street1: b("string", "Street and number.", { required: true }), street2: b("string", "Second address line."),
       city: b("string", "City.", { required: true }), postalCode: b("string", "Postal code.", { required: true }), province: b("string", "Province or state."), country: b("string", "2-letter country code, e.g. IT, AL.", { required: true }),
       phone: b("string", "Phone."), email: b("string", "Email.") } },
+
+  // Asks only for what a price needs: the delivery address is already on the order, so the recipient's details are never asked for here.
+  { name: "get_carrier_rates", title: "Compare carrier prices", description: "Compares live prices from the connected carriers for an allocated or picked order, using the delivery address already saved on the order.", method: "POST", path: "/sites/:siteId/carriers/rates", perm: "ship.label",
+    params: { siteId, orderId: b("uuid", "The order to ship.", { required: true }),
+      parcels: b("array", "The parcels to price, 1 to 100: weight in kg and, if known, size in cm.", { required: true, items: { type: "object", required: ["weightKg"], additionalProperties: false, properties: {
+        weightKg: { type: "number", minimum: 0.01, maximum: 1000 }, lengthCm: { type: "number", minimum: 1, maximum: 400 }, widthCm: { type: "number", minimum: 1, maximum: 400 }, heightCm: { type: "number", minimum: 1, maximum: 400 } } } }) } },
 
   // ---- inbound
   { name: "list_inbound_orders", title: "List inbound orders", description: "Expected deliveries (ASNs) of one site and their status.", method: "GET", path: "/sites/:siteId/inbound", params: { siteId } },

@@ -297,7 +297,7 @@ export function createApi({ baseUrl = "/api", fetch: f = (...a) => fetch(...a) }
     saveCarrierAccount: (id: string | null, body: CarrierAccountInput) => (id ? call<{ ok: boolean; reviewStatus: string }>("PUT", `/carriers/accounts/${id}`, body) : call<{ id: string; reviewStatus: string }>("POST", "/carriers/accounts", body)),
     deleteCarrierAccount: (id: string) => call<{ ok: boolean }>("DELETE", `/carriers/accounts/${id}`),
     testCarrierAccount: (id: string) => call<{ ok: boolean; message: string }>("POST", `/carriers/accounts/${id}/test`),
-    carrierRates: (siteId: string, body: LiveRequest) => call<{ shipTo: CarrierAddress; results: CarrierRateResult[] }>("POST", `${site(siteId)}/carriers/rates`, body),
+    carrierRates: (siteId: string, body: LiveRequest) => call<{ results: CarrierRateResult[] }>("POST", `${site(siteId)}/carriers/rates`, body),
     servicePoints: (siteId: string, body: { accountId: string; carrier: string; country: string; postalCode: string }) => call<{ points: ServicePoint[] }>("POST", `${site(siteId)}/carriers/service-points`, body),
     buyLiveLabel: (siteId: string, body: LiveRequest & { accountId: string; service: string; servicePoint?: string }) => call<{ id: string; trackings: string[] }>("POST", `${site(siteId)}/shipments/live`, body),
     trackShipment: (siteId: string, id: string) => call<{ trackingStatus: string; events: { tracking: string; status: string; description: string; location: string | null; occurredAt: string }[]; note?: string }>("POST", `${site(siteId)}/shipments/${id}/track`),

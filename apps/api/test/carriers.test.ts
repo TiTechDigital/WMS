@@ -163,6 +163,17 @@ describe("custom carrier, end to end", () => {
     const r = (await req("POST", site("/carriers/rates"), await as("Operator"), { orderId: oid, parcels: heavy, shipTo: { ...dest, country: "FR" } })).json().results[0].rates;
     expect(r.map((x: { service: string }) => x.service)).toEqual(["STD"]);
   });
+  it("prices parcels from weight alone, with the address already on the order", async () => {
+    await connect("custom", { config: customCfg });
+    const oid = await order();
+    const op = await as("Operator");
+    expect((await req("PUT", site(`/orders/${oid}/ship-to`), op, dest)).statusCode).toBeLessThan(300);
+    const q = await req("POST", site("/carriers/rates"), op, { orderId: oid, parcels: [{ weightKg: parcels()[0].weightKg }] });
+    expect(q.statusCode).toBe(200);
+    expect(q.json().results[0].rates[0]).toMatchObject({ service: "STD", cost: 7.6 });
+    // buying the label still needs to know what is in the box
+    expect((await req("POST", site("/shipments/live"), op, { orderId: oid, accountId: q.json().results[0].accountId, service: "STD", parcels: [{ weightKg: 2 }] })).statusCode).toBe(400);
+  });
   it("needs a delivery address, and refuses over-packing before any carrier is called", async () => {
     await connect("custom", { config: customCfg });
     const oid = await order();
