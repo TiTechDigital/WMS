@@ -48,6 +48,18 @@ describe("every connector tool", () => {
     expect(create.content[0].text).toMatch(/\/settings/);
   });
 
+  it("comparing carrier prices asks only for the order and the parcels, never for the recipient", async () => {
+    const schema = inputSchema(TOOLS.find((t) => t.name === "get_carrier_rates")!) as any;
+    expect(Object.keys(schema.properties)).toEqual(["siteId", "orderId", "parcels"]);
+    expect(Object.keys(schema.properties.parcels.items.properties)).toEqual(["weightKg", "lengthCm", "widthCm", "heightCm"]);
+    const tk = await token("Operator");
+    const none = "00000000-0000-4000-8000-000000000000";
+    const extra = await call(tk, "get_carrier_rates", { siteId: w.siteId, orderId: none, parcels: [{ weightKg: 2 }], shipTo: { name: "X" } });
+    expect(extra.content[0].text).toMatch(/Unknown argument "shipTo"/);
+    const asked = await call(tk, "get_carrier_rates", { siteId: w.siteId, orderId: none, parcels: [{ weightKg: 2 }] });
+    expect(asked.content[0].text).toMatch(/refused \(404\)/); // the input is accepted; this order does not exist
+  });
+
   it("each tool has a valid input schema, a unique short name and an honest annotation", () => {
     expect(TOOLS.length).toBeGreaterThan(200);
     for (const t of TOOLS) {

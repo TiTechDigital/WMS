@@ -27,7 +27,12 @@ const LiveParcels = z.array(z.object({
   cartonCode: z.string().trim().min(1).max(40), weightKg: z.number().min(0.01).max(1000),
   lengthCm: z.number().min(1).max(400).optional(), widthCm: z.number().min(1).max(400).optional(), heightCm: z.number().min(1).max(400).optional(), items: Items,
 })).min(1).max(100);
-const Rates = z.object({ orderId: Id, parcels: LiveParcels, shipTo: AddressSchema.optional() });
+// A price needs only weight and size. What is in each box is checked when it is sent (the packing screen sends it); buying the label always checks it.
+const RateParcels = z.array(z.object({
+  cartonCode: z.string().trim().min(1).max(40).optional(), weightKg: z.number().min(0.01).max(1000),
+  lengthCm: z.number().min(1).max(400).optional(), widthCm: z.number().min(1).max(400).optional(), heightCm: z.number().min(1).max(400).optional(), items: Items.optional(),
+})).min(1).max(100);
+const Rates = z.object({ orderId: Id, parcels: RateParcels, shipTo: AddressSchema.optional() });
 const Live = z.object({ orderId: Id, accountId: Id, service: z.string().trim().min(1).max(60), parcels: LiveParcels, shipTo: AddressSchema.optional(), codAmount: z.number().min(0).max(100000).optional(), contents: z.string().trim().max(60).optional(), servicePoint: z.string().trim().min(1).max(40).optional() });
 
 type Tx = Pick<Db, "query">;
@@ -118,8 +123,9 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
     const { siteId } = Site.parse(req.params);
     requireSite(u, siteId);
     const b = Rates.parse(req.body);
+    const parcels = b.parcels.map((p, i) => ({ ...p, cartonCode: p.cartonCode ?? `Box ${i + 1}`, items: p.items ?? [] }));
     const { order, accounts } = await withTx(db, async (tx) => ({
-      order: await checkOrder(tx, u.tenantId, siteId, b.orderId, b.parcels, false),
+      order: await checkOrder(tx, u.tenantId, siteId, b.orderId, parcels, false),
       accounts: (await tx.query("SELECT id FROM carrier_accounts WHERE tenant_id = $1 AND active AND review_status = 'approved' ORDER BY name", [u.tenantId])).rows as { id: string }[],
     }));
     const to = b.shipTo ?? order.shipTo;
@@ -129,13 +135,13 @@ export function shipmentRoutes(app: FastifyInstance, db: Db, carriers: CarrierSe
       try {
         const { adapter, ctx, row } = await carriers.account(db, u.tenantId, id);
         const from = (ctx.config.sender ?? {}) as Address;
-        const rates = await adapter.rates(ctx, { reference: order.number, from, to, parcels: b.parcels.map((p) => ({ code: p.cartonCode, weightKg: p.weightKg, lengthCm: p.lengthCm, widthCm: p.widthCm, heightCm: p.heightCm })) });
+        const rates = await adapter.rates(ctx, { reference: order.number, from, to, parcels: parcels.map((p) => ({ code: p.cartonCode, weightKg: p.weightKg, lengthCm: p.lengthCm, widthCm: p.widthCm, heightCm: p.heightCm })) });
         return { accountId: id, carrier: row.name, kind: row.kind, rates, error: null as string | null };
       } catch (e) {
         return { accountId: id, carrier: "", kind: "", rates: [], error: e instanceof CarrierError || e instanceof HttpError ? e.message : "This carrier did not answer." };
       }
     }));
-    return { shipTo: to, results };
+    return { results };
   });
 
   /** Pickup points near a postcode, for services that deliver to a point (Sendcloud). */
