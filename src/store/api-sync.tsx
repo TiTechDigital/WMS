@@ -2,6 +2,7 @@
 
 import { t as tr } from "@/lib/i18n";
 import * as React from "react";
+import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { api, apiSession, API_MODE } from "@/lib/api-session";
 import { toAdjustment, toAppointment, toCycleCount, toInbound, toInspection, toInventory, toLocation, toOrder, toProduct, customersFromOrders, mergeCustomers, toLpn, toPickTask, toDocument, toInvoice, toKit, toKitBuild, toRateCard, toReturn, toSerial, toShipment, toTransfer, withShipments, withProductStatus } from "@/lib/api-mappers";
@@ -13,9 +14,16 @@ import { mine } from "@/lib/offline-queue";
 import { overlayQueued, type OverlayPayload } from "@/lib/offline-overlay";
 import type { Employee, LedgerEntry, Supplier, WarehouseId } from "@/types";
 
+/**
+ * Pages that show no warehouse data: signing in, and approving a connector. Loading the whole company there (about 70 reads, twice) only makes
+ * the approval wait in the same queue: on the small production server one approval was seen taking over ten seconds.
+ */
+export const showsNoData = (path: string | null) => path === "/login" || Boolean(path?.startsWith("/oauth/"));
+
 /** In API mode, loads server state into the store after sign-in and whenever an action asks for a refresh. Renders nothing. */
 export function ApiSync() {
   const { status, user } = useAuth();
+  const idle = showsNoData(usePathname());
   const { hydrate, warehouseId, setWarehouseId } = useWms();
   const userRef = React.useRef(user);
   userRef.current = user;
@@ -131,7 +139,7 @@ export function ApiSync() {
     if (!API_MODE) return;
     apiSession.refresh = load;
     apiSession.reapply = () => { if (baseRef.current) show(baseRef.current); };
-    if (status !== "authed" || user?.portalCustomer || !user?.accountKey) return;
+    if (status !== "authed" || idle || user?.portalCustomer || !user?.accountKey) return;
     // Start from this device's copy while the server answers (or without it, when there is no connection).
     void readSnapshot(user.accountKey).then((snap) => {
       if (!snap || apiSession.hydrated || !snap.user.accountKey || snap.user.accountKey !== userRef.current?.accountKey) return;
@@ -145,11 +153,11 @@ export function ApiSync() {
     const back = () => { load().catch(() => undefined); };
     window.addEventListener("online", back);
     return () => window.removeEventListener("online", back);
-  }, [status, user?.portalCustomer, user?.accountKey, load, hydrate, show]);
+  }, [status, idle, user?.portalCustomer, user?.accountKey, load, hydrate, show]);
 
   // Live updates: the server says "something changed", we reload through the normal API (so permissions still apply).
   React.useEffect(() => {
-    if (!API_MODE || status !== "authed" || user?.portalCustomer || typeof EventSource === "undefined") return;
+    if (!API_MODE || status !== "authed" || idle || user?.portalCustomer || typeof EventSource === "undefined") return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const es = new EventSource("/api/events", { withCredentials: true });
     // (Re)connecting may have missed changes, so catch up once the stream is open.
@@ -159,7 +167,7 @@ export function ApiSync() {
       timer = setTimeout(() => { timer = null; load().catch(() => undefined); }, 250);
     });
     return () => { if (timer) clearTimeout(timer); es.close(); };
-  }, [status, user?.portalCustomer, user?.accountKey, load]);
+  }, [status, idle, user?.portalCustomer, user?.accountKey, load]);
 
   return null;
 }

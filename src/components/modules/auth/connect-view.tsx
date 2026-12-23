@@ -68,6 +68,7 @@ export function ConnectView() {
               <Button onClick={() => decide(true)} disabled={busy}>{t("Allow")}</Button>
               <Button variant="outline" onClick={() => decide(false)} disabled={busy}>{t("Cancel")}</Button>
             </div>
+            {busy && <p role="status" className="text-muted-foreground">{t("One moment, do not close this page.")}</p>}
             <button type="button" className="text-sm underline" onClick={signInAsSomeoneElse} disabled={busy}>{t("Not you? Sign in as someone else")}</button>
           </div>
         )}
