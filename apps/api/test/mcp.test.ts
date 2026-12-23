@@ -54,6 +54,39 @@ describe("Stokka MCP connector", () => {
     expect(new URL(decision.json().redirect).searchParams.get("state")).toBe(state);
   });
 
+  it("connects a hosted app again when its registration was lost, and only on approval", async () => {
+    const REVIEW = "https://chatgpt.com/connector/oauth/YE4CjKwAMym_";
+    const id = "stk_" + b64u(randomBytes(18));
+    const verifier = b64u(randomBytes(32));
+    const { cookie } = await login(app, "manager@acme.test");
+    const q = { client_id: id, redirect_uri: REVIEW, code_challenge: b64u(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256", state: "s" };
+    const ask = (over: Record<string, string> = {}) => app.inject({ method: "GET", url: "/oauth/authorize/info", headers: { cookie }, query: { ...q, ...over } });
+    const decide = (approve: boolean, over: Record<string, string> = {}) => app.inject({ method: "POST", url: "/oauth/authorize/decision", headers: { cookie }, payload: { ...q, ...over, approve } });
+    const known = async () => (await db.query("SELECT client_name, redirect_uris FROM oauth_clients WHERE client_id = $1", [id])).rows;
+
+    expect((await ask()).json()).toMatchObject({ clientName: "ChatGPT", redirectHost: "chatgpt.com" });
+    expect((await decide(false)).statusCode).toBe(200);
+    expect(await known()).toEqual([]); // looking and refusing write nothing
+
+    const [one, two] = await Promise.all([decide(true), decide(true)]);
+    expect([one.statusCode, two.statusCode]).toEqual([200, 200]);
+    expect(await known()).toEqual([{ client_name: "ChatGPT", redirect_uris: [REVIEW] }]);
+    const code = new URL(one.json().redirect).searchParams.get("code")!;
+    const tok = await app.inject({ method: "POST", url: "/oauth/token", headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: new URLSearchParams({ grant_type: "authorization_code", client_id: id, code, redirect_uri: REVIEW, code_verifier: verifier }).toString() });
+    expect(tok.statusCode).toBe(200);
+    expect((await rpc(tok.json().access_token, "tools/list")).json().result.tools.length).toBeGreaterThan(10);
+
+    // once written, the id belongs to that address
+    expect((await ask({ redirect_uri: "https://chatgpt.com/connector/oauth/another" })).statusCode).toBe(400);
+    // an id we never issue, a host that is not listed and a program on the person's computer are still refused
+    const refused: Record<string, string>[] = [{ client_id: "someone-else" }, { client_id: "stk_short" }, { client_id: "stk_" + b64u(randomBytes(18)), redirect_uri: "https://evil.example/cb" }, { client_id: "stk_" + b64u(randomBytes(18)), redirect_uri: "http://127.0.0.1:5000/callback" }];
+    for (const over of refused) {
+      expect((await ask(over)).statusCode).toBe(400);
+      expect((await decide(true, over)).statusCode).toBe(400);
+    }
+  });
+
   it("publishes discovery documents that point at the connector", async () => {
     const pr = (await app.inject({ method: "GET", url: "/.well-known/oauth-protected-resource" })).json();
     expect(pr.resource).toBe("https://wms.example.test/mcp");

@@ -36,6 +36,13 @@ const sameRedirect = (registered: string, given: string) => {
   } catch { return false; }
 };
 
+/** The ids handed out by /oauth/register: 18 random bytes. */
+const ISSUED_ID = /^stk_[A-Za-z0-9_-]{24}$/;
+const hostedAppName = (uri: string) => {
+  const host = new URL(uri).hostname.toLowerCase();
+  return host === "chatgpt.com" ? "ChatGPT" : host === "claude.ai" || host === "claude.com" ? "Claude" : host;
+};
+
 const oauthError = (reply: FastifyReply, status: number, error: string, description: string) =>
   reply.code(status).header("cache-control", "no-store").header("pragma", "no-cache").send({ error, error_description: description });
 
@@ -77,10 +84,19 @@ export function oauthRoutes(app: FastifyInstance, db: Db) {
 
   // ---- the approval page's two calls (cookie session of the web app; the web app proxies /api/* here)
   const Ask = z.object({ client_id: z.string().max(80), redirect_uri: z.string().max(500), code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code_challenge_method: z.literal("S256"), state: z.string().max(4096).optional() });
-  async function clientFor(clientId: string, redirectUri: string) {
-    const c = (await db.query("SELECT * FROM oauth_client_get($1)", [clientId])).rows[0] as { client_id: string; client_name: string; redirect_uris: string[] } | undefined;
-    if (!c || !c.redirect_uris.some((r) => sameRedirect(r, redirectUri)) || !redirectAllowed(redirectUri)) throw new HttpError(400, "invalid_request", "This connector request is not valid.");
-    return c;
+  type Client = { client_id: string; client_name: string; redirect_uris: string[]; lost?: boolean };
+  /**
+   * The app that asks. Hosted apps register once and reuse their id for good, so if our register was lost (a database moved without its rows) nobody could
+   * connect them again. An id of the shape we issue, returning to an allow-listed https host, is therefore still shown to the person and is written back
+   * only when they approve. This opens nothing: anyone may register the same return address at /oauth/register.
+   */
+  async function clientFor(clientId: string, redirectUri: string): Promise<Client> {
+    const c = (await db.query("SELECT * FROM oauth_client_get($1)", [clientId])).rows[0] as Client | undefined;
+    if (redirectAllowed(redirectUri)) {
+      if (c?.redirect_uris.some((r) => sameRedirect(r, redirectUri))) return c;
+      if (!c && ISSUED_ID.test(clientId) && redirectUri.startsWith("https://")) return { client_id: clientId, client_name: hostedAppName(redirectUri), redirect_uris: [redirectUri], lost: true };
+    }
+    throw new HttpError(400, "invalid_request", "This connector request is not valid.");
   }
   app.get("/oauth/authorize/info", async (req) => {
     if (!config.mcpEnabled) throw new HttpError(404, "not_found", "Not found.");
@@ -104,9 +120,15 @@ export function oauthRoutes(app: FastifyInstance, db: Db) {
       return { redirect: back.toString() };
     }
     requireStepUp(req); // a person with two-step sign-in must have proved a code recently before they hand their access to a connector
+    if (c.lost) {
+      await db.query("SELECT oauth_client_add($1, $2, $3)", [c.client_id, c.client_name, c.redirect_uris]).catch(async (e: { code?: string }) => {
+        if (e.code !== "23505") throw e; // approved twice at the same moment: the first one wrote it, and it must be for the same address
+        await clientFor(a.client_id, a.redirect_uri);
+      });
+    }
     const code = b64u(randomBytes(32));
     await db.query("SELECT oauth_code_add($1, $2, $3, $4, $5, $6, 120)", [sha(code), c.client_id, u.id, a.redirect_uri, a.code_challenge, u.mfaVerifiedAt]);
-    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "mcp.authorized", entity: c.client_id, details: { clientName: c.client_name } });
+    await audit(db, { tenantId: u.tenantId, userId: u.id, action: "mcp.authorized", entity: c.client_id, details: { clientName: c.client_name, ...(c.lost ? { registrationRestored: true } : {}) } });
     back.searchParams.set("code", code);
     return { redirect: back.toString() };
   });
