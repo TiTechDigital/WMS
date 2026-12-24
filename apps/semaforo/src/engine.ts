@@ -28,12 +28,33 @@ export interface Settings {
   defaultDaysToPay: number;
   /** Below this share of the order value the light is yellow. */
   targetPct: number;
+  firm: Firm;
 }
+
+/** The company itself, for "Posso?". Null: the owner wrote nothing, so the figure of the other programs is used, or it is not known. */
+export interface Firm {
+  /** Money in the bank and in the till today. */
+  cashCents: number | null;
+  /** The day `cashCents` was written: it gets old quickly. */
+  cashOn: string;
+  /** Overdraft the bank still allows. */
+  creditCents: number;
+  /** Wages, rent, instalments, taxes: whatever leaves every month besides suppliers and couriers. */
+  fixedMonthCents: number | null;
+  /** Hours the warehouse really works in a week, all people together. */
+  weekHours: number | null;
+  /** Share of those hours that no order sees: goods in, counting, tidying up. */
+  otherWorkPct: number;
+  supplierDays: number | null;
+  /** How long goods stay in the warehouse before they are sold. */
+  stockDays: number | null;
+}
+export const FIRM: Firm = { cashCents: null, cashOn: "", creditCents: 0, fixedMonthCents: null, weekHours: null, otherWorkPct: 30, supplierDays: null, stockDays: null };
 
 export const DEFAULTS: Settings = {
   hourCents: 2000, minutesPerOrder: 8, minutesPerLine: 1.5, minutesPerPiece: 0.1,
   courierCents: 900, tariffs: [], courierByCustomer: {}, returnCents: 1500,
-  moneyPct: 8, defaultDaysToPay: 30, targetPct: 5,
+  moneyPct: 8, defaultDaysToPay: 30, targetPct: 5, firm: FIRM,
 };
 
 export interface Line { item: string; qty: number; revenueCents: number; costCents: number }
@@ -127,6 +148,13 @@ const shapeOf = (o: Order, s: Settings, returns = 0): Shape => ({
   charged: o.chargedCents ?? 0, courier: o.courierCents ?? null, days: finite(o.daysToPay ?? s.defaultDaysToPay, s.defaultDaysToPay),
   pickMinutes: o.pickMinutes ?? null, returns,
 });
+
+/** An order known only by its totals, as somebody describes it. */
+export function plainOrder(o: { customer?: string; valueCents: number; costCents: number; lines: number; pieces: number; weightKg?: number | null; chargedCents?: number; days?: number | null }): Order {
+  const n = Math.max(1, Math.round(o.lines)), split = (cents: number, i: number) => Math.floor(cents / n) + (i ? 0 : cents % n);
+  return { id: "", customer: o.customer ?? "", date: "", weightKg: o.weightKg || null, chargedCents: o.chargedCents ?? 0, daysToPay: o.days ?? null,
+    lines: Array.from({ length: n }, (_, i) => ({ item: String(i), qty: Math.max(n, o.pieces) / n, revenueCents: split(o.valueCents, i), costCents: split(o.costCents, i) })) };
+}
 
 /** What one order leaves. A return gives back the goods margin and costs the price of a return. */
 export function evaluate(order: Order, s: Settings, returnsPerOrder = 0): Outcome {

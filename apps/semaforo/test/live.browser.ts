@@ -97,7 +97,7 @@ it("a link opened twice, or by someone else later, shows nothing", async () => {
 it.each([360, 768, 1280])("fits a screen %i wide", async (width) => {
   await page.setViewportSize({ width, height: 800 });
   await fill(); await enter();
-  for (const hash of ["", "clienti", "ordini", "prova", "costi"]) {
+  for (const hash of ["", "posso", "clienti", "ordini", "prova", "costi"]) {
     await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(80);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), hash).toBeLessThanOrEqual(0);
   }
@@ -133,4 +133,33 @@ it("shows the losses avoided next to the price", async () => {
   await expect.poll(() => text(".avoided")).toMatch(/^\d+ € di perdite evitate questo mese\s+1 ordine era in perdita ed è stato corretto prima della conferma\./);
   await page.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/v3.png` : undefined, fullPage: true });
   await page.goto(url + "/#costi");
+});
+
+it("\"Posso?\" uses the cash and the hours of the other programs, and the owner can overrule them", async () => {
+  await fill();
+  const on = (n: number) => new Date(Date.now() + n * 24 * HOUR).toISOString().slice(0, 10);
+  await erp("/facts", { hourCents: 2000, weekHours: 60, money: { cashCents: 2_000_000, receivable: [{ due: on(25), cents: 900_000 }], payable: [{ due: on(10), cents: 1_200_000 }], lateDays: 0, outgoingsCents: null, supplierDays: 41, stockCents: null } });
+  await enter();
+  await page.locator("nav").getByText("Posso?").click();
+  await expect.poll(() => text("#firm")).toContain("Soldi davvero liberi: 8.000 €");
+  expect(await text("#firm")).toMatch(/Dal gestionale[\s\S]*Da TiTech HR/);
+  expect(await page.getAttribute("#firm-weekHours", "placeholder")).toBe("60");
+  expect(await page.getAttribute("#firm-supplierDays", "placeholder")).toBe("41");
+  expect(await text(".checks")).toMatch(/ne hai liberi 8\.000 €/);
+  await page.fill("#firm-cashCents", "50000"); await page.keyboard.press("Tab");
+  await expect.poll(() => text(".checks")).toMatch(/ne hai liberi 38\.000 €/);
+  await expect.poll(() => store.settings().firm.cashCents).toBe(5_000_000);
+  await page.reload();
+  await expect.poll(() => page.inputValue("#firm-cashCents")).toBe("50000");
+  await page.fill("#firm-cashCents", ""); await page.keyboard.press("Tab");
+  await expect.poll(() => text("#firm")).toContain("Soldi davvero liberi: 8.000 €");
+});
+
+it("shows month by month whether it paid for itself", async () => {
+  await fill();
+  const month = (n: number) => { const d = new Date(); d.setUTCDate(15); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 10); };
+  for (const [ref, when, loss] of [["A", month(3), 20000], ["B", month(1), 5000]] as const) { store.written(ref, [], {}, true, Date.now()); store.accepted(ref, when, -loss, 100); }
+  await enter();
+  await page.getByText("Si paga da solo?").click();
+  expect((await text(".avoided tbody")).split("\n").map((l) => l.split("\t").at(-1))).toEqual(["In corso", "Non si è ripagato", "Non si è ripagato", "Si è ripagato"]);
 });

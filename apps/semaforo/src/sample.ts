@@ -1,5 +1,5 @@
 /** Invented orders of an invented hardware wholesaler. The same numbers every time. */
-import type { Order } from "./engine.ts";
+import { FIRM, type Firm, type Order } from "./engine.ts";
 
 const NAMES = ["Edil Sesia", "Ferramenta Moretti", "Officina Ruggeri", "Colori Agogna", "Idraulica Bassi", "Falegnameria Costa", "Serramenti Valsesia", "Impianti Greco", "Casa del Bullone",
   "Edilnovara Nord", "Carpenteria Ferri", "Utensili Landi", "Vetreria Pagani", "Elettro Sala", "Garden Ticino", "Tetti Marchesi", "Lattoneria Gatti", "Ferramenta Il Chiodo", "Restauri Bellini",
@@ -56,4 +56,6 @@ export function sampleOrders(): Order[] {
   return orders.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** Two people, a little money aside, wages and rent. */
+export const SAMPLE_FIRM: Firm = { ...FIRM, cashCents: 1_800_000, creditCents: 1_000_000, fixedMonthCents: 850_000, weekHours: 46 };
 export const SAMPLE_TARIFFS = [{ upToKg: 5, cents: 690 }, { upToKg: 15, cents: 890 }, { upToKg: 30, cents: 1190 }, { upToKg: 60, cents: 1790 }];

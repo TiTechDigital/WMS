@@ -1,5 +1,5 @@
 import { euroExact, LIGHT_LABEL, orderAdvice, verdict } from "../src/advice.ts";
-import { adviseOrder, evaluate, returnsPerOrder, type Order } from "../src/engine.ts";
+import { adviseOrder, evaluate, plainOrder, returnsPerOrder } from "../src/engine.ts";
 import { parseNumber } from "../src/import.ts";
 import { h, swap } from "./dom.ts";
 import { model, state } from "./state.ts";
@@ -13,7 +13,7 @@ let example = true;
 /** Reads "90,50", "90.50" and "1.200": a lone dot is a decimal point unless exactly three digits follow it. */
 export function readTyped(t: string): number | null {
   const s = t.trim();
-  return /^\d+\.\d{1,2}$/.test(s) ? Number(s) : parseNumber(s, "comma");
+  return /^-?\d+\.\d{1,2}$/.test(s) ? Number(s) : parseNumber(s, "comma");
 }
 
 /** The traffic light with its form. It works with no data at all, and better with the customer's own history. */
@@ -23,12 +23,9 @@ export function orderCheck(): HTMLElement {
     const n = (k: string) => Math.max(0, readTyped(typed[k] ?? "") ?? 0), s = state.settings;
     const customer = (typed.customer ?? "").trim(), history = model().groups.get(customer);
     const known = history ? model().list.find((c) => c.customer === customer) : undefined;
-    const lines = Math.max(1, Math.round(n("lines"))), value = Math.round(n("value") * 100), cost = Math.round(n("cost") * 100);
+    const value = Math.round(n("value") * 100), cost = Math.round(n("cost") * 100);
     if (!value) return swap(signal, h("div", { class: "housing" }, h("i"), h("i"), h("i")), h("div", null, h("h2", null, "Scrivi quanto vale l'ordine")));
-    const order: Order = {
-      id: "", customer, date: "", weightKg: n("weight") || null, chargedCents: Math.round(n("charged") * 100), daysToPay: known?.daysToPay ?? null,
-      lines: Array.from({ length: lines }, (_, i) => ({ item: String(i), qty: Math.max(lines, n("pieces")) / lines, revenueCents: Math.floor(value / lines) + (i ? 0 : value % lines), costCents: Math.floor(cost / lines) + (i ? 0 : cost % lines) })),
-    };
+    const order = plainOrder({ customer, valueCents: value, costCents: cost, lines: n("lines"), pieces: n("pieces"), weightKg: n("weight"), chargedCents: Math.round(n("charged") * 100), days: known?.daysToPay ?? null });
     const extra = history ? returnsPerOrder(history, s) : 0, r = evaluate(order, s, extra);
     const line = (label: string, cents: number, sum = false) => (cents || sum ? [h("dt", { class: sum && "sum" }, label), h("dd", { class: sum && "sum" }, (cents > 0 ? "+" : "") + euroExact(cents))] : null);
     swap(signal,

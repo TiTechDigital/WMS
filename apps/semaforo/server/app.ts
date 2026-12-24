@@ -4,6 +4,7 @@ import { checkOrder, type ErpOrder } from "../src/prepare.ts";
 import { weekSummary } from "../src/week.ts";
 import { createLink, endSession, redeemLink, SESSION_HOURS, signatureLooksRight, signedByErp, whoIs } from "./auth.ts";
 import type { Store } from "./db.ts";
+import type { Money } from "../src/position.ts";
 
 export interface Config {
   store: Store;
@@ -19,6 +20,8 @@ export interface Config {
   clock?: () => number;
   /** What Semaforo costs in a month, to put next to what it brought back. */
   priceCents?: number;
+  /** True only when the contract says that a month in which it saved less than its price is not paid. */
+  guarantee?: boolean;
   logger?: boolean;
 }
 declare module "fastify" { interface FastifyRequest { signed?: boolean } }
@@ -33,11 +36,14 @@ const nullable = (s: object) => ({ anyOf: [s, { type: "null" }] });
 const LINES = { type: "array", maxItems: 2000, items: { type: "object", required: ["item", "qty", "revenueCents", "costCents"], additionalProperties: false, properties: { item: text(140), qty: { type: "number", minimum: 0, maximum: 1e9 }, revenueCents: cents, costCents: cents } } };
 const COMMON = { customer: text(300), lines: LINES, weightKg: nullable({ type: "number", minimum: 0, maximum: 1e7 }), chargedCents: cents, courierCents: nullable(cents), pickMinutes: nullable({ type: "number", minimum: 0, maximum: 1e5 }) };
 const DRAFT = { type: "object", required: ["customer", "lines"], additionalProperties: false, properties: COMMON };
+const DUES = { type: "array", maxItems: 5000, items: { type: "object", required: ["due", "cents"], additionalProperties: false, properties: { due: date, cents } } };
+const MONEY = { type: "object", required: ["cashCents", "receivable", "payable", "lateDays", "outgoingsCents", "supplierDays", "stockCents"], additionalProperties: false, properties: { cashCents: cents, receivable: DUES, payable: DUES,
+  lateDays: { type: "number", minimum: 0, maximum: 365 }, outgoingsCents: nullable({ ...cents, minimum: 0 }), supplierDays: nullable({ type: "number", minimum: 0, maximum: 365 }), stockCents: nullable({ ...cents, minimum: 0 }) } };
 type Draft = Omit<ErpOrder, "id" | "date">;
 type Stage = "written" | "refused" | "accepted" | "cancelled";
 const ORDER = { type: "object", required: ["id", "customer", "date", "lines"], additionalProperties: false, properties: { id: text(140), date, ...COMMON, daysToPay: nullable({ type: "integer", minimum: 0, maximum: 5000 }), openSince: nullable(date), costMissing: { type: "boolean" }, isReturn: { type: "boolean" } } };
 
-export function buildApp({ store, key, page, base = "", secure = true, today = italianToday, clock = Date.now, priceCents = 0, logger = false }: Config): FastifyInstance {
+export function buildApp({ store, key, page, base = "", secure = true, today = italianToday, clock = Date.now, priceCents = 0, guarantee = false, logger = false }: Config): FastifyInstance {
   if (key.length < 32) throw new Error("SEMAFORO_KEY must be at least 32 characters long.");
   const app = Fastify({ logger: logger ? { redact: ["req.headers.cookie", "req.headers['x-semaforo-signature']"], serializers: { req: (r) => ({ method: r.method, url: r.url.split("?")[0] }) } } : false,
     bodyLimit: 64_000, ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
@@ -108,8 +114,10 @@ export function buildApp({ store, key, page, base = "", secure = true, today = i
         }
         return { ok: true };
       });
-      erp.post<{ Body: { hourCents: number | null } }>("/facts", { schema: { body: { type: "object", required: ["hourCents"], additionalProperties: false, properties: { hourCents: nullable({ type: "integer", minimum: 100, maximum: 50_000 }) } } } }, async (req) => {
-        store.meta.set("hourCents", req.body.hourCents);
+      /** Figures from the other programs. Each arrives when it can: one that is missing leaves the last one as it was. */
+      erp.post<{ Body: { hourCents?: number | null; weekHours?: number | null; money?: Money | null } }>("/facts", { schema: { body: { type: "object", minProperties: 1, additionalProperties: false, properties: {
+        hourCents: nullable({ type: "integer", minimum: 100, maximum: 50_000 }), weekHours: nullable({ type: "number", minimum: 0, maximum: 100_000 }), money: nullable(MONEY) } } } }, async (req) => {
+        for (const [k, v] of Object.entries(req.body)) store.meta.set(k, v);
         return { ok: true };
       });
       erp.post("/week", async () => {
@@ -134,7 +142,7 @@ export function buildApp({ store, key, page, base = "", secure = true, today = i
     /** Calls from the page. */
     r.register(async (api) => {
       api.addHook("onRequest", async (req, reply) => { if (!whoIs(store, session(req))) return reply.code(401).send({ error: "Riapri Semaforo dal gestionale." }); });
-      api.get("/data", async (req) => ({ name: whoIs(store, session(req)), today: today(), lastSync: store.meta.get("lastSync"), settings: store.settings(), hourCents: store.meta.get("hourCents"), avoided: store.avoided(), priceCents, orders: store.orders(monthsBefore(today(), KEEP_MONTHS)) }));
+      api.get("/data", async (req) => ({ name: whoIs(store, session(req)), today: today(), lastSync: store.meta.get("lastSync"), settings: store.settings(), hourCents: store.meta.get("hourCents"), facts: { weekHours: store.meta.get("weekHours"), money: store.meta.get("money") }, avoided: store.avoided(), priceCents, guarantee, orders: store.orders(monthsBefore(today(), KEEP_MONTHS)) }));
       // JSON only: a form on another site cannot send it, and the cookie does not travel from other sites anyway.
       api.put("/settings", { schema: { body: { type: "object" } } }, async (req) => store.saveSettings(req.body));
       api.post("/leave", async (req, reply) => { endSession(store, session(req)); return reply.header("set-cookie", cookie("", 0)).send({ ok: true }); });

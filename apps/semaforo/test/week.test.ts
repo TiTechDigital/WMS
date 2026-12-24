@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { payback } from "../src/payback.ts";
 import { DEFAULTS, evaluate, measuredPicking } from "../src/engine.ts";
 import type { ErpOrder } from "../src/prepare.ts";
 import { lastWeek, weekSummary } from "../src/week.ts";
@@ -40,5 +41,17 @@ describe("measured picking times", () => {
     expect(m.minutes).toBe(4);
     const s = { ...DEFAULTS, minutesPerLine: DEFAULTS.minutesPerLine * m.ratio, minutesPerPiece: DEFAULTS.minutesPerPiece * m.ratio };
     expect(measuredPicking(timed, s)!.ratio).toBeCloseTo(1);
+  });
+});
+
+describe("did it pay for itself", () => {
+  const a = (month: string, cents: number) => ({ month, orders: 1, cents });
+  it("has a row for every month from the first loss avoided, newest first", () => {
+    expect(payback([a("2026-10", 20000), a("2027-01", 14999)], 15000, "2027-02-03").map((m) => [m.month, m.cents, m.state])).toEqual(
+      [["2027-02", 0, "open"], ["2027-01", 14999, "missed"], ["2026-12", 0, "missed"], ["2026-11", 0, "missed"], ["2026-10", 20000, "paid"]]);
+  });
+  it("this month is already paid as soon as it reaches the price, and never lost before it ends", () => {
+    expect(payback([a("2026-12", 15000)], 15000, "2026-12-02")).toEqual([{ month: "2026-12", orders: 1, cents: 15000, state: "paid" }]);
+    expect(payback([], 15000, "2026-12-31")).toEqual([{ month: "2026-12", orders: 0, cents: 0, state: "open" }]);
   });
 });

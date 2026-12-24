@@ -126,3 +126,53 @@ describe("every page", () => {
     expect(await page.inputValue("#cost-returnCents")).toBe("22");
   });
 });
+
+describe("Posso?", () => {
+  const go = async (id: string) => { await page.evaluate((h) => { location.hash = h; }, id); await page.waitForSelector(".signal h2"); };
+  beforeEach(async () => { await page.getByRole("button", { name: /esempio/i }).first().click(); await page.click("nav >> text=Posso?"); await page.waitForSelector("#ask-days"); });
+
+  it("answers, and following its suggestion turns the light green", async () => {
+    await page.fill("#ask-ordersPerMonth", "60"); await page.fill("#ask-days", "120"); await page.fill("#ask-valueCents", "400"); await page.fill("#ask-costCents", "300");
+    expect(await text(".signal h2")).toBe("No, non a 120 giorni");
+    expect(await page.locator(".housing.red").count()).toBe(1);
+    const way = page.locator(".ways button", { hasText: "Fatti pagare a" });
+    await way.click();
+    expect(await page.locator(".housing.red").count()).toBe(0);
+    expect(Number(await page.inputValue("#ask-days"))).toBeLessThan(120);
+    await page.getByRole("button", { name: "Torna ai tuoi numeri" }).click();
+    expect(await page.inputValue("#ask-days")).toBe("120");
+    expect(await text(".signal h2")).toBe("No, non a 120 giorni");
+  });
+  it("takes the figures of a customer or an item already there", async () => {
+    await page.selectOption("#ask-pick", "Ferramenta Moretti");
+    expect(await page.inputValue("#ask-valueCents")).not.toBe("");
+    const orders = Number(await page.inputValue("#ask-ordersPerMonth"));
+    expect(orders).toBeGreaterThan(5);
+    await go("posso-stock");
+    await page.selectOption("#ask-pick", "Lucchetto 40 mm");
+    expect(Number((await page.inputValue("#ask-usualCents")).replace(",", "."))).toBeGreaterThan(5);
+    expect(Number(await page.inputValue("#ask-perMonth"))).toBeGreaterThan(10);
+    await page.selectOption("#ask-pick", "");
+    expect(await text(".signal h2")).toBe("No: non ne vendi");
+  });
+  it("keeps what was typed when the person looks elsewhere, and asks for what is missing", async () => {
+    await go("posso-sconto"); await page.fill("#ask-pct", "12");
+    await go("posso-assumo"); expect(await text(".signal h2")).toMatch(/^(Sì|No)/);
+    await go("posso-sconto"); expect(await page.inputValue("#ask-pct")).toBe("12");
+    await page.fill("#ask-pct", ""); expect(await text(".signal h2")).toBe("Scrivi: sconto");
+  });
+  it("without the cash it says so, and taking the figure away asks for it again", async () => {
+    await page.fill("#firm-cashCents", ""); await page.keyboard.press("Tab");
+    await expect.poll(() => text(".signal h2")).toBe("Conviene, ma non so se hai i soldi");
+    await page.getByRole("button", { name: "Scrivi i numeri che mancano" }).click();
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("firm-cashCents");
+    await page.keyboard.type("-2.500,50"); await page.keyboard.press("Tab");
+    await expect.poll(() => text(".checks")).toMatch(/0 € sono tuoi, il resto è fido/);
+    expect(await page.inputValue("#firm-cashCents")).toBe("-2500,5");
+    expect(await text("#firm")).toMatch(/Scritto da te il \d+ \w+ \d{4}/);
+  });
+  it.each([360, 768, 1280])("fits a screen %i wide", async (width) => {
+    await page.setViewportSize({ width, height: 800 });
+    for (const id of ["posso-cliente", "posso-assumo", "posso-sconto", "posso-stock"]) { await go(id); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), id).toBeLessThanOrEqual(0); }
+  });
+});

@@ -61,6 +61,12 @@ input[type=range]{padding:0;border:0;accent-color:var(--ink);min-height:32px}
 .signal dl{margin:18px 0 0;display:grid;grid-template-columns:1fr auto;gap:5px 16px;font-size:15px;color:var(--road-soft);border-top:1px solid #414a51;padding-top:14px}
 .signal dd{margin:0;text-align:right;color:var(--road-ink)}.signal .sum{color:#fff;font-weight:700}
 
+.signal:has(.checks){align-items:start}.checks li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start}.checks .lamp{background:#0b0d0f;margin-top:2px}.checks strong{color:#fff}
+.ways{margin-top:18px;display:grid;gap:8px;max-width:none}.ways h3{font-size:16px}
+.ways button{display:flex;align-items:center;gap:12px;min-height:44px;padding:7px 14px;text-align:left;background:#2f363c;border:1px solid #59636b;border-radius:6px;color:#fff;cursor:pointer}.ways button:hover{border-color:#fff}.ways .lamp{background:#0b0d0f}
+.plain{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:8px;color:var(--soft)}
+#firm .set{align-items:start}#firm label small{margin-top:3px}
+
 /* rows of bars */
 .bars{display:grid;gap:9px;margin-top:20px}
 .bars>div{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 104px;gap:14px;align-items:center}
@@ -88,6 +94,7 @@ tr.go{cursor:pointer}tr.go:hover{background:var(--panel)}td a{font-weight:600}
 .scroll{overflow-x:auto}
 .tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;margin-top:20px;align-items:end}
 .pick{display:flex;flex-wrap:wrap;gap:8px}.pick button{min-height:44px;padding:6px 14px;border:1px solid var(--line);background:none;border-radius:6px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.ask{margin-top:18px}.ask a{min-height:48px;padding:8px 18px;border:1px solid light-dark(#8d969d,#5d676f);border-radius:6px;display:flex;align-items:center;text-decoration:none;font-size:18px}.ask a:hover{border-color:var(--ink)}.ask a[aria-current]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
 .pick button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);font-weight:600}
 .more{margin-top:16px}.empty{padding:28px 0;color:var(--soft)}
 

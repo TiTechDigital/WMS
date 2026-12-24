@@ -240,6 +240,18 @@ describe("the owner's page also gets", () => {
     await erp("/facts", { hourCents: null });
     expect((await app.inject({ url: "/semaforo/api/data", headers: { cookie } })).json().hourCents).toBeNull();
   });
+  it("cash and hours for \"Posso?\", each kept until a new one arrives", async () => {
+    const money = { cashCents: -1200, receivable: [{ due: "2027-01-10", cents: 5000 }], payable: [], lateDays: 6.5, outgoingsCents: 900000, supplierDays: 48, stockCents: null };
+    const facts = async () => (await app.inject({ url: "/semaforo/api/data", headers: { cookie } })).json();
+    const { cookie } = await open();
+    expect(await facts()).toMatchObject({ facts: { weekHours: null, money: null }, guarantee: false });
+    expect((await erp("/facts", { money })).statusCode).toBe(200);
+    await erp("/facts", { hourCents: 2150, weekHours: 96.5 });
+    expect(await facts()).toMatchObject({ hourCents: 2150, facts: { weekHours: 96.5, money } });
+    await erp("/facts", { money: null });
+    expect((await facts()).facts).toEqual({ weekHours: 96.5, money: null });
+    for (const bad of [{}, { settings: {} }, { money: { ...money, iban: "x" } }, { money: { ...money, cashCents: "1" } }, { weekHours: -1 }]) expect((await erp("/facts", bad)).statusCode, JSON.stringify(bad)).toBe(400);
+  });
   it("and the ERP gets the Monday message", async () => {
     expect((await erp("/week", {})).json()).toEqual({ summary: null });
     await push([order("DN-1", { date: "2026-12-15", lines: [{ item: "A", qty: 1, revenueCents: 2000, costCents: 1500 }] }), order("DN-2", { date: "2026-12-16", customer: "Verdi", lines: [{ item: "A", qty: 1, revenueCents: 90000, costCents: 50000 }] })]);

@@ -3,7 +3,8 @@
 # Everything lives in /opt/semaforo: key (the secret shared with the ERP), data/ (one file), copies/ (nightly copies).
 # Running it again updates the program: a copy of the data first, then the new version; if that does not start, the old one comes back.
 #
-# env:  PRICE (euro per month shown next to the losses avoided, optional)   BASE (/semaforo)   PORT (4310)   HOME_DIR (/opt/semaforo)
+# env:  PRICE (euro per month shown next to the losses avoided, optional)   GUARANTEE (1 only if the contract says that a month
+#       which saved less than its price is not paid; 0 to take it away)   BASE (/semaforo)   PORT (4310)   HOME_DIR (/opt/semaforo)
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
 HOME_DIR=${HOME_DIR:-/opt/semaforo}; BASE=${BASE-/semaforo}; PORT=${PORT:-4310}; NAME=${NAME:-semaforo}; TAG=$(date +%Y%m%d%H%M%S); KEEP=14
@@ -18,6 +19,8 @@ chown 1000:1000 "$HOME_DIR/key"; chmod 400 "$HOME_DIR/key"
 # The price stays the same on an update unless a new one is given.
 [ -n "${PRICE:-}" ] && echo "$PRICE" > "$HOME_DIR/price"
 PRICE=$(cat "$HOME_DIR/price" 2>/dev/null || echo 0)
+[ -n "${GUARANTEE:-}" ] && echo "$GUARANTEE" > "$HOME_DIR/guarantee"
+GUARANTEE=$(cat "$HOME_DIR/guarantee" 2>/dev/null || echo 0)
 
 if [ -z "${IMAGE:-}" ]; then
   echo "1/4 Building"; docker build -q -t "semaforo:$TAG" "$SRC" >/dev/null
@@ -42,7 +45,7 @@ docker run -d --name "$NAME" --restart unless-stopped -p "127.0.0.1:$PORT:4310" 
   --read-only --tmpfs /tmp:size=256m --cap-drop ALL --security-opt no-new-privileges --memory 768m --pids-limit 100 \
   --log-opt max-size=10m --log-opt max-file=3 \
   -v "$HOME_DIR/data:/data" -v "$HOME_DIR/copies:/copies" -v "$HOME_DIR/key:/run/semaforo.key:ro" \
-  -e SEMAFORO_KEY_FILE=/run/semaforo.key -e "SEMAFORO_BASE=$BASE" -e "SEMAFORO_PRICE=$PRICE" "semaforo:$TAG" >/dev/null || back
+  -e SEMAFORO_KEY_FILE=/run/semaforo.key -e "SEMAFORO_BASE=$BASE" -e "SEMAFORO_PRICE=$PRICE" -e "SEMAFORO_GUARANTEE=$GUARANTEE" "semaforo:$TAG" >/dev/null || back
 answers || back
 
 echo "4/4 Nightly copy"

@@ -76,9 +76,10 @@ export function smallOrderFee(orders: Order[], s: Settings, minCents: number, fe
   return { orders: touched.length, customers: new Set(touched.map((o) => o.customer)).size, gain, stillLosing };
 }
 
-/** What an hour really costs: pay for every month due, contributions and severance, over the hours actually worked. */
-export function hourlyCost(i: { grossMonthCents: number; months: number; contributionsPct: number; hoursPerYear: number }): number {
+/** What a person costs in a year: pay for every month due, contributions and severance. */
+export function yearlyCost(i: { grossMonthCents: number; months: number; contributionsPct: number }): number {
   const year = i.grossMonthCents * i.months;
-  const severance = year / 13.5 - year * 0.005;
-  return i.hoursPerYear > 0 ? Math.round((year * (1 + i.contributionsPct / 100) + severance) / i.hoursPerYear) : 0;
+  return year * (1 + i.contributionsPct / 100) + year / 13.5 - year * 0.005;
 }
+/** What an hour really costs, over the hours actually worked. */
+export const hourlyCost = (i: Parameters<typeof yearlyCost>[0] & { hoursPerYear: number }): number => (i.hoursPerYear > 0 ? Math.round(yearlyCost(i) / i.hoursPerYear) : 0);

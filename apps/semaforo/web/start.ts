@@ -1,7 +1,7 @@
 import readExcelFile from "read-excel-file/browser";
 import { plural } from "../src/advice.ts";
 import { buildOrders, decode, FIELD_LABELS, FIELDS, fillPaymentDays, findHeader, guessMapping, parseCsv, type Cell, type Field, type Mapping } from "../src/import.ts";
-import { sampleOrders, SAMPLE_TARIFFS } from "../src/sample.ts";
+import { SAMPLE_FIRM, sampleOrders, SAMPLE_TARIFFS } from "../src/sample.ts";
 import { orderCheck, readTyped } from "./check.ts";
 import { csv, download, h, swap, type Kid } from "./dom.ts";
 import { setOrders, setSettings, state } from "./state.ts";
@@ -22,7 +22,7 @@ async function readFile(file: File): Promise<Cell[][]> {
 
 export function openSample(): void {
   setOrders(sampleOrders(), "Dati di esempio", true);
-  setSettings({ ...state.settings, tariffs: SAMPLE_TARIFFS }, false);
+  setSettings({ ...state.settings, tariffs: SAMPLE_TARIFFS, firm: SAMPLE_FIRM }, false);
   location.hash = "riepilogo";
 }
 

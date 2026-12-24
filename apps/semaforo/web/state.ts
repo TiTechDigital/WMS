@@ -1,9 +1,10 @@
 import { customerAdvice, type CustomerAdvice } from "../src/advice.ts";
 import { customers, DEFAULTS, groupByCustomer, totals, type CustomerSummary, type Order, type Settings, type Totals } from "../src/engine.ts";
+import type { Facts } from "../src/position.ts";
 import { cleanSettings } from "../src/settings.ts";
 
 /** Set when the page is served by the service and the orders come from the ERP by themselves. */
-export interface Live { name: string; today: string; lastSync: string | null; hourCents: number | null; priceCents: number; avoided: { month: string; orders: number; cents: number }[] }
+export interface Live { name: string; today: string; lastSync: string | null; hourCents: number | null; facts: Facts; priceCents: number; guarantee: boolean; avoided: { month: string; orders: number; cents: number }[] }
 export type Range = "90" | "365" | "all";
 export interface State { orders: Order[] | null; everything: Order[]; range: Range; source: string; sample: boolean; notes: string[]; settings: Settings; live: Live | null }
 const KEY = "semaforo.settings.v1";
@@ -71,3 +72,4 @@ export function setOrders(orders: Order[] | null, source: string, sample: boolea
 const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 export const day = (d: string) => (d ? `${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}` : "senza data");
 export const period = (a: string, b: string) => (!a ? "Periodo non indicato" : a === b ? day(a) : `Dal ${day(a)} al ${day(b)}`);
+export const monthName = (m: string) => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;

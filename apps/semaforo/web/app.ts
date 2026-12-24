@@ -1,3 +1,4 @@
+import { askView, isAsk } from "./ask.ts";
 import { orderCheck } from "./check.ts";
 import { costsView } from "./costs.ts";
 import { h, swap, type Kid } from "./dom.ts";
@@ -10,14 +11,15 @@ import { hasRanges, setOrders, setRange, state, trouble, type Live, type Range }
 import { customersView, customerView, ordersView, reportView, summaryView } from "./views.ts";
 
 const root = document.getElementById("app")!;
-const PAGES: [string, string][] = [["riepilogo", "Riepilogo"], ["clienti", "Clienti"], ["ordini", "Ordini"], ["prova", "Prova un ordine"], ["costi", "I tuoi costi"]];
+const PAGES: [string, string][] = [["riepilogo", "Riepilogo"], ["posso", "Posso?"], ["clienti", "Clienti"], ["ordini", "Ordini"], ["prova", "Prova un ordine"], ["costi", "I tuoi costi"]];
 
 function content(page: string): Kid {
-  if (state.live && !state.orders?.length && page !== "costi") return h("section", null, h("h1", null, state.everything.length ? "Nessuna consegna in questo periodo" : "Aspetto le prime consegne"),
+  if (state.live && !state.orders?.length && page !== "costi" && !(isAsk(page) && state.everything.length)) return h("section", null, h("h1", null, state.everything.length ? "Nessuna consegna in questo periodo" : "Aspetto le prime consegne"),
     h("p", { class: "lead" }, state.everything.length ? "Scegli un periodo più lungo qui in alto." : "Appena nel gestionale c'è un documento di trasporto confermato, qui compaiono i conti. L'aggiornamento è ogni ora."));
   if (page === "colonne" && !state.live) return columnsView(render);
   if (page === "costi") return costsView(render);
   if (!state.orders) return startView(render);
+  if (isAsk(page)) return askView(page, render);
   if (page === "clienti") return customersView();
   if (page === "ordini") return ordersView();
   if (page === "rapporto") return reportView();
@@ -30,7 +32,7 @@ let shown = "";
 function render(): void {
   const page = location.hash.slice(1), y = scrollY, focus = document.activeElement?.id;
   const live = state.live, at = live?.lastSync ? new Date(live.lastSync).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
-  const tab = live && page === "" ? "riepilogo" : page.startsWith("cliente-") ? "clienti" : page === "rapporto" ? "riepilogo" : page;
+  const tab = live && page === "" ? "riepilogo" : page.startsWith("cliente-") ? "clienti" : page === "rapporto" ? "riepilogo" : isAsk(page) ? "posso" : page;
   swap(root, h("header", { class: "top" }, h("div", { class: "wrap" }, h("a", { class: "brand", href: state.orders ? "#riepilogo" : "#" }, logo(26), "Semaforo"),
     h("nav", { "aria-label": "Pagine" }, (state.orders ? PAGES : [["", "Inizio"], ["costi", "I tuoi costi"]] as [string, string][]).map(([id, label]) => h("a", { href: `#${id}`, "aria-current": id === tab && "page" }, label))),
     state.orders && h("div", { class: "source" }, hasRanges() && h("select", { id: "range", "aria-label": "Periodo", onchange: (e: Event) => { setRange((e.target as HTMLSelectElement).value as Range); render(); } },
@@ -39,7 +41,7 @@ function render(): void {
   h("div", { id: "trouble", role: "alert" }),
   h("main", { id: "main", class: "wrap", tabindex: "-1" }, content(page)));
   // Same page redrawn: stay where the person was. New page: start from the top.
-  if (page === shown) { scrollTo(0, y); if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); } else scrollTo(0, 0);
+  if (page === shown || (isAsk(page) && isAsk(shown))) { scrollTo(0, y); if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); } else scrollTo(0, 0);
   shown = page;
   document.title = tab ? `${PAGES.find(([id]) => id === tab)?.[1] ?? "Semaforo"} | Semaforo` : "Semaforo";
 }
@@ -51,7 +53,7 @@ async function startLive(): Promise<void> {
     if (r.status === 401) { location.reload(); return; } // the service then says how to open it again
     if (!r.ok) throw new Error();
     const d = (await r.json()) as Live & { settings: unknown; orders: ErpOrder[] }, ready = prepare(d.orders, d.today);
-    state.live = { name: d.name, today: d.today, lastSync: d.lastSync, hourCents: d.hourCents, priceCents: d.priceCents, avoided: d.avoided };
+    state.live = { name: d.name, today: d.today, lastSync: d.lastSync, hourCents: d.hourCents, facts: d.facts, priceCents: d.priceCents, guarantee: d.guarantee, avoided: d.avoided };
     state.settings = cleanSettings(d.settings);
     setOrders(ready.orders, "", false, ready.withoutCost ? [`${plural(ready.withoutCost, "consegna lasciata", "consegne lasciate")} fuori perché manca il costo della merce: scrivi il costo degli articoli nel gestionale.`] : []);
     if (hasRanges()) setRange("90");

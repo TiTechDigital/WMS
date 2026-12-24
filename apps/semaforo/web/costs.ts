@@ -59,6 +59,6 @@ export function costsView(refresh: () => void): Kid {
             h("button", { class: "btn ghost", type: "button", onclick: () => { const eur = readTyped(own.eur); if (own.customer && eur !== null && eur >= 0) save({ courierByCustomer: { ...s.courierByCustomer, [own.customer]: Math.round(eur * 100) } }, true); } }, "Aggiungi"))]),
       h("fieldset", null, h("legend", null, "Resi e pagamenti"), h("div", { class: "set" }, field("returnCents", "Un reso costa", "€", "Trasporto, controllo, rimettere a posto"), field("moneyPct", "Quanto ti costa il denaro", "% l'anno", "Il tasso del fido in banca"), field("defaultDaysToPay", "Giorni per essere pagato", "giorni", "Solo se non si sa quando paga"))),
       h("fieldset", null, h("legend", null, "Quando diventa giallo"), h("div", { class: "set" }, field("targetPct", "Se resta meno del", "%", "Del valore dell'ordine"))),
-      h("div", { class: "row", style: "margin-top:36px" }, h("button", { class: "btn ghost", type: "button", onclick: () => save({ ...DEFAULTS }, true) }, "Rimetti i valori di partenza"))),
+      h("div", { class: "row", style: "margin-top:36px" }, h("button", { class: "btn ghost", type: "button", onclick: () => save({ ...DEFAULTS, firm: state.settings.firm }, true) }, "Rimetti i valori di partenza"))),
     h("div", { class: "live", "aria-live": "polite", style: "margin-top:44px;border-radius:8px" }, h("div", { class: "wrap" }, status))];
 }

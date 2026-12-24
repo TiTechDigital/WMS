@@ -1,10 +1,11 @@
 import { count, euro, euroExact, LIGHT_LABEL, percent, plural, together } from "../src/advice.ts";
 import { evaluate, type CustomerSummary, type Light, type Order } from "../src/engine.ts";
+import { payback } from "../src/payback.ts";
 import { consolidate, smallOrderFee } from "../src/scenarios.ts";
 import { lamp, readTyped } from "./check.ts";
 import { csv, download, h, swap, type Kid } from "./dom.ts";
 import { logo } from "./logo.ts";
-import { day, model, period, state } from "./state.ts";
+import { day, model, monthName, period, state } from "./state.ts";
 
 const money = (cents: number) => h("span", { class: cents < 0 && "neg" }, euro(cents));
 const link = (c: string) => `#cliente-${[...model().groups.keys()].indexOf(c)}`;
@@ -54,10 +55,14 @@ function minimumTool(): HTMLElement {
 function avoidedNote(): Kid {
   const live = state.live;
   if (!live) return null;
-  const now = live.avoided.find((a) => a.month === live.today.slice(0, 7)), all = live.avoided.reduce((a, x) => a + x.cents, 0), price = live.priceCents ? ` Semaforo costa ${euro(live.priceCents)} al mese.` : "";
+  const months = payback(live.avoided, live.priceCents, live.today), now = live.avoided.find((a) => a.month === live.today.slice(0, 7)), all = live.avoided.reduce((a, x) => a + x.cents, 0);
+  const price = !live.priceCents ? "" : ` Semaforo costa ${euro(live.priceCents)} al mese${now ? (now.cents >= live.priceCents ? ": questo mese si è già ripagato" : `: per ripagarsi mancano ${euro(live.priceCents - now.cents)}`) : ""}.${live.guarantee ? " Se a fine mese ha evitato meno di quanto costa, quel mese non lo paghi." : ""}`;
+  const outcome = { paid: "Si è ripagato", missed: live.guarantee ? "Non lo paghi" : "Non si è ripagato", open: "In corso" };
   return h("section", { class: "avoided" }, h("h2", null, now ? `${euro(now.cents)} di perdite evitate questo mese` : "Perdite evitate questo mese: ancora nessuna"),
     h("p", { class: "soft" }, now ? `${plural(now.orders, "ordine era in perdita ed è stato corretto", "ordini erano in perdita e sono stati corretti")} prima della conferma.${price}${live.avoided.length > 1 ? ` Dall'inizio: ${euro(all)}.` : ""}`
-      : `Quando chi vende corregge un ordine rosso prima di confermarlo, la perdita evitata compare qui.${price}`));
+      : `Quando chi vende corregge un ordine rosso prima di confermarlo, la perdita evitata compare qui.${price}`),
+    live.priceCents > 0 && months.length > 1 && h("details", null, h("summary", null, "Si paga da solo? Mese per mese"), h("table", { style: "max-width:560px" }, h("thead", null, h("tr", null, h("th", null, "Mese"), h("th", { class: "num" }, "Perdite evitate"), h("th", { class: "num" }, "Costo"), h("th", null, "Esito"))),
+      h("tbody", null, months.map((m) => h("tr", null, h("td", null, monthName(m.month)), h("td", { class: "num" }, euro(m.cents)), h("td", { class: "num" }, euro(live.priceCents)), h("td", null, outcome[m.state])))))));
 }
 
 export function summaryView(): Kid {
