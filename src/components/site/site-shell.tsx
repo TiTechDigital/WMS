@@ -54,7 +54,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             <a href={`${MAIN_SITE}/blog/`} className="block text-muted-foreground hover:text-foreground">Tutte le guide</a>
           </div>
         </div>
-        <p className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">© 2026 TiTech Digital · P. IVA 02829190038</p>
+        <p className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">© 2027 TiTech Digital · P. IVA 02829190038</p>
       </footer>
     </div>
   );
